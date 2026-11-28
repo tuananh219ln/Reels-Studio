@@ -580,7 +580,10 @@ steps open the status card or the products block on its tab, the QC chip its pop
     (hidden while an uploaded file reads the scene) (the voice list of "Tùy chọn của
     video" with its Nghe thử, empty showing "Theo video" and cleared with ×; a voice picked here remakes only this
     scene's narration; 2026-11-15) while the video has narration; "Số giây", "Bắt đầu từ giây" (clip only) and "Từ khóa tìm
-    ảnh" on one row; the reasons and warnings, one line each; then "Nâng cao: Prompt ảnh AI", folded (every scene, the
+    ảnh" on one row; the blocking reasons, one red line each, then the warnings in one yellow box (2026-11-28):
+    "N cảnh báo", then a group per field ("Chữ trên màn hình", "Lời đọc", "Số giây", "Từ khóa tìm ảnh", "Ảnh",
+    "Clip", "Khác") with that field's one fix button and its banned words on one line "Từ cấm:" as gold tags (each
+    word once); three or more start folded to "N cảnh báo ở <the fields>", and the header folds or opens it; then "Nâng cao: Prompt ảnh AI", folded (every scene, the
     title included; its "?" says to describe what is in the photo, in English, since the shared style is added). On
     the label's row of the text and the voice text a counter shows the words as typed (the `*` not counted), in yellow
     outside the script's lengths ([content.md](content.md): at most 10 words on a scene, 12 on the title; voice text
@@ -1297,7 +1300,9 @@ steps open the status card or the products block on its tab, the QC chip its pop
       bar of the characters used against 90 % of its free tier, red once reached, and "used / limit ký tự" in Vietnamese
       number format. With a
       key, a service's voices join the "Giọng" picker; a service whose voices cannot
-      be listed is named in yellow under the picker, a missing or rejected key with a link "Mở AI và nguồn tư liệu".
+      be listed is named in yellow under the picker, a missing or rejected key with a link "Mở AI và nguồn tư liệu";
+      on a video with narration it is one yellow line at the top of its scenes instead of one under every scene's
+      own picker (2026-11-28).
     - **Ảnh AI**: first "Nguồn ảnh AI mặc định" ("Cloudflare (miễn phí)" | "Gemini (tốn phí)"), which every "Tạo ảnh
       AI" button uses, with one line saying which is in use and whether it costs (when nobody chose one, that the app
       follows the server's setting), and "Phong cách ảnh AI" (the text added after every scene's prompt, "Lưu phong

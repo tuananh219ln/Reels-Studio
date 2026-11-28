@@ -68,6 +68,7 @@ import AutoSaveField, { useEditor } from "./AutoSaveField";
 import GroupMediaPicker from "./GroupMediaPicker";
 import MediaLibraryPicker from "./MediaLibraryPicker";
 import { CardFold } from "./CardPanel";
+import SceneWarnings from "./SceneWarnings";
 import ClipBlurModal from "./ClipBlurModal";
 import ImageEditModal from "./ImageEditModal";
 import ImageProviderMenu from "./ImageProviderMenu";
@@ -237,6 +238,8 @@ function SceneVoicePicker({ scene }: { scene: SceneData }) {
       <VoicePicker
         values={{ voice_id: scene.voice_id ?? "" }}
         unset="Theo video"
+        // The voice service's problems (a key that cannot read) are the video's: shown once at its top.
+        hideProblems
         disabled={editor.locked || editor.readOnly}
         onChange={(changes) => void choose(changes.voice_id ?? "")}
       />
@@ -273,44 +276,32 @@ export function ScenePromptField({ scene }: { scene: SceneData }) {
   );
 }
 
-/** What blocks the scene's render, then what only warns; `fix` gives a reason its button, when it has one. */
+/** What blocks the scene's render, one red line each, then what only warns, gathered in one box (SceneWarnings);
+ * `fix` gives a reason its button, when it has one. */
 export function SceneIssues({ scene, fix }: { scene: SceneData; fix?: (issue: SceneIssue) => React.ReactNode }) {
-  if (fix && scene.issues) {
-    return scene.issues.map((issue) => (
-      <Alert
-        key={issue.level + issue.message}
-        type={issue.level === "blocking" ? "error" : "warning"}
-        showIcon
-        title={issue.message}
-        action={fix(issue)}
-        style={{ padding: "4px 10px" }}
-        data-testid={issue.level === "blocking" ? "scene-blocking" : "scene-warning"}
-      />
-    ));
-  }
+  // An api older than the page sends only the strings: they show the same way, without a field.
+  const issues: SceneIssue[] = scene.issues ?? [
+    ...scene.blocking.map((message) => ({ message, field: "", level: "blocking" as const })),
+    ...scene.warnings.map((message) => ({ message, field: "", level: "warning" as const })),
+  ];
+  const warnings = issues.filter((issue) => issue.level === "warning");
   return (
     <>
-      {/* One line each, so the card stays short. */}
-      {scene.blocking.map((reason) => (
-        <Alert
-          key={reason}
-          type="error"
-          showIcon
-          title={reason}
-          style={{ padding: "4px 10px" }}
-          data-testid="scene-blocking"
-        />
-      ))}
-      {scene.warnings.map((warning) => (
-        <Alert
-          key={warning}
-          type="warning"
-          showIcon
-          title={warning}
-          style={{ padding: "4px 10px" }}
-          data-testid="scene-warning"
-        />
-      ))}
+      {issues
+        .filter((issue) => issue.level === "blocking")
+        .map((issue) => (
+          <Alert
+            key={issue.message}
+            type="error"
+            showIcon
+            title={issue.message}
+            action={fix?.(issue)}
+            style={{ padding: "4px 10px" }}
+            data-testid="scene-blocking"
+          />
+        ))}
+      {/* Mounted with its first warning, so it starts open or folded by how many there are then. */}
+      {warnings.length > 0 && <SceneWarnings issues={warnings} fix={fix} />}
     </>
   );
 }

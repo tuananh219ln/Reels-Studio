@@ -1199,6 +1199,19 @@ def test_a_blurry_photo_warns_and_a_sharp_or_plain_one_does_not(an, db, me, stor
     assert all(BLURRY_PHOTO not in scene["warnings"] for scene in data["scenes"][2:])
 
 
+def test_a_scenes_banned_word_issues_name_the_word_and_the_field(an, db, me, storage):
+    """The scene card lists a field's banned words on one line: each issue carries its word; others carry none."""
+    video = make_video(db, storage, me)
+    first = scene_ids(db, video)[0]
+    an.patch(f"/api/scenes/{first}", json={"text": "Lá lốt chữa khỏi đau lưng", "voice_text": "Ăn là chữa khỏi"})
+    issues = shown_scene(an.get(f"/api/videos/{video.id}").json(), first)["issues"]
+    banned = [issue for issue in issues if "word" in issue]
+    assert banned == [
+        {"message": "Có từ cấm: “chữa khỏi”", "field": "text", "level": "warning", "word": "chữa khỏi"},
+        {"message": "Lời đọc có từ cấm: “chữa khỏi”", "field": "voice", "level": "warning", "word": "chữa khỏi"},
+    ]
+
+
 def test_every_scenes_photo_and_text_share_one_line_whatever_the_text_height(an, db, me, storage):
     """The video's tallest framed text box decides the line: a one-line scene, a three-line scene and a 9:16 scene put
     their text on the same middle line, and the two framed photos start on the same row in the drag frame."""

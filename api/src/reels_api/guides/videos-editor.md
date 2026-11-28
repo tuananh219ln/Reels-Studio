@@ -49,6 +49,8 @@ Thẻ gấp dưới thẻ ngữ cảnh. Khi đóng, một dòng tóm tắt đã 
 - Mỗi cảnh có ảnh hoặc clip, chữ trên màn hình, lời đọc và chuyển động. **Cảnh chưa có ảnh sẽ chặn việc render.**
 - Cách có ảnh cho cảnh: tải lên, dán link, lấy từ Kho tư liệu, tìm ảnh kho miễn phí (Pexels, Unsplash, Pixabay…) hoặc ảnh AI.
 - Bấm **Chỉnh sửa** để sửa chữ, thứ tự, hiệu ứng và chuyển động của từng cảnh.
+- **Cảnh báo của cảnh** nằm gọn trong một hộp vàng, chia theo chỗ cần sửa (Chữ trên màn hình, Lời đọc, Ảnh, Clip…), mỗi nhóm một nút sửa đưa con trỏ tới đúng ô. Từ cấm được gộp trên một dòng **Từ cấm:**. Có từ 3 cảnh báo trở lên thì hộp tự thu gọn thành một dòng "N cảnh báo ở …", bấm vào để mở. Lỗi màu đỏ (chặn render) luôn hiện riêng.
+- Key giọng đọc có vấn đề (ví dụ key Google không được gọi Text-to-Speech) chỉ báo một lần ở đầu danh sách cảnh, kèm link **Mở AI và nguồn tư liệu**.
 
 ## Bảng bên phải: ba tab
 1. **Đăng bài:** thẻ trạng thái, xem và tải MP4, **Render lại**, chọn nền tảng (Facebook, Instagram, TikTok, YouTube Shorts) rồi **Đăng ngay** hoặc **Hẹn giờ**. Bên dưới là **Nội dung đăng** (caption có nút "Copy caption + hashtag") và **Hashtag**. Chỉ đăng lên Page của chính bạn.

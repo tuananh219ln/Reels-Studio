@@ -52,6 +52,7 @@ class Issue:
     message: str
     scene_id: int | None = None  # None: the whole video, or a post field named by `field`
     field: str = "text"
+    word: str = ""  # a banned word's own text, so the page can list a scene's banned words on one line
 
 
 @dataclass
@@ -152,9 +153,9 @@ def check_script(
         if words > limit:
             warn(Issue(f"Chữ có {words} từ, nên tối đa {limit} từ", scene.id))
         for word in banned_hits(scene.text, banned_words):
-            warn(Issue(f"Có từ cấm: “{word}”", scene.id))
+            warn(Issue(f"Có từ cấm: “{word}”", scene.id, word=word))
         for word in banned_hits(scene.voice_text, banned_words):
-            warn(Issue(f"Lời đọc có từ cấm: “{word}”", scene.id, "voice"))
+            warn(Issue(f"Lời đọc có từ cấm: “{word}”", scene.id, "voice", word))
 
     # Scenes count as lengthened to fit narration made earlier; narration not made yet is measured by the render job.
     # Rounded so float sums such as 0.1 + 0.2 never push an exact 150 over the limit.
@@ -172,7 +173,7 @@ def check_script(
 
     for name, text in post_fields.items():
         for word in banned_hits(text, banned_words):
-            warn(Issue(f"Có từ cấm: “{word}”", field=name))
+            warn(Issue(f"Có từ cấm: “{word}”", field=name, word=word))
     return checks
 
 

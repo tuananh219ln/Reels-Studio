@@ -22,6 +22,7 @@ import ShuffleModal from "@/components/video/ShuffleModal";
 import type { PostBlockKey } from "@/components/video/PostContent";
 import { VIDEO_MODES, isBackdrop } from "@/components/video/videoModes";
 import VideoPreview from "@/components/video/VideoPreview";
+import { VoiceProblems } from "@/components/video/VideoSettings";
 import ResizableColumns from "@/components/video/ResizableColumns";
 import UploadedMp4 from "@/components/video/UploadedMp4";
 import VideoProgress from "@/components/video/VideoProgress";
@@ -1068,6 +1069,7 @@ export default function VideoPage() {
             {video.video_blocking.map((reason) => (
               <Alert key={reason} type="error" showIcon title={reason} data-testid="video-blocking" />
             ))}
+            {video.voice_enabled && !viewing && <VoiceProblems />}
             {showsBeats(video) ? (
               <StrategyColumn video={video} onOpenProducts={() => openSide("products")} />
             ) : (

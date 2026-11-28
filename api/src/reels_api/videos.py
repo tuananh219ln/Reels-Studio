@@ -1417,9 +1417,11 @@ def scene_payload(video: Video, scene: Scene, checks: Checks, reserve: int | Non
         "title_motion": title_motion_payload(scene),
         "blocking": [issue.message for issue in checks.blocking if issue.scene_id == scene.id],
         "warnings": [issue.message for issue in checks.warnings if issue.scene_id == scene.id],
-        # The same, each with the field it is about, so the page can offer the fix beside it ("Lặp clip").
+        # The same, each with the field it is about, so the page can offer the fix beside it ("Lặp clip"), and a
+        # banned word's own text, so the page lists a field's banned words on one line.
         "issues": [
             {"message": issue.message, "field": issue.field, "level": level}
+            | ({"word": issue.word} if issue.word else {})
             for level, found in (("blocking", checks.blocking), ("warning", checks.warnings))
             for issue in found
             if issue.scene_id == scene.id

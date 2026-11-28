@@ -2,7 +2,7 @@
 
 import { TEXT_HOLD_CHOICES } from "@/lib/pcShopee";
 import { InfoCircleOutlined, PauseCircleOutlined, PlayCircleOutlined } from "@ant-design/icons";
-import { Button, Card, Checkbox, Flex, Segmented, Select, Slider, Switch, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Checkbox, Flex, Segmented, Select, Slider, Switch, Tooltip, Typography } from "antd";
 import type { SelectProps, SliderSingleProps } from "antd";
 import Link from "next/link";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
@@ -216,9 +216,12 @@ export function VoicePicker({
   onChange,
   disabled,
   unset,
+  hideProblems = false,
 }: Pick<Props, "onChange" | "disabled"> & {
   values: Pick<SettingsValues, "voice_id"> & Partial<SettingsValues>;
   unset?: string;
+  /** Leaves the voice services' problems out: a scene's picker, under the video's one banner (VoiceProblems). */
+  hideProblems?: boolean;
 }) {
   const voices = useVoices();
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -288,12 +291,34 @@ export function VoicePicker({
           />
         </Tooltip>
       </Flex>
-      {voices?.problems.map((problem) => (
-        <Typography.Text key={problem} type="warning" style={{ fontSize: 12 }}>
-          {problem}
-        </Typography.Text>
-      ))}
+      {!hideProblems &&
+        voices?.problems.map((problem) => (
+          <Typography.Text key={problem} type="warning" style={{ fontSize: 12 }}>
+            {problem}
+          </Typography.Text>
+        ))}
     </Flex>
+  );
+}
+
+/** The voice services' problems (a key that cannot read), once at the top of a video with narration, in place of
+ * a line under every scene's voice picker. */
+export function VoiceProblems() {
+  const voices = useVoices();
+  if (!voices?.problems.length) return null;
+  return (
+    <Alert
+      type="warning"
+      showIcon
+      data-testid="voice-problems"
+      style={{ padding: "6px 12px" }}
+      title={voices.problems.join("; ")}
+      action={
+        <Link prefetch={false} href="/settings/ai">
+          Mở AI và nguồn tư liệu
+        </Link>
+      }
+    />
   );
 }
 
