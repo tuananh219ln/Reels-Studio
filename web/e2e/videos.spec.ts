@@ -3655,6 +3655,61 @@ test("a clip shorter than its scene: Lặp clip beside the warning takes it away
   await expect(text).toBeFocused();
 });
 
+test("a scene's warnings sit in one box by field, banned words on one line, and a voice key problem shows once", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  // The voice services answer with a key that cannot read: a line for the video, not one under every scene.
+  const KEY = "Key Google Cloud không được phép gọi Text-to-Speech: kiểm tra giới hạn của key";
+  await page.route("**/api/settings/voices", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), problems: [KEY] } });
+  });
+  await loginAsSeed(page);
+  await newVideoWithScript(page, "trứng chiên lá lốt");
+  await expect(page.getByTestId("voice-problems")).toHaveCount(1);
+  await expect(page.getByTestId("voice-problems")).toContainText(KEY);
+  const first = page.getByTestId("scene").first();
+  await openScene(first);
+  await expect(first.getByTestId("scene-voice")).toBeVisible();
+  await expect(first.getByTestId("scene-voice")).not.toContainText(KEY);
+
+  // Eleven words with two banned ones on the screen, the same two read aloud: five warnings.
+  const text = first.getByLabel("Chữ trên màn hình");
+  await text.fill("Lá lốt chữa khỏi đau lưng thay thuốc bổ cho cả nhà");
+  await text.blur();
+  const voice = first.getByLabel("Lời đọc", { exact: true });
+  await voice.fill("Lá lốt chữa khỏi đau lưng, ăn thay thuốc luôn nha");
+  await voice.blur();
+  const box = first.getByTestId("scene-warnings");
+  await expect(box).toContainText("5 cảnh báo");
+
+  // Opened again with five, the box starts folded to one line naming the fields.
+  await page.reload();
+  await openScene(first);
+  await expect(box.getByTestId("scene-warnings-toggle")).toHaveAttribute("aria-expanded", "false");
+  await expect(box.getByTestId("scene-warnings-summary")).toHaveText("ở chữ trên màn hình, lời đọc");
+  await expect(box.getByTestId("scene-warning")).toHaveCount(0);
+
+  await box.getByTestId("scene-warnings-toggle").click();
+  const groups = box.getByTestId("scene-warning");
+  await expect(groups).toHaveCount(2);
+  const onScreen = groups.filter({ hasText: "Chữ trên màn hình" });
+  await expect(onScreen).toContainText("Chữ có 12 từ, nên tối đa 10 từ");
+  await expect(onScreen.getByTestId("scene-banned-words")).toHaveText(/Từ cấm:\s*chữa khỏi\s*thay thuốc/);
+  await expect(onScreen.getByRole("button")).toHaveCount(1);
+  const spoken = groups.filter({ hasText: "Lời đọc" });
+  await expect(spoken.getByTestId("scene-banned-words")).toHaveText(/Từ cấm:\s*chữa khỏi\s*thay thuốc/);
+  // One button per field: it puts the cursor in that field.
+  await spoken.getByRole("button", { name: "Sửa lời đọc" }).click();
+  await expect(voice).toBeFocused();
+  await onScreen.getByRole("button", { name: "Sửa chữ" }).click();
+  await expect(text).toBeFocused();
+
+  await box.getByTestId("scene-warnings-toggle").click();
+  await expect(groups).toHaveCount(0);
+});
+
 test("a title clip with a start time renders, and removing it asks for a photo again", async ({ page }) => {
   test.setTimeout(240_000);
   await loginAsSeed(page);

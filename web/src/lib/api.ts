@@ -459,7 +459,13 @@ export type SceneData = {
   issues?: SceneIssue[];
 };
 
-export type SceneIssue = { message: string; field: string; level: "blocking" | "warning" };
+export type SceneIssue = {
+  message: string;
+  field: string;
+  level: "blocking" | "warning";
+  /** A banned word's own text: the scene card lists a field's banned words on one line. */
+  word?: string;
+};
 
 /** What "Khung ảnh" may be set to; null is "Tự động", by the photo's shape. */
 export type ImageFit = "cover" | "whole" | "square";
