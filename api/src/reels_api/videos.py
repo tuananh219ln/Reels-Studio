@@ -1099,6 +1099,8 @@ def tiktok_post_payload(post: Publication) -> dict:
         "id": post.id,
         "url": post.post_url,
         "account": post.affiliate_account.name if post.affiliate_account else None,
+        # For "Gửi lại" to send the draft to the same account.
+        "account_id": post.affiliate_account_id,
         "at": live_at(post).isoformat(),
         "created_by": post.created_by.name,
         "created_by_id": post.created_by_id,

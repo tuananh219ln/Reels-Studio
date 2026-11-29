@@ -304,3 +304,15 @@ def test_a_full_inbox_does_not_stop_direct_posts(db, me, storage):
     queue_tiktok_posts(db)
     db.commit()
     assert len(tiktok_posts(db, video)) == 1
+
+
+def test_a_post_tiktok_took_and_then_failed_is_not_sent_again_by_itself(db, me, storage):
+    page = page_with_tiktok(db, me)
+    video = due_post(db, storage, me, page)
+    db.add(
+        Publication(video_id=video.id, platform="tiktok", status="cancelled", published_at=now(), created_by_id=me.id)
+    )
+    db.commit()
+    queue_tiktok_posts(db)
+    db.commit()
+    assert len(tiktok_posts(db, video)) == 1

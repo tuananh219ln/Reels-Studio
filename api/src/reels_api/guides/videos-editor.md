@@ -57,6 +57,11 @@ Thẻ gấp dưới thẻ ngữ cảnh. Khi đóng, một dòng tóm tắt đã 
 2. **Bình luận & Sản phẩm:** **Bình luận** ghim (có "Copy ghim", dòng khảo sát), **Bình luận thêm** (tối đa 5), **Bình luận aff tự động** và **Sản phẩm Shopee** (gợi ý của AI, tìm từ Shopee, sản phẩm đã duyệt, hoặc dán link). Link sản phẩm nằm sau bình luận ghim. Facebook không cho app tự ghim bình luận, nên bạn ghim tay.
 3. **Thiết lập:** các cài đặt riêng của video này (như giọng đọc, nhạc, chữ và phụ đề), bắt đầu theo cài đặt của nhóm. Đầu tab có công tắc **Giữ media** (xem "Dọn media" bên dưới).
 
+## Nháp TikTok không thấy trong app TikTok
+- Nháp nằm ở **Hộp thư** của app TikTok (thông báo hệ thống), không nằm ở mục Bản nháp trên trang cá nhân. Bấm vào thông báo để làm tiếp.
+- Ở dòng TikTok của thẻ **Đăng bài**, người đã gửi bấm **Kiểm tra TikTok** để hỏi lại TikTok: đã tới Hộp thư, đã đăng, đang xử lý hay bị lỗi. Bài bị lỗi chuyển sang đỏ và chọn đăng lại được.
+- Hộp thư vẫn không có video thì bấm **Gửi lại**. Xem Hộp thư trước để khỏi đăng trùng; TikTok chỉ giữ khoảng 5 nháp đang chờ.
+
 ## Cảnh đọc bằng file MP3 tải lên
 File MP3 bạn (hoặc Muse qua MCP) tải lên cho cảnh được dùng nguyên: đổi dịch vụ, giọng hay tốc độ không đụng tới nó, chữ lời đọc của cảnh chỉ làm phụ đề, còn **Nghỉ sau lời đọc** vẫn áp dụng.
 - Ở tab Thiết lập › **Âm thanh**, app báo video đang đọc bằng file tải lên, hoặc **trộn 2 nguồn giọng** (khi đó dòng cảnh có file mang nhãn "MP3 tải lên"). Mọi cảnh đều dùng file thì ô chọn giọng và tốc độ được ẩn.

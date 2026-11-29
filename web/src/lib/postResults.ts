@@ -61,16 +61,18 @@ export function platformResults(video: VideoDetail): PlatformResult[] {
     results.push(row("facebook", "wait", null, null, pending));
   }
 
-  // TikTok: a post sent through the API ends "published" or, when TikTok refused it, "cancelled".
+  // TikTok: a post sent through the API ends "published", or stays "pending" when its job failed, or is "cancelled"
+  // when TikTok no longer holds it. The newest post that is not cancelled comes first (the list is newest first), so a
+  // draft sent again shows its own progress or error, not the older one's "ok".
   const tiktok = video.tiktok_posts;
+  const tiktokNewest = tiktok.find((post) => post.status !== "cancelled");
   const tiktokLive = tiktok.find((post) => post.status === "published");
-  const tiktokPending = tiktok.find((post) => post.status === "pending");
-  if (tiktokLive) {
-    results.push(row("tiktok", "ok", tiktokLive.at, tiktokLive.url, null));
-  } else if (tiktokPending) {
+  const retry = failed?.kind === "tiktok_publish" ? failed : null;
+  if (tiktokNewest?.status === "pending" && !retry) {
     results.push(row("tiktok", "wait", null, null, null));
+  } else if (tiktokNewest?.status !== "pending" && tiktokLive) {
+    results.push(row("tiktok", "ok", tiktokLive.at, tiktokLive.url, null));
   } else if (tiktok.length > 0) {
-    const retry = failed?.kind === "tiktok_publish" ? failed : null;
     results.push({
       ...row("tiktok", "err", null, null, null),
       error: retry?.error ?? "TikTok không nhận video",

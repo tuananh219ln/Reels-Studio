@@ -478,7 +478,9 @@ Facebook is picked and there is a pinned comment), several platforms go one by o
 tried, the card says "Đã đăng lên X/Y nền tảng", "MP4 · N giây · Tải MP4", one row per platform (green #f1faf4: "✓
 hh:mm", "Xem bài ↗", or "✓ Đã gửi nháp" for a TikTok draft; red #fef3f3: "✕ <why>" and "Thử lại"; a spinner and
 "Đang đăng…" on its way; "Hẹn đăng lúc …" when scheduled, both on a line of their own under the platform's name with
-the buttons starting under them; a Facebook row keeps "Kiểm tra", "Sửa link reel" and
+the buttons starting under them; the sender of a TikTok post sent through the API gets "Kiểm tra TikTok" (a dialog
+with what TikTok answers) and, on a draft, "Gửi lại" (asks first) on its green row, also under the post in "Đăng bài" ›
+TikTok; a TikTok post whose job failed is a red row; a Facebook row keeps "Kiểm tra", "Sửa link reel" and
 "Hủy đăng"/"Xóa"), "Bình luận ghim:" with "đang chờ…", "✓ đã đăng, nhớ ghim trên Facebook" (an app cannot pin it) or
 "✕ không đăng được · Thử lại" and "+ Đăng thêm". Every Facebook post, cancelled and deleted ones
 included, is under "Lịch sử bài Facebook (N)", folded. A red QC check asks before posting ("MP4 chưa đạt kiểm tra

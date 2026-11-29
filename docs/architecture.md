@@ -1472,6 +1472,12 @@ the member (privately, through the usual Telegram failure notice) to post or del
 and press "Thử lại"; the sweep then sends that account no draft for 24 hours, or until a draft of it gets through
 ([decision](decisions/2026-11-28-tiktok-inbox-full.md)). Direct posts are not paused.
 
+The job stops once a draft reaches the inbox. `POST /api/tiktok/posts/{id}/check` ("Kiểm tra TikTok", the member who
+sent the post) reads its status once, in the request, and answers `state` (`inbox`, `posted`, `failed`, `processing`,
+`unknown`), `message` and the video. Only `failed` changes anything: the post becomes `cancelled` with `published_at`
+kept, which the sweep counts as already sent, so only a member sends it again
+([decision](decisions/2026-11-29-tiktok-draft-check.md)). "Gửi lại" on a draft is the usual publish endpoint.
+
 ### Instagram at the Facebook slot
 
 `jobs.queue_instagram_auto_posts` (worker round, once a minute, next to the TikTok one) does the same for Instagram when

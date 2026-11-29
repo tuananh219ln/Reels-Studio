@@ -283,6 +283,67 @@ def publish(
     return video_payload(db, video)
 
 
+def _check_result(mode: str, status: str | None, fail_reason: str | None, name: str) -> tuple[str, str]:
+    """What "Kiểm tra" makes of TikTok's answer: a state and the words shown to the member."""
+    if status == "SEND_TO_USER_INBOX":
+        return "inbox", (
+            f"TikTok báo nháp đã tới Hộp thư của {name}. Mở app TikTok › Hộp thư để làm tiếp (nháp không nằm ở mục"
+            " Bản nháp trên trang cá nhân). Nếu vẫn không thấy, bấm Gửi lại."
+        )
+    if status == "PUBLISH_COMPLETE":
+        via = " từ nháp này" if mode == "draft" else ""
+        return "posted", f"TikTok báo video đã được đăng{via}. Hãy xem trang cá nhân của {name}."
+    if status == "FAILED":
+        return "failed", (
+            f"TikTok không giữ được video này ({fail_reason or 'không rõ lý do'}). Bài đã chuyển sang lỗi, hãy đăng lại."
+        )
+    if status in tiktok.BUSY_STATUSES:
+        return "processing", "TikTok vẫn đang xử lý video, hãy kiểm tra lại sau ít phút."
+    return "unknown", (
+        "TikTok không cho biết trạng thái của bài này nữa. Nếu không thấy trong Hộp thư hay trang cá nhân, hãy gửi lại."
+    )
+
+
+@router.post("/posts/{post_id}/check")
+def check_post(post_id: int, me: Session = Depends(current_member), db: DbSession = Depends(get_db)) -> dict:
+    """ "Kiểm tra": ask TikTok what became of a post sent through its API. The job stops once the draft reaches the
+    inbox, so what happens after is only known when asked. One short read, in the request. A post TikTok says failed is
+    closed, so its video can be sent again; any other answer changes nothing (TikTok cannot tell whether the member
+    sees the draft)."""
+    post = db.get(Publication, post_id)
+    if post is None or post.platform != "tiktok" or post.video_id is None:
+        raise ApiError(404, "post_not_found", "Không tìm thấy bài đăng")
+    if post.created_by_id != me.user_id:
+        raise ApiError(403, "not_post_author", "Chỉ người đăng bài này mới kiểm tra được")
+    if post.status != "published" or post.publish_mode is None or post.remote_id is None:
+        raise ApiError(409, "post_not_checkable", "Chỉ kiểm tra được bài đã gửi lên TikTok từ app")
+    connection = tiktok_connections.of_account(db, post.affiliate_account_id) if post.affiliate_account_id else None
+    if connection is None or connection.owner_id != me.user_id:
+        raise ApiError(
+            409,
+            "tiktok_not_connected",
+            "Tài khoản TikTok chưa kết nối, hãy bấm Kết nối TikTok trong Cài đặt › Tài khoản affiliate",
+        )
+    name = f"@{connection.username}"
+    try:
+        found = tiktok.publish_status(tiktok_connections.access_token(db, connection), post.remote_id)
+    except tiktok.TikTokError as err:
+        if err.code != "invalid_publish_id":
+            log.warning("Check of TikTok post %s failed: %s %s", post.id, err.message, err.detail)
+            raise ApiError(409, "tiktok_error", err.message) from None
+        found = {}
+    state, message = _check_result(post.publish_mode, found.get("status"), found.get("fail_reason"), name)
+    video = lock_video(db, post.video_id)
+    if state == "failed":
+        db.refresh(post, with_for_update=True)
+        if post.status == "published":
+            # `published_at` stays: it keeps the sweep from sending this video again by itself.
+            post.status, post.closed_at = "cancelled", now()
+            log.info("TikTok post %s failed after it was taken: %s", post.id, found.get("fail_reason"))
+    db.commit()
+    return {"state": state, "message": message, "video": video_payload(db, video)}
+
+
 @router.post("/posts/{post_id}/url")
 def add_post_url(
     post_id: int, body: UrlBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
