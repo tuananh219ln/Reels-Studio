@@ -306,6 +306,37 @@ def test_dish_comments_keep_their_numbers_when_the_text_is_not_renumbered(an, db
     ]
 
 
+CLOSING = "Cả nhà thấy bài viết hữu ích thì bấm Thích và Chia sẻ để người thân cùng biết nhé!"
+
+
+@pytest.mark.parametrize("dishes", [4, 3])  # every scene a dish, or the last scene a closing one without a comment
+def test_dish_comments_move_and_an_unnumbered_closing_comment_stays_last(an, db, me, storage, dishes):
+    video, ids = numbered_video(db, storage, me, count=4)
+    video.extra_comments = [*(dish_comment(n, DISHES[n - 1]) for n in range(1, dishes + 1)), CLOSING]
+    db.commit()
+    order = [ids[2], ids[0], ids[1], ids[3]]
+
+    made = an.post(f"/api/shuffle/videos/{video.id}/copies", json={"orders": [order]}).json()
+
+    moved = [DISHES[ids.index(scene_id)] for scene_id in order[:dishes]]
+    assert db.get(Video, made["videos"][0]["id"]).extra_comments == [
+        *(dish_comment(place, dish) for place, dish in enumerate(moved, 1)),
+        CLOSING,
+    ]
+    assert not any("Bình luận thêm" in warning for warning in made["warnings"])
+
+
+def test_too_few_dish_comments_before_the_closing_one_keep_their_order(an, db, me, storage):
+    video, ids = numbered_video(db, storage, me, count=4)
+    video.extra_comments = [dish_comment(1, DISHES[0]), dish_comment(2, DISHES[1]), CLOSING]
+    db.commit()
+
+    made = an.post(f"/api/shuffle/videos/{video.id}/copies", json={"orders": [[ids[1], ids[0], ids[2], ids[3]]]})
+
+    assert db.get(Video, made.json()["videos"][0]["id"]).extra_comments == video.extra_comments
+    assert any("Bình luận thêm" in warning for warning in made.json()["warnings"])
+
+
 def test_comments_that_do_not_match_the_scenes_keep_their_order(an, db, me, storage):
     video, ids = numbered_video(db, storage, me, count=4)
     video.extra_comments = ["Bình luận chung thứ nhất", "Bình luận chung thứ hai"]
