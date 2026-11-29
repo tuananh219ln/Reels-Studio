@@ -14,7 +14,7 @@ export default function JobMenu({
   openLabel,
   onDone,
 }: {
-  job: Pick<JobRow, "id" | "status" | "can_cancel">;
+  job: Pick<JobRow, "id" | "kind" | "status" | "can_cancel">;
   href: string;
   openLabel: string;
   onDone: () => void | Promise<void>;
@@ -44,7 +44,8 @@ export default function JobMenu({
         </Link>
       ),
     },
-    ...(job.status === "failed"
+    // A split's answer only fills the dialog that asked for it: it is asked again by importing the file again.
+    ...(job.status === "failed" && job.kind !== "script_split"
       ? [
           {
             key: "retry",

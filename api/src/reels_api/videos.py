@@ -190,6 +190,7 @@ JOB_KINDS = {
     "voice": "Tạo giọng thật",
     "plan": "Tạo kế hoạch 30 ngày",
     "text_look": "AI gợi ý kiểu chữ",
+    "script_split": "AI chia cảnh từ lời đọc",
     "learn": "Học từ video mẫu",
     "revise": "AI sửa theo góp ý",
     "rework": "Nâng cấp kịch bản và tư liệu",
@@ -1849,6 +1850,8 @@ def video_payload(db: DbSession, video: Video) -> dict:
         "title_review": title_review(video, title),
         "has_script": video.has_script,
         "hand_written": video.hand_written,
+        # Where a "Tự viết" script came from (the imported file's name, a source video's link); "" when unsaid.
+        "source_note": video.source_note,
         "title_options": video.title_options,
         "caption": video.caption,
         "hashtags": video.hashtags,

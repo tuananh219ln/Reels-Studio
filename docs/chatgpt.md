@@ -62,9 +62,17 @@ service:
    group has several Pages), `preview_custom_link_import` (the pasted result file of Shopee, row by row, nothing
    written) and `import_custom_link_result` (writes the links, replacing the saved ones of the member's own
    products; teammates' stay). The assistant does not call Shopee: the member uploads the file there.
-2. `create_video_from_script` makes a "Tự viết" video from a script the assistant writes: one scene per
-   paragraph, `Đọc:` lines as the voice text. No script job, so no cost to the team's AI service. `video_mode`
-   (`slides` or `single`) is optional: left out, the group's "Kiểu video" decides, as for every new video.
+2. `create_video_from_script` makes a "Tự viết" video from a script the assistant writes. No script job and no
+   call to the team's AI service, so it costs the team nothing. The group is `knowledge_topic_id` or
+   `group_name`. The scenes come either as `title_scene` and `scenes` (each `{text, read, keywords}`) or as one
+   `script` in the format of [content.md](content.md#self-written-scripts) (its first block the title scene,
+   unless `topic` gives the title). At most 12 content scenes: more are refused and nothing is made.
+   `source_note` (a file name or a source video's link) and `plan_item_id` are optional, as is `video_mode`
+   (`slides` or `single`): left out, the group's "Kiểu video" decides, as for every new video. The answer adds
+   `video_id`, `url`, `scene_count`, `estimated_seconds` and `script_warnings`. A raw transcript is processed
+   by the assistant itself (corrections, scenes, on-screen text, keywords) before this call.
+   `update_scene` addresses a scene by `scene_id`, or by `video_id` and `scene_index` (0 the title scene), writes
+   only the fields sent, and takes `image_url` to set the scene's photo or clip from a link.
 3. `set_scene_media_from_link` gives a scene a TikTok clip, a video file's link or a photo's link, like
    pasting a link on the video page (same downloads, limits and refusals of local addresses). A clip's
    part is chosen with `update_scene`'s `video_start` and `video_speed` (and `video_sound`, "Tiếng gốc": the
