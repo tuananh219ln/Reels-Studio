@@ -760,6 +760,7 @@ export type TikTokPost = {
   id: number;
   url: string | null;
   account: string | null;
+  account_id: number | null;
   at: string;
   created_by: string;
   created_by_id: number;
@@ -767,6 +768,13 @@ export type TikTokPost = {
   /** "draft" (sent to the TikTok inbox) or "direct" for a post sent through TikTok's API; null for one posted by hand. */
   mode: "draft" | "direct" | null;
   privacy_level: string | null;
+};
+
+/** What "Kiểm tra TikTok" learnt of a post: TikTok's state in words, and the video after it (a failed post closed). */
+export type TikTokCheck = {
+  state: "inbox" | "posted" | "failed" | "processing" | "unknown";
+  message: string;
+  video: VideoDetail;
 };
 
 /** A member's TikTok account connected through TikTok's Login Kit; the tokens never leave the server. */

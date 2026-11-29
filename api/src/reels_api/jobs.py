@@ -11,7 +11,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from PIL import Image, ImageOps
-from sqlalchemy import exists, func, or_, select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import sessionmaker
@@ -1242,7 +1242,8 @@ def queue_tiktok_posts(db: DbSession) -> None:
     """Send each video whose Facebook post has reached its slot to TikTok: a draft into the Page owner's TikTok inbox,
     or a public post when the Page's mode is "direct". TikTok has no scheduled time, so this round, which runs about
     once a minute, is the clock. Only a reel that is scheduled or out counts (a pending one is not yet on Facebook, a
-    cancelled one was stopped), once per video, and only through a TikTok account of the Page's owner."""
+    cancelled one was stopped), once per video, and only through a TikTok account of the Page's owner. A post TikTok
+    took and "Kiểm tra" later found failed counts too: its member decides whether to send it again."""
     due = db.scalars(
         select(Publication).where(
             Publication.video_id.is_not(None),
@@ -1264,11 +1265,16 @@ def queue_tiktok_posts(db: DbSession) -> None:
         if active_job(db, video.id) is not None:
             continue  # the next round tries again
         already = db.scalar(
-            select(Publication.id).where(
+            select(Publication.id)
+            .where(
                 Publication.video_id == video.id,
                 Publication.platform == "tiktok",
-                Publication.status.in_(("pending", "scheduled", "published")),
+                or_(
+                    Publication.status.in_(("pending", "scheduled", "published")),
+                    and_(Publication.status == "cancelled", Publication.published_at.is_not(None)),
+                ),
             )
+            .limit(1)
         )
         if already is not None:
             continue

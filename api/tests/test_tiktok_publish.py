@@ -410,3 +410,75 @@ def test_a_post_tiktok_failed_is_sent_again_on_retry(committed, ready, fakes):
     fakes.tiktok_post_fails = False
     retry, post_again = send(committed, ready, retry_of=first.id)
     assert retry.status == "done" and post_again.remote_id != post.remote_id
+
+
+# --- "Kiểm tra": what became of a post TikTok took ---
+
+
+@pytest.fixture
+def taken(db, me, storage, fakes):
+    """A draft TikTok has taken: a published post whose publish_id the fake TikTok holds."""
+    video = tiktok_video(db, storage, me)
+    tokens = tiktok.exchange_code(TIKTOK_CODE)
+    account = connected_account(db, me, tokens=tokens)
+    upload = tiktok.init_inbox(tokens.access_token, len(MP4), len(MP4), 1)
+    tiktok.upload_chunks(upload.upload_url, storage.path(video.mp4_key), len(MP4), 1)
+    post = Publication(
+        video_id=video.id,
+        platform="tiktok",
+        status="published",
+        published_at=datetime.now(UTC),
+        publish_mode="draft",
+        remote_id=upload.publish_id,
+        remote_mp4_key=video.mp4_key,
+        affiliate_account_id=account.id,
+        created_by_id=me.id,
+    )
+    db.add(post)
+    db.commit()
+    return post
+
+
+def check(an, db, post):
+    response = an.post(f"/api/tiktok/posts/{post.id}/check")
+    db.refresh(post)
+    return response
+
+
+def test_a_check_of_a_draft_in_the_inbox_changes_nothing(an, db, taken):
+    response = check(an, db, taken)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["state"] == "inbox"
+    assert "@anlanhsk" in body["message"] and "Gửi lại" in body["message"]
+    assert body["video"]["tiktok_posts"][0]["account_id"] == taken.affiliate_account_id
+    assert taken.status == "published"
+
+
+def test_a_check_closes_a_post_tiktok_failed_after_taking_it(an, db, fakes, taken):
+    fakes.tiktok_post_fails = True
+    response = check(an, db, taken)
+    assert response.status_code == 200, response.text
+    assert response.json()["state"] == "failed" and "video_pull_failed" in response.json()["message"]
+    assert taken.status == "cancelled" and taken.closed_at is not None and taken.published_at is not None
+
+
+def test_a_check_of_a_post_tiktok_no_longer_knows_changes_nothing(an, db, fakes, taken):
+    fakes.tiktok_posts.clear()
+    response = check(an, db, taken)
+    assert response.status_code == 200, response.text
+    assert response.json()["state"] == "unknown"
+    assert taken.status == "published"
+
+
+def test_only_a_post_sent_through_the_api_can_be_checked(an, db, taken):
+    taken.publish_mode, taken.remote_id = None, None
+    db.commit()
+    response = check(an, db, taken)
+    assert (response.status_code, response.json()["code"]) == (409, "post_not_checkable")
+
+
+def test_only_the_member_who_sent_a_post_checks_it(an, db, taken):
+    make_user(db, email="binh@doi.vn", name="Bình")
+    login(an, email="binh@doi.vn")
+    assert check(an, db, taken).status_code == 403
