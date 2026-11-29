@@ -153,7 +153,9 @@ def test_the_last_scene_and_an_older_inset_stay_square(an, db, me, storage):
     assert Image.open(io.BytesIO(an.get(on_last["image_url"]).content)).size == (614, 614)
 
     old = SceneLayer(scene_id=first.id, position=1, kind="photo", style="half", x=540, y=1613, height=32, seconds=60)
-    old.animation, old.image_key = "none", first.image_key
+    # A wide photo of its own, so that once laid out it reaches both sides.
+    storage.save_bytes("videos/old-inset.jpg", photo_bytes(RED, size=(1600, 1200)))
+    old.animation, old.image_key = "none", "videos/old-inset.jpg"
     db.add(old)
     db.commit()
     payload = an.get(f"/api/videos/{video.id}").json()
