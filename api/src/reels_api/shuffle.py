@@ -230,23 +230,30 @@ def _apply(scenes_in_order: list[Scene], renumbering: bool) -> None:
 def _comments_in_order(
     comments: list[str], ids: list[int], order: list[int], renumbering: bool
 ) -> tuple[list[str], list[str]]:
-    """The video's "Bình luận thêm" for its scenes in `order`, and a warning when they are left as they were. They are
-    one per dish in the scenes' order (`ids`), the closing scene often left out ("Lưu bình luận chi tiết từng món"), so
-    each goes with its scene, and its list number with the scene's new place when the text is renumbered. Comments
-    that are not one per scene in that way cannot be matched to a scene and keep their order."""
+    """The video's "Bình luận thêm" for its scenes in `order`, and a warning when they are left as they were. The dish
+    comments are one per dish in the scenes' order (`ids`), the closing scene often left out ("Lưu bình luận chi tiết
+    từng món"), so each goes with its scene, and its list number with the scene's new place when the text is renumbered.
+    Comments after the last one that opens with a list number (a closing "like and share" call) are no dish's and stay
+    at the end. Dish comments that are not one per scene in that way cannot be matched to a scene, and every comment
+    keeps its place."""
     if not comments:
         return comments, []
-    if len(comments) not in (len(ids), len(ids) - 1):
+    numbered_places = [place for place, text in enumerate(comments, start=1) if list_number(text) is not None]
+    end = max(numbered_places, default=len(comments))
+    dishes, closing = comments[:end], comments[end:]
+    if len(dishes) not in (len(ids), len(ids) - 1):
+        left_out = f" (không tính {len(closing)} bình luận cuối không đánh số)" if closing else ""
         return comments, [
-            f"Bình luận thêm có {len(comments)} bình luận, không khớp {len(ids)} cảnh nên giữ nguyên thứ tự; "
+            f"Bình luận thêm có {len(dishes)} bình luận{left_out}, không khớp {len(ids)} cảnh nên giữ nguyên thứ tự; "
             "hãy xem lại nếu đó là bình luận từng món"
         ]
-    by_scene = dict(zip(ids, comments, strict=False))
-    return [
+    by_scene = dict(zip(ids, dishes, strict=False))
+    moved = [
         renumber(by_scene[scene_id], place) if renumbering else by_scene[scene_id]
         for place, scene_id in enumerate(order, start=1)
         if scene_id in by_scene
-    ], []
+    ]
+    return moved + closing, []
 
 
 def make_copies(

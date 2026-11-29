@@ -1274,8 +1274,10 @@ TikTok post takes "Nhập view", `POST /api/posts/{id}/metrics/manual` (`views`,
   a changed voice text no longer matches its narration's signature, so the next voice job or render makes it again.
   The copy's "Bình luận thêm" (`videos.extra_comments`, the detailed comment per dish) follow their scenes into the
   new order when there is one per content scene, or one fewer (the closing scene left out); their list numbers are
-  rewritten with the scenes'. Any other count keeps their order, with a warning
-  ([decision](decisions/2026-11-27-shuffle-dish-comments.md)).
+  rewritten with the scenes'. Comments after the last one that opens with a list number (a closing call to like and
+  share) are not counted and stay at the end. Any other count keeps their order, with a warning
+  ([decision](decisions/2026-11-27-shuffle-dish-comments.md),
+  [closing comments](decisions/2026-11-29-shuffle-closing-comments.md)).
   The copy keeps `videos.shuffled_from_id` (the first video, for a copy of a copy), `videos.scene_order` (its order as
   the first video's scene ids, `scenes.source_scene_id`, migration 0096) and `videos.review_title` (the title it
   started with). `title_review` on the list and detail payloads is true while the title scene still says it;
