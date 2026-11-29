@@ -1,4 +1,5 @@
 "use client";
+import WarningBox from "@/components/WarningBox";
 import { DeleteArticleButton } from "@/components/actions/ArticleActions";
 
 import StatusText from "@/components/StatusText";
@@ -445,9 +446,10 @@ export default function ArticlePage() {
                 {article.checks.blocking.map((issue) => (
                   <Alert key={issue.message} type="error" showIcon title={issue.message} />
                 ))}
-                {article.checks.warnings.map((issue) => (
-                  <Alert key={issue.message} type="warning" showIcon title={issue.message} />
-                ))}
+                <WarningBox
+                  messages={article.checks.warnings.map((issue) => issue.message)}
+                  testId="article-warnings"
+                />
               </Flex>
             </Card>
 

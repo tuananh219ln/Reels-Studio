@@ -1,5 +1,6 @@
 "use client";
 
+import WarningBox from "@/components/WarningBox";
 import { Alert, App, Button, Checkbox, Flex, Input, Segmented, Select, Typography } from "antd";
 import { useState } from "react";
 import { api, errorMessage, type SceneData, type VideoDetail, upload } from "@/lib/api";
@@ -209,9 +210,7 @@ export default function TitleMotionField({ scene, disabled }: { scene: SceneData
           </div>
         </Flex>
       )}
-      {warnings.map((line) => (
-        <Alert key={line} type="warning" showIcon title={line} />
-      ))}
+      <WarningBox messages={warnings} testId="title-motion-warnings" />
       {error && <Alert type="error" showIcon title={error} />}
     </Flex>
   );

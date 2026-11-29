@@ -3635,6 +3635,24 @@ test("Làm mờ vùng: a box drawn over a clip is saved, shown in the preview, t
   await expect(preview).toHaveAttribute("src", plain ?? "");
 });
 
+test("a field's banned words are one yellow line in the post text, and a lone warning shows as it is", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await loginAsSeed(page);
+  await newVideoWithScript(page, "canxi cho xương");
+  // The fake script is under the group's 20–55 seconds: one warning is shown as it is, in the yellow box.
+  await expect(page.getByTestId("video-warnings")).toContainText("Tổng độ dài 8 giây, nên trong khoảng 20–55 giây");
+
+  // Three banned words in the caption: one line listing them, not three boxes.
+  const caption = page.getByLabel("Caption", { exact: true });
+  await caption.fill("Chữa khỏi xương khớp, đặc trị đau lưng, khắc tinh của loãng xương");
+  await caption.blur();
+  const post = page.getByTestId("post-warnings");
+  await expect(post.getByTestId("warning-banned-words")).toHaveText(/Từ cấm:\s*chữa khỏi\s*đặc trị\s*khắc tinh/);
+  await expect(post.getByTestId("warning-banned-words")).toHaveCount(1);
+});
+
 test("a clip shorter than its scene: Lặp clip beside the warning takes it away, and Bỏ lặp brings it back", async ({
   page,
 }) => {

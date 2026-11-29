@@ -1,5 +1,6 @@
 "use client";
 
+import WarningBox from "@/components/WarningBox";
 import {
   api,
   compositePreview,
@@ -264,11 +265,10 @@ export default function ArticleComposite({
               {MODE_LABEL[shown.mode]} · chữ {shown.fontSize}px
             </Typography.Text>
           )}
-          {shown?.warnings.map((code) =>
-            WARNINGS[code] ? (
-              <Alert key={code} type="warning" showIcon title={WARNINGS[code]} style={{ width: "100%" }} />
-            ) : null,
-          )}
+          <WarningBox
+            messages={(shown?.warnings ?? []).flatMap((code) => (WARNINGS[code] ? [WARNINGS[code]] : []))}
+            testId="composite-warnings"
+          />
           {error && <Alert type="error" showIcon title={error} style={{ width: "100%" }} />}
         </Flex>
       </Flex>
