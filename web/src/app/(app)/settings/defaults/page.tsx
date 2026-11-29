@@ -6,7 +6,7 @@ import { App, Button, Col, Flex, Popconfirm, Row, Spin, Typography } from "antd"
 import { useCallback, useEffect, useMemo, useState } from "react";
 import DefaultMusicCard from "@/components/settings/DefaultMusicCard";
 import { SettingsHeader } from "@/components/settings/SettingsBlocks";
-import { AudioSettings, MotionSettings, TextSettings } from "@/components/video/VideoSettings";
+import { AudioSettings, InsetSettings, MotionSettings, TextSettings } from "@/components/video/VideoSettings";
 import { api, errorMessage, type MyVideoDefaults, type VideoDefaults } from "@/lib/api";
 
 const DEFAULTS_URL = "/settings/my-video-defaults";
@@ -137,6 +137,7 @@ export default function VideoDefaultsPage() {
               <AudioSettings values={values} onChange={change} disabled={!editing || busy} showMusicVolume />
               <DefaultMusicCard values={values} onChange={change} disabled={!editing || busy} />
               <MotionSettings values={values} onChange={change} disabled={!editing || busy} />
+              <InsetSettings values={values} onChange={change} disabled={!editing || busy} />
             </Flex>
           </Col>
           <Col xs={24} xxl={14}>

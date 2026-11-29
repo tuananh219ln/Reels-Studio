@@ -278,6 +278,29 @@ export type SceneLayer = {
   own_image?: boolean;
   /** A half-frame (inset) photo's height in percent of the frame, 30–45; a card's ("Thẻ") width in percent, 50–100. */
   height: number;
+  /** An inset photo's full-width layout as saved (api reels_render.inset); a null layout: the square above. */
+  inset_layout?: "auto" | "manual" | null;
+  inset_width_pct?: number | null;
+  inset_gap_px?: number | null;
+  inset_fit?: "auto_crop" | "no_crop" | null;
+  inset_crop_pct?: number | null;
+  inset_top_px?: number | null;
+  /** An inset photo's: what the render does with those values; null when it draws the square. */
+  inset?: {
+    width_pct: number;
+    gap_px: number;
+    fit: "auto_crop" | "no_crop";
+    /** Where the scene's text box ends in the frame, which the photo goes under; 0 without text. */
+    text_bottom: number;
+    /** The whole photo's size and address; null while the scene has no photo for it. */
+    photo: [number, number] | null;
+    photo_url: string | null;
+    /** [left, top, width, height] in the 1080×1920 frame. */
+    box: [number, number, number, number] | null;
+    case: "whole" | "cropped" | "shrunk" | null;
+  } | null;
+  /** An inset photo's: its scene may take the full-width layout (not on a slide video, nor on the last scene). */
+  can_fill?: boolean;
   /** A card shown part by part ("Hiện dần", api videos.reveal_steps): from each `start` (seconds into the scene) the
    * card shows down to `until` of its height. Empty when it shows whole; absent on other layers. */
   reveal?: { start: number; until: number; text: string }[];
@@ -1251,6 +1274,10 @@ export type VideoOptions = {
   /** The title preset's whole-frame effects (glitch, vignette) on the title scene, where the preset has some. */
   title_effects: boolean;
   pc_title_style: "neon_game" | "brand_navy" | "neon_outline_price" | "gold_metal" | "grunge_rainbow" | "esports_blue";
+  /** A "Video xuyên suốt"'s full-width inset photos: "Cỡ ảnh", percent of the frame's width (30–100), and "Lề
+   * trên/dưới", px (0–300), for those that set none of their own. */
+  inset_width_pct: number;
+  inset_gap_px: number;
 };
 
 /** One of the team's text box styles (Cài đặt, shared); a video copies its colours. */

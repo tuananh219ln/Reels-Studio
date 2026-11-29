@@ -1494,8 +1494,8 @@ with named presets a video can switch (its "Thiết lập" tab, defaults on Cài
   - the item name plus one benefit line, separated by a manual line break;
   - text box at the top, starting 290 px down, clear of the apps' top bar; a member may drag it elsewhere inside the
     safe zone (see "Vị trí chữ" above).
-- A card ("Thẻ") or an inset photo reaching up to the text's place sends that scene's text to the bottom, unless a
-  member placed it.
+- A card ("Thẻ") or a square inset photo reaching up to the text's place sends that scene's text to the bottom, unless
+  a member placed it. A full-width inset goes under the text instead and never moves it.
 - **Vùng an toàn** ([decision](decisions/2026-11-28-safe-layout.md); the numbers are in
   [reels_render/layout.py](../worker/src/reels_render/layout.py)), the same for every video and group:
   - "TikTok, Facebook" (default): text between x 65 and 1015, from y 290; captions end at y 1530; no text goes lower.
@@ -1669,12 +1669,14 @@ with it. A card shown part by part ("Hiện dần") grows down on the phone as i
 stay hidden, nothing faded in ahead. Its name in lists is "Thẻ".
 
 **Ảnh chèn** (only a "Video xuyên suốt"; a slide video has none, its scene's photo already fills the frame;
-2026-11-12): a square photo with rounded corners and no border, "Cỡ ảnh" 30–45% of the frame's height on each side
-(32% by default), so always narrower than the video and the backdrop shows on both sides; centred across, cut to fill,
-never stretched. Turned on, it lands flush with the bottom edge at 32% and shows with the scene's narration until the
-next scene; its start and length can be typed in "Chỉnh cảnh". It sits under the scene's text, captions and the other
-layers; the text gets no shade of its own, so a box style keeps it readable over a busy photo. One photo layer per
-scene.
+[2026-11-29](decisions/2026-11-29-inset-full-width.md)): the scene's photo across the frame, under its text, with the
+margin above it equal to the one below it (86 px by default; a low photo gets wider, still equal, margins). A square or
+wide photo shows whole; one a little taller than the room is cut top and bottom (at most a fifth), where "Vị trí cắt"
+says; a taller one is shrunk whole and centred. Square corners at full width, rounded when narrower. A longer text
+moves it down by itself; dragged by hand it stays put. It may reach the platforms' caption area at the bottom. It
+shows with the scene's narration until the next scene, under the text, captions and the other layers; one photo layer
+per scene. **The last scene** (the call to action) and **insets made before** keep the square: rounded, "Cỡ ảnh"
+30–45% of the frame's height on each side (32% by default), centred across, flush with the bottom edge when turned on.
 
 A content scene's card on a "Video xuyên suốt" is laid out as a slide video's scene (2026-11-16; a 150 px grid from
 2026-11-12 until then): on the left the 182 × 324 preview (the backdrop playing, the inset photo over it, the scene's
@@ -1683,27 +1685,35 @@ as the preview, its label on two lines, always there, with or without an inset);
 picture tools in the same 222 px column as a slide video's scene ("Lấy ảnh", "Tìm ảnh", "Tạo mới"), while the inset
 shows the scene's photo (or on an older scene's "Ảnh món"), with "Chỉnh khung" and "Sửa ảnh" under it; on the right
 the text, narration, "Số giây", "Bắt đầu từ giây", "Từ khóa tìm ảnh" and "Prompt ảnh AI", with a small yellow "Chữ
-đang đè lên ảnh chèn" when the saved text box covers part of the inset (never blocking), then the **"Ảnh chèn"**
+đang đè lên ảnh chèn" when the saved text box covers part of a square inset or one placed by hand (never blocking), then the **"Ảnh chèn"**
 block under them. A card narrower than 700 px puts the fields under the picture, and narrower than 440 px the tools
 under the preview, as on a slide video's scene.
 
-The block is its title and a switch on one row. Off, one line, "Đang tắt. Bật để chèn ảnh của cảnh.". On: the "Cỡ ảnh"
-slider (30–45, step 1, "Cỡ ảnh: 32% (hẹp hơn video)" under it, the preview resizing while it is dragged and keeping
-the edge it is flush with), nothing else. The inset always shows the scene's photo, so changing the scene's photo with
-the left column's tools changes it too; the block has no picture buttons of its own. An inset an older edit gave a
-photo of its own keeps rendering it, with "Đang dùng ảnh riêng chọn từ trước." and "Dùng ảnh của cảnh" in the block.
-Turning the switch off asks first only for such an inset (its own photo is lost); turned on again while the card is
-open, the inset comes back with the size and place it had. The Trên / Giữa / Dưới buttons are gone.
+The block is its title and a switch on one row. Off, one line, "Đang tắt. Bật để chèn ảnh của cảnh.". On, for a
+full-width inset: "Cỡ ảnh: 100% (full ngang)" with a "Full ngang" button and its slider (30–100); "Khung ảnh"
+("Tự động (cắt theo vùng trống)" / "Không cắt"); only while the photo is really cut, "Vị trí cắt" (a "Trên … Dưới"
+slider) and "Chỉnh khung" (a window with the whole photo and the kept part as a frame dragged up and down, or by the
+arrow keys; "Lưu" / "Huỷ"); "Lề trên/dưới" (px, saved on leaving the field), which becomes "Mép trên" with "Vị trí
+gốc" once placed by hand; and a line saying which of the two it is. Sliders move the preview while they are dragged.
+For a square: the "Cỡ ảnh" slider (30–45, "Cỡ ảnh: 32% (hẹp hơn video)"), then "Dùng bố cục full ngang", or on the
+last scene "Cảnh cuối (kêu gọi theo dõi) giữ ảnh chèn vuông.". The inset always shows the scene's photo, so changing
+the scene's photo with the left column's tools changes it too; the block has no picture buttons of its own. An inset an
+older edit gave a photo of its own keeps rendering it, with "Đang dùng ảnh riêng chọn từ trước." and "Dùng ảnh của
+cảnh" in the block. Turning the switch off asks first only for such an inset (its own photo is lost); turned on again
+while the card is open, the inset comes back with the layout, size and place it had. The Trên / Giữa / Dưới buttons are
+gone. "Thiết lập" › "Hình ảnh" (and "Thiết lập mặc định", its own card) has "Cỡ ảnh chèn" and "Lề trên/dưới ảnh chèn"
+for the scenes that set none of their own.
 
 The button opens one window, titled "Vị trí chữ & ảnh chèn" ("Vị trí chữ" without an inset), with two tabs, **Chữ**
 and **Ảnh chèn** (only Chữ without an inset), opening on Chữ, and "Bấm vào chữ hoặc ảnh chèn rồi kéo lên xuống (hoặc
 dùng phím mũi tên); luôn ở giữa theo chiều ngang." Over a 9:16 frame drawn as the render lays it, the open tab's one is
 dragged up and down (mouse, touch, or the up and down arrow keys, 10 px a press): `ns-resize` cursor, dashed outline
 and ⇅ beside it; the other is dimmed (opacity 0.55) with a thin white dashed outline, and pressing it opens its tab and
-drags it. The text stays inside the video's safe zone (darkened above and below it on the Chữ tab);
-the inset goes from flush with the top edge to flush with the bottom edge, with no extra margin. "Vị trí gốc" puts the
-open tab's one back (the inset flush with the bottom edge, the text unplaced), "Lưu" saves both and closes, ✕ drops
-what was not saved. The title scene and slide videos keep "Vị trí chữ" on the picture, as before.
+drags it. The text stays inside the video's safe zone (darkened above and below it on the Chữ tab). A full-width inset
+follows the text as it is dragged; dragged itself, it is placed by hand (and shrinks or is cut if dragged too low). A
+square goes from flush with the top edge to flush with the bottom edge. "Vị trí gốc" puts the open tab's one back (the
+inset under the text again, or the square flush with the bottom edge; the text unplaced), "Lưu" saves both and closes,
+✕ drops what was not saved. The title scene and slide videos keep "Vị trí chữ" on the picture, as before.
 
 Every preview clip in a scene card and its windows is muted from the moment it is made (the `muted` attribute written,
 not only the property), so editing never plays a clip's sound; the clip player with controls starts muted and plays

@@ -11,11 +11,13 @@ from pathlib import Path
 from PIL import Image, ImageOps
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session as DbSession
+from sqlalchemy.orm import object_session
 
 from reels_render.blur import blur_image
 from reels_render.errors import FFmpegError
 from reels_render.ffmpeg import audio_seconds, find_tools
 from reels_render.framing import COVER
+from reels_render.inset import AUTO, AUTO_CROP, MANUAL, MAX_ENLARGE, InsetPlan, plan_inset
 from reels_render.layers import HALF, HALF_HEIGHT_DEFAULT, HALF_X, half_height, half_y, is_card, is_half
 from reels_render.layout import LOGO_TOP_MIN, logo_box
 from reels_render.markup import MarkupError, parse_scene_text
@@ -55,7 +57,17 @@ from . import (
 )
 from .clips import ClipError, frame_at
 from .errors import ApiError
-from .frames import captioned, is_framed, photo_blurry, plan_photo, text_height, text_rect, thumbnail_bytes, tiered
+from .frames import (
+    captioned,
+    is_framed,
+    photo_blurry,
+    photo_size,
+    plan_photo,
+    text_height,
+    text_rect,
+    thumbnail_bytes,
+    tiered,
+)
 from .models import (
     ACTIVE_JOB_STATUSES,
     Fanpage,
@@ -126,9 +138,10 @@ PHOTO_LAYER_SECONDS = 60
 
 
 def half_layer() -> SceneLayer:
-    """An inset photo ("Ảnh chèn") at its default size, flush with the bottom edge (2026-11-12), for the whole scene,
-    showing its scene's photo until it has its own: what turning "Ảnh chèn" on gives a scene, and what a "Video xuyên
-    suốt" script gives a scene that names a dish (owner's choice, 2026-11-09: such a video uses only inset photos)."""
+    """An inset photo ("Ảnh chèn") laid out across the frame under the text (2026-11-29), for the whole scene, showing
+    its scene's photo until it has its own: what turning "Ảnh chèn" on gives a scene, and what a "Video xuyên suốt"
+    script gives a scene that names a dish (owner's choice, 2026-11-09: such a video uses only inset photos). Its
+    `y` and `height` are the square it is drawn as on the last scene, flush with the bottom edge."""
     return SceneLayer(
         position=1,
         kind="photo",
@@ -142,6 +155,7 @@ def half_layer() -> SceneLayer:
         size="medium",
         style=HALF,
         animation="none",
+        inset_layout=AUTO,
     )
 
 
@@ -545,7 +559,8 @@ def clear_of_pictures(video: Video, scene: Scene) -> list[int] | None:
     Never moved once a member chose a place: moving the picture does not touch a place that is set."""
     tops = [layer.y for layer in scene.layers if is_card_layer(layer)]
     inset = next((layer for layer in scene.layers if is_half_layer(layer)), None)
-    if inset is not None and is_backdrop(video):
+    # One laid out across the frame goes under the text wherever that is, so it never moves the text.
+    if inset is not None and is_backdrop(video) and not is_placed(video, scene, inset):
         tops.append(inset.y - half_height(inset.height) // 2)
     floor = render_options(video).profile.text_top_min + INSET_CLEAR
     return [FRAME_WIDTH // 2, FRAME_HEIGHT] if any(top < floor for top in tops) else None
@@ -559,12 +574,23 @@ def signed_position(video: Video, scene: Scene) -> list[int] | None:
     if own or scene.is_title or effective(video)["text_position"]:
         return text_position(video, scene)
     inset = next((layer for layer in scene.layers if is_half_layer(layer)), None)
-    if inset is None or not is_backdrop(video) or inset.y - half_height(inset.height) // 2 <= 0:
+    if inset is None or not is_backdrop(video) or is_placed(video, scene, inset):
+        return None
+    if inset.y - half_height(inset.height) // 2 <= 0:
         return None
     return [FRAME_WIDTH // 2, 0]
 
 
 LAYER_FIELDS = ("kind", "text", "sticker", "start", "seconds", "x", "y", "size", "style", "animation", "height")
+# An inset photo's full-width layout (SceneLayer's columns, reels_render.inset).
+INSET_FIELDS = (
+    "inset_layout",
+    "inset_width_pct",
+    "inset_gap_px",
+    "inset_fit",
+    "inset_crop_pct",
+    "inset_top_px",
+)
 
 
 def layer_fields(layer: SceneLayer) -> dict:
@@ -592,6 +618,126 @@ def layer_photo_key(layer: SceneLayer) -> str | None:
     if is_card_layer(layer):
         return layer.image_key
     return (layer.image_key if is_half_layer(layer) else None) or layer.scene.image_key
+
+
+def is_last_scene(scene: Scene) -> bool:
+    """The scene is its video's last content scene (the call to action); False for one not in the database."""
+    session = object_session(scene)
+    if session is None or scene.is_title:
+        return False
+    later = (Scene.position > scene.position) | ((Scene.position == scene.position) & (Scene.id > scene.id))
+    query = select(Scene.id).where(Scene.video_id == scene.video_id, Scene.is_title.is_(False), later)
+    return session.scalar(query.limit(1)) is None
+
+
+def is_placed(video: Video, scene: Scene, layer: SceneLayer) -> bool:
+    """The render lays this inset photo out across the frame under the scene's text (reels_render.inset): it has a
+    layout, the video is a "Video xuyên suốt", and the scene is neither the title nor the last one, which keep the
+    square."""
+    return (
+        is_half_layer(layer)
+        and layer.inset_layout is not None
+        and is_backdrop(video)
+        and not scene.is_title
+        and not is_last_scene(scene)
+    )
+
+
+def inset_fields(video: Video, scene: Scene, layer: SceneLayer) -> dict:
+    """A laid-out inset photo's values as the render script reads them, the video's filled in; {} for every other
+    layer, so earlier MP4s' fingerprints stay."""
+    if not is_placed(video, scene, layer):
+        return {}
+    values = effective(video)
+    fields = {
+        "inset_layout": layer.inset_layout,
+        "inset_width_pct": layer.inset_width_pct or values["inset_width_pct"],
+        "inset_gap_px": values["inset_gap_px"] if layer.inset_gap_px is None else layer.inset_gap_px,
+        "inset_fit": layer.inset_fit or AUTO_CROP,
+    }
+    if layer.inset_crop_pct is not None:
+        fields["inset_crop_pct"] = layer.inset_crop_pct
+    if layer.inset_layout == MANUAL:
+        fields["inset_top_px"] = layer.inset_top_px
+    return fields
+
+
+def inset_text_bottom(video: Video, scene: Scene) -> int:
+    """Where the scene's text box ends as the render draws it, which a laid-out inset photo goes under; 0 without text
+    (or with "Cộng dồn" captions in its place)."""
+    options = render_options(video)
+    if captioned(options, False, False, spoken(video, scene)):
+        return 0
+    position = text_position(video, scene)
+    where = tuple(position) if position else None
+    rect = text_rect(scene.text, False, options, where, False, scene.text_zone)
+    return rect[3] if rect else 0
+
+
+def inset_plan(storage: DirectoryStorage, video: Video, scene: Scene, layer: SceneLayer) -> InsetPlan | None:
+    """Where the render puts a laid-out inset photo (reels_render.inset); None for any other layer or while its photo is
+    not there."""
+    fields = inset_fields(video, scene, layer)
+    key = layer_photo_key(layer)
+    if not fields or not key or not storage.exists(key):
+        return None
+    size = photo_size(storage.path(key))
+    if size is None:
+        return None
+    return plan_inset(
+        *size,
+        inset_text_bottom(video, scene),
+        fields["inset_gap_px"],
+        fields["inset_width_pct"],
+        fields["inset_fit"],
+        fields.get("inset_crop_pct"),
+        fields.get("inset_top_px"),
+    )
+
+
+INSET_NO_ROOM = "Ảnh chèn không đủ chỗ dưới chữ: kéo chữ lên cao hơn hoặc giảm “Lề trên/dưới”"
+INSET_TOO_LOW = "Ảnh chèn đặt tay quá thấp nên bị thu nhỏ: kéo ảnh lên cao hơn hoặc bấm “Vị trí gốc”"
+INSET_ENLARGED = "Ảnh chèn bị phóng to hơn 2 lần, bản render sẽ mờ: nên thay ảnh lớn hơn"
+
+
+def inset_warnings(video: Video, scenes: list[Scene]) -> list[Issue]:
+    """Yellow warnings for the laid-out inset photos: no room for one, or one shown too far enlarged."""
+    if not is_backdrop(video):
+        return []
+    storage = get_storage()
+    warnings = []
+    for scene in scenes:
+        for layer in scene.layers:
+            if (plan := inset_plan(storage, video, scene, layer)) is None:
+                continue
+            if plan.tight:
+                message = INSET_TOO_LOW if layer.inset_layout == MANUAL else INSET_NO_ROOM
+                warnings.append(Issue(message, scene.id, "image"))
+            if plan.enlarged > MAX_ENLARGE:
+                warnings.append(Issue(INSET_ENLARGED, scene.id, "image"))
+    return warnings
+
+
+def inset_payload(video: Video, scene: Scene, layer: SceneLayer) -> dict | None:
+    """What the page needs to show a laid-out inset photo and to work out its place while something is dragged; None for
+    a layer that is not laid out. `photo` and `box` are null while the photo is not there."""
+    fields = inset_fields(video, scene, layer)
+    if not fields:
+        return None
+    storage = get_storage()
+    plan = inset_plan(storage, video, scene, layer)
+    key = layer_photo_key(layer)
+    size = photo_size(storage.path(key)) if plan else None
+    return {
+        "width_pct": fields["inset_width_pct"],
+        "gap_px": fields["inset_gap_px"],
+        "fit": fields["inset_fit"],
+        "text_bottom": inset_text_bottom(video, scene),
+        "photo": list(size) if size else None,
+        "photo_url": f"/api/layers/{layer.id}/photo?v={_version(key)}" if plan else None,
+        "box": [plan.left, plan.top, plan.width, plan.height] if plan else None,
+        "case": plan.case if plan else None,
+    }
 
 
 def reveal_steps(video: Video, scene: Scene) -> list[dict]:
@@ -632,12 +778,22 @@ def layer_payload(layer: SceneLayer, case: str = "upper", video: Video | None = 
     # text layer's with the letter case it is drawn in (the scenes' "Dạng chữ"; capitals keep the earlier addresses).
     photo = layer_photo_key(layer)
     kept = [case] if layer.kind == "text" and case != "upper" else []
-    if is_half_layer(layer) or is_card_layer(layer):
+    inset = inset_payload(video, layer.scene, layer) if video is not None and is_half_layer(layer) else None
+    if inset is not None:
+        # A laid-out inset photo's picture follows the size it is given and the part of the photo it shows.
+        kept += [str(inset["box"]), str(inset["fit"]), str(layer.inset_crop_pct)]
+    elif is_half_layer(layer) or is_card_layer(layer):
         # An inset photo's or a card's size changes its picture; its place does not.
         kept += [str(layer.height)]
     look = _version(layer.kind, layer.text, layer.sticker, layer.size, layer.style, *([photo] if photo else []), *kept)
     # A half-frame photo says whether its photo is its own or its scene's, so the card shows where to choose it.
     own = {"own_image": bool(layer.image_key)} if is_half_layer(layer) else {}
+    if is_half_layer(layer):
+        # As saved (null: the default), and what the render does with them (null: the square).
+        own |= {name: getattr(layer, name) for name in INSET_FIELDS} | {"inset": inset}
+        # Whether this scene's inset may be laid out across the frame: not on a slide video, nor on the last scene.
+        scene = layer.scene
+        own["can_fill"] = video is not None and is_backdrop(video) and not scene.is_title and not is_last_scene(scene)
     # A card shown part by part: when each part comes in (reveal_steps), for the preview to play it as the render does.
     reveal = {"reveal": reveal_steps(video, layer.scene)} if video is not None and is_card_layer(layer) else {}
     return {
@@ -701,7 +857,15 @@ def render_signature(video: Video, title: Scene | None, scenes: list[Scene]) -> 
             ),
             *(
                 # A half-frame photo's own photo joins too; other layers have none, so their fingerprint stays.
-                [["layers", [layer_fields(layer) | _own_photo(layer) for layer in layers]]]
+                [
+                    [
+                        "layers",
+                        [
+                            layer_fields(layer) | _own_photo(layer) | inset_fields(video, scene, layer)
+                            for layer in layers
+                        ],
+                    ]
+                ]
                 if (layers := drawn_layers(video, scene))
                 else []
             ),
@@ -867,6 +1031,7 @@ def run_checks(db: DbSession, video: Video, title: Scene | None, scenes: list[Sc
             checks.blocking.append(Issue(missing, scene.id, "image"))
     checks.warnings.extend(tier_warnings(video, title, scenes))
     checks.warnings.extend(logo_warnings(video, scenes))
+    checks.warnings.extend(inset_warnings(video, scenes))
     return checks
 
 
@@ -1285,7 +1450,14 @@ def text_area(options: RenderOptions, scene: Scene, tier_mode: bool) -> dict:
     }
 
 
-def scene_payload(video: Video, scene: Scene, checks: Checks, reserve: int | None = None, last: bool = False) -> dict:
+def scene_payload(
+    video: Video,
+    scene: Scene,
+    checks: Checks,
+    reserve: int | None = None,
+    last: bool = False,
+    title: Scene | None = None,
+) -> dict:
     image = f"/api/scenes/{scene.id}"
     size, case = text_size(video, scene.is_title), text_case(video, scene.is_title)
     voice_seconds = made_voice_seconds(video, scene)
@@ -1315,7 +1487,18 @@ def scene_payload(video: Video, scene: Scene, checks: Checks, reserve: int | Non
         ["fit", photo_fit(video, scene), scene.image_crop_offset, scene.text, reserve] if framable(video, scene) else []
     )
     style = [*style, *frame_look]
+    # Over a backdrop a scene with an inset photo is previewed as the render lays it: the title's picture under it.
+    preview_look_extra = []
+    insets = [layer for layer in scene.layers if is_half_layer(layer)]
+    if title is not None and is_backdrop(video) and insets:
+        preview_look_extra = [
+            "inset",
+            title.video_key or title.image_key,
+            title.video_start,
+            *[[layer_fields(layer), inset_fields(video, scene, layer), layer_photo_key(layer)] for layer in insets],
+        ]
     still = scene.video_key or scene.image_key
+    previewed = [*style, *preview_look_extra]
     return {
         "id": scene.id,
         "video_id": scene.video_id,
@@ -1363,9 +1546,9 @@ def scene_payload(video: Video, scene: Scene, checks: Checks, reserve: int | Non
         if scene.video_key
         else None,
         "preview_url": (
-            f"{image}/preview.jpg?v={_version(scene.video_key, scene.video_start, blur_of(scene), scene.text, *style)}"
+            f"{image}/preview.jpg?v={_version(scene.video_key, scene.video_start, blur_of(scene), scene.text, *previewed)}"
             if scene.video_key
-            else f"{image}/preview.jpg?v={_version(scene.image_key, scene.text, *style)}"
+            else f"{image}/preview.jpg?v={_version(scene.image_key, scene.text, *previewed)}"
             if scene.image_key
             else None
         ),
@@ -1810,7 +1993,9 @@ def video_payload(db: DbSession, video: Video) -> dict:
         # "Clone" from "Phân tích đối thủ": the competitor's video it was built from, and its sample comments.
         "competitor_source": competitors.source_payload(db, video),
         "title_scene": scene_payload(video, title, checks) if title else None,
-        "scenes": [scene_payload(video, scene, checks, reserve, last=scene is scenes[-1]) for scene in scenes],
+        "scenes": [
+            scene_payload(video, scene, checks, reserve, last=scene is scenes[-1], title=title) for scene in scenes
+        ],
         "video_blocking": [issue.message for issue in checks.blocking if issue.scene_id is None],
         "video_warnings": [
             {"field": issue.field, "message": issue.message} for issue in checks.warnings if issue.scene_id is None

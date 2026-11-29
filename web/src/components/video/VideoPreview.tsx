@@ -1472,7 +1472,13 @@ export default function VideoPreview({
                           selected={pickedLayer}
                           editable={layersEditable && still}
                           onSelect={setPickedLayer}
-                          onMove={(layer, x, y) => changeLayer(layer, "di chuyển ảnh chèn", { x, y })}
+                          onMove={(layer, x, y) =>
+                            changeLayer(
+                              layer,
+                              "di chuyển ảnh chèn",
+                              layer.inset ? { inset_layout: "manual", inset_top_px: y } : { x, y },
+                            )
+                          }
                         />
                       }
                     />

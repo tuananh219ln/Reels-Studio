@@ -77,6 +77,9 @@ class RenderOptions:
     # Some scene hides its text after a few seconds ("text_hold_sec"). Same reason: a machine on older code would keep
     # the text all scene, so it refuses the option.
     text_hold: bool = False
+    # Some inset photo is laid out across the frame ("inset_layout", inset.py). Same reason: a machine on older code
+    # would draw the old square, so it refuses the option.
+    inset_layout: bool = False
     # The look of PC Shopee's drawn text (pc_text.PC_STYLES): the "Cộng dồn" captions, and later the scenes' and the
     # title's text. "neon_game" is the first and the default.
     pc_style: str = "neon_game"

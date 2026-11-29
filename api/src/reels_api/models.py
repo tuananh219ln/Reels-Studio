@@ -612,6 +612,14 @@ class SceneLayer(Base):
     image_key: Mapped[str | None] = mapped_column(String(200))
     # A half-frame photo's height in percent of the frame (30-45); other layers ignore it.
     height: Mapped[int] = mapped_column(Integer, default=38, server_default="38")
+    # An inset photo's full-width layout (reels_render.inset); `inset_layout` null: the old square above. A null width
+    # or gap is the video's ("Thiết lập"), a null fit "auto_crop", a null cut the middle; the top only when "manual".
+    inset_layout: Mapped[str | None] = mapped_column(String(8))
+    inset_width_pct: Mapped[int | None] = mapped_column(Integer)
+    inset_gap_px: Mapped[int | None] = mapped_column(Integer)
+    inset_fit: Mapped[str | None] = mapped_column(String(16))
+    inset_crop_pct: Mapped[float | None] = mapped_column(Float)
+    inset_top_px: Mapped[int | None] = mapped_column(Integer)
 
     scene: Mapped[Scene] = relationship(back_populates="layers")
 

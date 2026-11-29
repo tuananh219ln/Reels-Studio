@@ -2,9 +2,11 @@
 
 A photo layer ("Ảnh món") shows its scene's own photo framed over a video with one backdrop ("Video xuyên suốt");
 the render lays it on only in that mode. A photo layer of style "half" ("Ảnh chèn") shows a photo of its own over
-the backdrop: a square with rounded corners, `height` percent of the frame on each side (so always narrower than the
-frame), cut to fill it, centred across, and moved only up and down; the render lays it under the scene's text box and
-the other layers.
+the backdrop, under the scene's text box and the other layers, in one of two looks. With an `inset_layout` (inset.py,
+2026-11-29) it lies across the frame under the text, cut or shrunk to the room there, its corners rounded only when it
+is narrower than the frame; the last scene (the call to action) never takes it. Without one it is the square it was:
+rounded corners, `height` percent of the frame on each side (so always narrower than the frame), cut to fill it, centred
+across, and moved only up and down.
 
 The api draws the same picture for the studio's preview (GET /api/layers/{id}/image.png), so the phone shows exactly
 what the render overlays; only the entrance is played by CSS there. Keep the labels in step with
@@ -17,6 +19,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps, UnidentifiedImageError
 
+from .inset import AUTO_CROP, GAP_DEFAULT, MANUAL, WIDTH_DEFAULT, InsetPlan, plan_inset
 from .markup import MarkupError, parse_scene_text
 from .textbox import (
     FRAME_HEIGHT,
@@ -154,10 +157,22 @@ class Layer:
     animation: str = "fade"
     image: Path | None = None  # a photo layer's photo
     height: int = HALF_HEIGHT_DEFAULT  # an inset photo's size: its side, in percent of the frame's height
+    # An inset photo's full-width layout (inset.py); "" for the old square, which `height` and `y` describe.
+    inset_layout: str = ""  # "auto" or "manual"
+    inset_width_pct: int = WIDTH_DEFAULT
+    inset_gap_px: int = GAP_DEFAULT
+    inset_fit: str = AUTO_CROP
+    inset_crop_pct: float | None = None  # where the cut sits down the photo, 0 to 100; None: the middle
+    inset_top_px: int | None = None  # its top edge when "manual"
 
     @property
     def half(self) -> bool:
         return is_half(self.kind, self.style)
+
+    @property
+    def placed(self) -> bool:
+        """An inset photo laid out across the frame (inset.py)."""
+        return self.half and bool(self.inset_layout)
 
     @property
     def card(self) -> bool:
@@ -205,9 +220,10 @@ def half_y(y: float, height: int = HALF_HEIGHT_DEFAULT) -> int:
     return round(min(max(y, tall // 2), FRAME_HEIGHT - tall // 2))
 
 
-def render_layer(layer: Layer, case: str = "upper") -> Image.Image:
+def render_layer(layer: Layer, case: str = "upper", text_bottom: int = 0) -> Image.Image:
     """The layer as a transparent picture, as large as what it shows, a text layer's letters in `case`
-    (markup.TEXT_CASES, the video's scenes' "Dạng chữ"). Raises ValueError for text that will not fit."""
+    (markup.TEXT_CASES, the video's scenes' "Dạng chữ"). `text_bottom` is where its scene's text box ends, which a
+    full-width inset photo is laid under. Raises ValueError for text that will not fit."""
     if layer.kind == "text":
         try:
             lines = parse_scene_text(layer.text, case)
@@ -218,6 +234,8 @@ def render_layer(layer: Layer, case: str = "upper") -> Image.Image:
     if layer.kind == "photo":
         if layer.image is None:
             raise ValueError("lớp ảnh chưa có ảnh")
+        if layer.placed:
+            return render_inset(layer.image, inset_plan(layer, text_bottom))
         if layer.half:
             return render_half(layer.image, layer.height)
         if layer.card:
@@ -244,6 +262,32 @@ def render_half(path: Path, height: int = HALF_HEIGHT_DEFAULT) -> Image.Image:
     card = ImageOps.fit(picture, (side, side), Image.Resampling.LANCZOS, centering=(0.5, 0.5)).convert("RGBA")
     card.putalpha(_shape_mask((side, side), HALF_RADIUS, False))
     return card
+
+
+def inset_plan(layer: Layer, text_bottom: int) -> InsetPlan:
+    """Where a full-width inset photo goes under a text box ending at `text_bottom` (0: no text). Raises ValueError
+    for a file that is not a photo."""
+    width, height = _open_photo(layer.image).size
+    return plan_inset(
+        width,
+        height,
+        text_bottom,
+        layer.inset_gap_px,
+        layer.inset_width_pct,
+        layer.inset_fit,
+        layer.inset_crop_pct,
+        layer.inset_top_px if layer.inset_layout == MANUAL else None,
+    )
+
+
+def render_inset(path: Path, plan: InsetPlan) -> Image.Image:
+    """The part of the photo the plan shows, at its size in the frame: square corners when it reaches both sides,
+    rounded when narrower. Raises ValueError for a file that is not a photo."""
+    picture = _open_photo(path).convert("RGB")
+    picture = picture.resize((plan.width, plan.height), Image.Resampling.LANCZOS, box=plan.crop).convert("RGBA")
+    if plan.width < FRAME_WIDTH:
+        picture.putalpha(_shape_mask(picture.size, HALF_RADIUS, False))
+    return picture
 
 
 def render_card(path: Path, percent: float = CARD_WIDTH_DEFAULT) -> Image.Image:

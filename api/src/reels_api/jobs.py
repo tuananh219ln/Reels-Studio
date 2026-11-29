@@ -103,6 +103,7 @@ from .videos import (
     drawn_layers,
     drop_original,
     half_layer,
+    inset_fields,
     is_backdrop,
     is_card_layer,
     is_half_layer,
@@ -895,7 +896,7 @@ def run_render_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
 
         def layer_data(layer, scene: Scene, index: int) -> list[dict]:
             """The layer as the render script reads it; a card shown part by part is laid once per part."""
-            fields = layer_fields(layer)
+            fields = layer_fields(layer) | inset_fields(video, scene, layer)
             if layer.kind == "photo":
                 # A photo layer ("Ảnh món") shows its scene's own photo, which the checks make sure there is; a
                 # half-frame photo ("Ảnh chèn nửa khung") or a card ("Thẻ") its own.
@@ -922,6 +923,8 @@ def run_render_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
             options = replace(options, clip_loop=True)
         if any("text_hold_sec" in item for item in [data["title"], *data["scenes"]]):
             options = replace(options, text_hold=True)
+        if any("inset_layout" in layer for item in data["scenes"] for layer in item.get("layers", [])):
+            options = replace(options, inset_layout=True)
         music = _checked_music(video, storage, folder)
         if render_nodes.enabled(db):
             # The heavy part runs on a member's render machine; the api finishes the job with save_render.
