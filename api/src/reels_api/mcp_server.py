@@ -2356,9 +2356,8 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         kind "photo" là ảnh chèn, chỉ cho Video xuyên suốt: ảnh món của cảnh (gán ảnh cho cảnh bằng các công cụ ảnh
         của cảnh như mọi khi) nằm full ngang khung, dưới chữ của cảnh, lề trên bằng lề dưới (mặc định 86 px), hiện đến
         hết cảnh; ảnh gần vuông hơi cao thì cắt dọc (tối đa 20%), ảnh cao hơn thì thu nhỏ cho vừa. Các trường khác bị
-        bỏ qua; chỉnh cỡ, lề, cách cắt hay đặt tay sau bằng "Sửa lớp" (các trường inset_*). Riêng cảnh nội dung cuối
-        (kêu gọi theo dõi) vẫn vẽ ảnh vuông bo góc sát mép dưới. Ảnh nằm dưới chữ của cảnh và các lớp khác. Mỗi cảnh
-        một lớp ảnh."""
+        bỏ qua; chỉnh cỡ, lề, cách cắt hay đặt tay sau bằng "Sửa lớp" (các trường inset_*). Ảnh nằm dưới chữ của
+        cảnh và các lớp khác. Mỗi cảnh một lớp ảnh."""
         if kind == "photo":
             photo = layer_routes.HalfPhotoBody(scene_id=scene_id, scene_photo=True)
             return await run_in_threadpool(
@@ -2402,8 +2401,7 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
     ) -> dict:
         """Sửa các trường được truyền của một lớp (ID lớp có trong "Đọc video", mục layers của cảnh). Ảnh chèn
         (kind "photo", style "half") đổi được start, seconds và bố cục: nếu "Đọc video" có mục inset (ảnh tự căn dưới
-        chữ, box là [trái, trên, rộng, cao] sẽ render) thì dùng các trường inset_*; nếu không (ảnh vuông cũ, hoặc cảnh
-        cuối) thì đổi y (tâm; 307 sát mép trên, 960 giữa, 1613 sát mép dưới với cỡ 32%) và height (cỡ ảnh vuông 30–45,
+        chữ, box là [trái, trên, rộng, cao] sẽ render) thì dùng các trường inset_*; nếu không (ảnh vuông cũ) thì đổi y (tâm; 307 sát mép trên, 960 giữa, 1613 sát mép dưới với cỡ 32%) và height (cỡ ảnh vuông 30–45,
         % chiều cao khung; giữ mép đang sát); x luôn là 540. Truyền bất kỳ trường inset_* nào cho ảnh vuông cũ sẽ
         chuyển nó sang bố cục full ngang, nên chỉ làm khi người dùng muốn vậy. Xem lại bằng "Xem khung hình của
         cảnh"."""

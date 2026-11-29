@@ -88,8 +88,7 @@ export function InsetOverlapWarning({ scene }: { scene: SceneData }) {
  * inset photo over it and the scene's text box on top, as the render lays them), "Chỉnh vị trí chữ & ảnh chèn" (always
  * there; both are dragged up and down in PlaceModal), `children` (the scene's own picture tools, when they matter) and
  * the "Ảnh chèn" block: a switch and, turned on, the full-width layout's controls (InsetControls; the preview follows a
- * slider at once). An older inset, and the last scene's, is a square with "Cỡ ảnh" (30–45%); an older one offers the
- * full-width layout. The inset always shows the scene's photo (2026-11-12, scene card layout); one an older edit gave a
+ * slider at once). An older inset is a square with "Cỡ ảnh" (30–45%) and offers the full-width layout. The inset always shows the scene's photo (2026-11-12, scene card layout); one an older edit gave a
  * photo of its own keeps it, with "Dùng ảnh của cảnh" to let it go.
  *
  * Given `fields` (the scene card), it lays out as a slide video's scene (the `.scene-body` and `.scene-media` rules):
@@ -340,7 +339,7 @@ export default function HalfPhotoPanel({
               </Typography.Text>
             </div>
           )}
-          {!laidOut && layer.can_fill && (
+          {!laidOut && (
             // An inset from before the full-width layout keeps its square until a member asks for it.
             <Button
               size="small"
@@ -350,11 +349,6 @@ export default function HalfPhotoPanel({
             >
               Dùng bố cục full ngang
             </Button>
-          )}
-          {!laidOut && !layer.can_fill && (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              Cảnh cuối (kêu gọi theo dõi) giữ ảnh chèn vuông.
-            </Typography.Text>
           )}
           {layer.own_image && (
             // An inset given a photo of its own before the block lost its own picture buttons: it keeps rendering it.

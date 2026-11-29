@@ -1685,8 +1685,8 @@ wide photo shows whole; one a little taller than the room is cut top and bottom 
 says; a taller one is shrunk whole and centred. Square corners at full width, rounded when narrower. A longer text
 moves it down by itself; dragged by hand it stays put. It may reach the platforms' caption area at the bottom. It
 shows with the scene's narration until the next scene, under the text, captions and the other layers; one photo layer
-per scene. **The last scene** (the call to action) and **insets made before** keep the square: rounded, "Cỡ ảnh"
-30–45% of the frame's height on each side (32% by default), centred across, flush with the bottom edge when turned on.
+per scene. The last content scene is no different ([2026-11-29](decisions/2026-11-29-inset-on-last-scene.md)).
+**Insets made before** keep the square: rounded, "Cỡ ảnh" 30–45% of the frame's height on each side, centred across.
 
 A content scene's card on a "Video xuyên suốt" is laid out as a slide video's scene (2026-11-16; a 150 px grid from
 2026-11-12 until then): on the left the 182 × 324 preview (the backdrop playing, the inset photo over it, the scene's
@@ -1705,8 +1705,7 @@ full-width inset: "Cỡ ảnh: 100% (full ngang)" with a "Full ngang" button and
 slider) and "Chỉnh khung" (a window with the whole photo and the kept part as a frame dragged up and down, or by the
 arrow keys; "Lưu" / "Huỷ"); "Lề trên/dưới" (px, saved on leaving the field), which becomes "Mép trên" with "Vị trí
 gốc" once placed by hand; and a line saying which of the two it is. Sliders move the preview while they are dragged.
-For a square: the "Cỡ ảnh" slider (30–45, "Cỡ ảnh: 32% (hẹp hơn video)"), then "Dùng bố cục full ngang", or on the
-last scene "Cảnh cuối (kêu gọi theo dõi) giữ ảnh chèn vuông.". The inset always shows the scene's photo, so changing
+For a square: the "Cỡ ảnh" slider (30–45, "Cỡ ảnh: 32% (hẹp hơn video)"), then "Dùng bố cục full ngang". The inset always shows the scene's photo, so changing
 the scene's photo with the left column's tools changes it too; the block has no picture buttons of its own. An inset an
 older edit gave a photo of its own keeps rendering it, with "Đang dùng ảnh riêng chọn từ trước." and "Dùng ảnh của
 cảnh" in the block. Turning the switch off asks first only for such an inset (its own photo is lost); turned on again

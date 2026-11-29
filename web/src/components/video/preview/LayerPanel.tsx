@@ -102,7 +102,7 @@ export function LayerTools({
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {hasPhoto && !scene?.is_title
                 ? "Cảnh này đã có ảnh chèn: kéo lên xuống trên điện thoại, chọn ảnh hay đổi cỡ ở “Chỉnh cảnh” › “Ảnh chèn”."
-                : "Ảnh full ngang, nằm dưới chữ, lề trên bằng lề dưới, hiện cùng lời đọc đến hết cảnh (cảnh cuối: ảnh vuông). Chọn ảnh ở “Chỉnh cảnh” › “Ảnh chèn”."}
+                : "Ảnh full ngang, nằm dưới chữ, lề trên bằng lề dưới, hiện cùng lời đọc đến hết cảnh. Chọn ảnh ở “Chỉnh cảnh” › “Ảnh chèn”."}
             </Typography.Text>
             <Button
               icon={<PictureOutlined />}
@@ -283,7 +283,7 @@ function LayerRow({
               </Typography.Text>
             </Flex>
           )}
-          {!layer.inset && layer.can_fill && (
+          {!layer.inset && (
             <Button
               size="small"
               disabled={!editable}

@@ -514,8 +514,9 @@ A scene may hold an uploaded video clip instead of a photo
   layer or its scene; `own_image` in the payload), which only the api's ways in give it now: the web's "Ảnh chèn"
   block lost its Tải lên, Kho, Tìm and AI buttons (2026-11-12, scene card layout) and offers "Dùng ảnh của cảnh" for
   an inset that has one.
-  **Full width** ([decision](decisions/2026-11-29-inset-full-width.md), migration 0143): with
-  `scene_layers.inset_layout` `auto` or `manual`, on any content scene but the last, the photo lies across the frame
+  **Full width** ([decision](decisions/2026-11-29-inset-full-width.md), on the last scene too since
+  [this one](decisions/2026-11-29-inset-on-last-scene.md); migration 0143): with
+  `scene_layers.inset_layout` `auto` or `manual`, on any content scene, the photo lies across the frame
   under the scene's text. `reels_render.inset.plan_inset` is the one geometry, from the photo's size, where the text box
   ends (`videos.inset_text_bottom` in the api, the drawn box in `render.py`; 0 without text or with "Cộng dồn"),
   `inset_gap_px` and `inset_width_pct` (null: the video's options of the same names, 86 px and 100%), `inset_fit`
@@ -525,10 +526,10 @@ A scene may hold an uploaded video clip instead of a photo
   out (`inset_top_px` makes it `manual`, `inset_layout: "auto"` lets the top go, `null` is the square again). The
   payload's `inset` (null for a square) carries the resolved values, `box`, `case`, `text_bottom` and the whole photo
   (`GET /api/layers/{id}/photo`) for the page to cut it while dragging (`preview/inset.ts`, kept in step by hand);
-  `can_fill` says the scene may take the layout. A laid-out inset never moves the text, adds its resolved values to the
+  A laid-out inset never moves the text, adds its resolved values to the
   fingerprint, and warns when its room is under 320 px or it is enlarged more than 2×. A render machine gets the
   option `inset_layout` only when one is used. The scene preview draws it, over the title scene's picture.
-  **The square** (a null layout, and the last scene): `scene_layers.height` percent of the frame's height on each
+  **The square** (a null layout): `scene_layers.height` percent of the frame's height on each
   side ("Cỡ ảnh", migration 0078; 30–45%, 32% = 614 px for a new one, so always narrower than the 1080 px frame), with
   rounded corners and no border (`layers.render_half`: scaled to cover, cut in the middle; 2026-11-12, replacing the
   edge-to-edge strip with faded edges), centred across, so only `y` (its centre: 307 flush with the top edge, 960 in
@@ -540,7 +541,7 @@ A scene may hold an uploaded video clip instead of a photo
   `media_id` (the library), `url` (a photo's link, also what the block's "Tìm" sends) and
   `POST /api/layers/half-photo/upload` give it a photo of its own, replacing the one it shows (an older copy of its own
   is deleted) and keeping its place and size (its cut goes back to the middle). A new one is `inset_layout` `auto`,
-  with the square it is on the last scene flush with the bottom edge (`y` 1613, `height` 32), `start` 0
+  with its square's fields flush with the bottom edge (`y` 1613, `height` 32), `start` 0
   and `seconds` 60, so it shows with the scene's narration until the next scene; never on the title scene, one photo
   layer per scene. A script gives each scene that names a dish one (`videos.half_layer`); without a photo it blocks the
   render. "Ảnh món" is no longer made by the web, but older videos keep and render theirs. It joins the fingerprint

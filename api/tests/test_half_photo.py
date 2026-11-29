@@ -1,7 +1,7 @@
 """ "Ảnh chèn nửa khung": a photo layer (style "half") of a "Video xuyên suốt", as wide as the frame and half as
 tall, moved only up and down; the server keeps it centred across and inside the frame whatever it is sent. A slide
-video takes none. Drawn as that square on the last scene and for older insets; a new one on any other scene is laid out
-across the frame (test_inset_layout.py)."""
+video takes none. Drawn as that square for older insets; a new one is laid out across the frame
+(test_inset_layout.py)."""
 
 import io
 
@@ -39,11 +39,6 @@ def backdrop_video(db, storage, user, **options):
     return video
 
 
-def last_scene(db, video):
-    """The scene whose inset is still drawn as a square."""
-    return split_scenes(db, video)[1][-1]
-
-
 def upload(an, scene_id: int, data: bytes | None = None):
     files = {"file": ("anh.jpg", data or photo_bytes(size=(1600, 1200)), "image/jpeg")}
     return an.post("/api/layers/half-photo/upload", data={"scene_id": str(scene_id)}, files=files)
@@ -51,7 +46,7 @@ def upload(an, scene_id: int, data: bytes | None = None):
 
 def test_an_uploaded_photo_lands_flush_with_the_bottom_edge_for_the_whole_scene(an, db, me, storage):
     video = backdrop_video(db, storage, me)
-    scene = last_scene(db, video)
+    scene = first_scene(db, video)
     added = upload(an, scene.id)
     assert added.status_code == 201, added.json()
     (layer,) = scene_json(added.json(), scene.id)["layers"]
@@ -65,8 +60,8 @@ def test_an_uploaded_photo_lands_flush_with_the_bottom_edge_for_the_whole_scene(
         "animation": "none",
     }
     picture = Image.open(io.BytesIO(an.get(layer["image_url"]).content))
-    assert picture.size == (614, 614), "a square 32% of the frame's height, narrower than the frame"
-    assert layer["height"] == 32
+    assert picture.size == (1080, 810), "the 4:3 photo whole, across the frame"
+    assert layer["height"] == 32, "the square it would be as an older inset"
     row = db.get(SceneLayer, layer["id"])
     assert row.image_key and storage.exists(row.image_key)
 
@@ -266,12 +261,13 @@ def test_a_half_frame_photo_without_its_own_shows_its_scenes_until_one_is_added(
 
     video = make_video(db, storage, me)
     video.mode = "single"
-    scene = last_scene(db, video)
+    scene = first_scene(db, video)
     scene.layers.append(half_layer())
     db.commit()
     (layer,) = scene_json(an.get(f"/api/videos/{video.id}").json(), scene.id)["layers"]
     assert layer["own_image"] is False
-    assert Image.open(io.BytesIO(an.get(layer["image_url"]).content)).size == (614, 614)
+    drawn = Image.open(io.BytesIO(an.get(layer["image_url"]).content))
+    assert drawn.size == tuple(layer["inset"]["box"][2:]), "the scene's photo, laid out"
     an.patch(f"/api/layers/{layer['id']}", json={"y": 1555})
     added = upload(an, scene.id)
     assert added.status_code == 201, added.json()

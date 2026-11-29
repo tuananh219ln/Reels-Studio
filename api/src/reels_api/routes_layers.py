@@ -8,7 +8,7 @@ is a square `height` percent of the frame's height on each side (30-45%, narrowe
 down the frame, its size, its start and its seconds change: the server keeps it centred across and inside the frame
 whatever it is sent. A new one is laid out across the frame under the scene's text instead (reels_render.inset,
 2026-11-29): its size, margin, cut and a place set by hand are the `inset_*` fields; the square above is what an older
-one, and every one on the last scene, is drawn as. Only a "Video xuyên suốt" takes one (owner's
+one is drawn as. Only a "Video xuyên suốt" takes one (owner's
 choice, 2026-11-09): on a slide video the scene's photo already fills the frame.
 """
 

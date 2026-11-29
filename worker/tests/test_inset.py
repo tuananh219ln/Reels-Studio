@@ -147,7 +147,7 @@ def test_the_script_refuses_a_bad_layout(tmp_path, bad):
 
 
 @needs_ffmpeg
-def test_the_mp4_puts_it_under_the_text_and_leaves_the_last_scenes_as_before(tmp_path):
+def test_the_mp4_puts_it_under_the_text_on_every_content_scene_the_last_one_too(tmp_path):
     photo = {"kind": "photo", "style": "half", "image": "p.jpg", "inset_layout": "auto", "y": 1613, "seconds": 60}
     data = content(tmp_path, [[photo], [photo]])
     options = RenderOptions(backdrop=True, motion="static", inset_layout=True)
@@ -164,8 +164,8 @@ def test_the_mp4_puts_it_under_the_text_and_leaves_the_last_scenes_as_before(tmp
     column = [y for y in range(1920) if red(first, 6, y)]
     assert abs((column[-1] - column[0] + 1) - 810) <= 2
     assert column[0] - 86 > 290, "it starts below the text, which starts at 290"
-    # The last scene (the call to action) keeps the square flush with the bottom edge.
-    assert not red(last, 6, 1600) and red(last, 540, 1600)
+    # The last scene's lies the same way.
+    assert [y for y in range(1920) if red(last, 6, y)] == column
 
 
 @needs_ffmpeg
