@@ -1,5 +1,6 @@
 "use client";
 
+import WarningBox from "@/components/WarningBox";
 import { CopyOutlined } from "@ant-design/icons";
 import { App, Alert, Button, Card, Flex, Select, Typography } from "antd";
 import Link from "next/link";
@@ -265,7 +266,7 @@ function PinnedComment({ video, save }: { video: VideoDetail; save: (text: strin
 }
 
 function Warnings({ messages }: { messages: string[] }) {
-  return messages.map((text) => <Alert key={text} type="warning" showIcon title={text} style={{ marginBottom: 8 }} />);
+  return messages.length > 0 ? <WarningBox messages={messages} testId="post-warnings" /> : null;
 }
 
 /** The approved products attached to the video: on Facebook their links go in the comment the worker writes under

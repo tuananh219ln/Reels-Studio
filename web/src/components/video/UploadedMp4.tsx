@@ -1,7 +1,8 @@
 "use client";
 
+import WarningBox from "@/components/WarningBox";
 import { SwapOutlined } from "@ant-design/icons";
-import { Alert, Button, Card, Flex, Typography } from "antd";
+import { Button, Card, Flex, Typography } from "antd";
 import { useState } from "react";
 import { formatDateTime, formatDecimal, type VideoDetail } from "@/lib/api";
 import ImportMp4Modal from "./ImportMp4Modal";
@@ -31,9 +32,7 @@ export default function UploadedMp4({
     : null;
   return (
     <Flex vertical gap={16} data-testid="uploaded-mp4">
-      {video.warnings?.map((warning) => (
-        <Alert key={warning} type="warning" showIcon title={warning} />
-      ))}
+      <WarningBox messages={video.warnings ?? []} testId="mp4-warnings" />
       <Card>
         <Flex vertical gap={12} align="flex-start">
           {video.mp4 && (

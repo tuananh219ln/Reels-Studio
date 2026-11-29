@@ -55,7 +55,9 @@ when failed. Tags are kept for what really is a tag (a track's topics, "Mặc đ
 Details are joined with commas or set on lines of their own, never strung together with "·" (only text
 the api writes keeps its own, such as the AI model "DeepSeek · deepseek-chat");
 there are no all-caps labels and no decorative shadows (cards are told apart by their border);
-alerts are for errors and warnings that block something, plain grey text for the rest. An empty
+alerts are for errors and warnings that block something, plain grey text for the rest; a screen's several yellow
+warnings are one `WarningBox` (banned words of a field on one line, folded from three warnings; 2026-11-29), never a
+yellow box each. An empty
 thumbnail is a grey tile with an icon.
 
 Every list's toolbar reads the same way: its search box first, then "Của tôi / Cả đội", then its filters, then its sort.

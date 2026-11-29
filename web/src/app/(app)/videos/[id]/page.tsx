@@ -1,4 +1,5 @@
 "use client";
+import WarningBox from "@/components/WarningBox";
 import CloneModal, { type CloneTarget } from "@/components/video/CloneModal";
 import DeleteVideoContent, { deleteBlock } from "@/components/video/DeleteVideoContent";
 import CompetitorSource from "@/components/video/CompetitorSource";
@@ -1074,17 +1075,12 @@ export default function VideoPage() {
               <StrategyColumn video={video} onOpenProducts={() => openSide("products")} />
             ) : (
               <>
-                {video.video_warnings
-                  .filter((warning) => warning.field === "total" || warning.field === "scenes")
-                  .map((warning) => (
-                    <Alert
-                      key={warning.message}
-                      type="warning"
-                      showIcon
-                      title={warning.message}
-                      style={{ padding: "6px 12px" }}
-                    />
-                  ))}
+                <WarningBox
+                  messages={video.video_warnings
+                    .filter((warning) => warning.field === "total" || warning.field === "scenes")
+                    .map((warning) => warning.message)}
+                  testId="video-warnings"
+                />
                 {/* One row instead of two cards: the title picked from the script's options, and the video's kind. */}
                 <Flex wrap align="flex-start" gap="8px 16px" className="panel-card" data-testid="scenes-toolbar">
                   {video.title_scene && (
