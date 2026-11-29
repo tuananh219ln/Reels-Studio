@@ -326,8 +326,6 @@ export type SceneLayer = {
     box: [number, number, number, number] | null;
     case: "whole" | "cropped" | "shrunk" | null;
   } | null;
-  /** An inset photo's: its scene may take the full-width layout (not on a slide video, nor on the last scene). */
-  can_fill?: boolean;
   /** A card shown part by part ("Hiện dần", api videos.reveal_steps): from each `start` (seconds into the scene) the
    * card shows down to `until` of its height. Empty when it shows whole; absent on other layers. */
   reveal?: { start: number; until: number; text: string }[];

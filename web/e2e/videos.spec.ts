@@ -1968,12 +1968,12 @@ test("inset photo: only on a backdrop video, the scene's photo full width under 
   await expect.poll(down).toBe(underTheText);
   await expect(block.getByLabel("Lề trên/dưới của ảnh chèn")).toHaveValue("86");
 
-  // The last scene (the call to action) keeps the square, 614 px, flush with the bottom edge.
+  // The last scene's lies across the frame too.
   const last = page.getByTestId("scene").last();
   await openScene(last);
   const lastPanel = last.getByTestId("half-photo-panel");
   await lastPanel.getByRole("switch", { name: "Ảnh chèn" }).click();
-  await expect(lastPanel.getByTestId("inset-size")).toHaveText("Cỡ ảnh: 32% (hẹp hơn video)");
+  await expect(lastPanel.getByTestId("inset-size")).toHaveText("Cỡ ảnh: 100% (full ngang)");
 });
 
 test("studio sounds: a sound effect added at the playhead, heard, made louder and undone", async ({ page }) => {

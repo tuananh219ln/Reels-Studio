@@ -1,4 +1,4 @@
-"""The full-width "Ảnh chèn" in the app: new ones go under the text, older ones and the last scene's stay square."""
+"""The full-width "Ảnh chèn" in the app: new ones go under the text on every content scene, older ones stay square."""
 
 import io
 
@@ -145,12 +145,26 @@ def test_the_text_never_moves_for_a_laid_out_inset(an, db, me, storage):
     assert scene_json(placed.json(), scene.id)["placed_at"] is None
 
 
-def test_the_last_scene_and_an_older_inset_stay_square(an, db, me, storage):
+def test_the_last_scenes_inset_lies_across_the_frame_too(an, db, me, storage):
+    video = backdrop_video(db, storage, me)
+    last = split_scenes(db, video)[1][-1]
+    inset = only_layer(upload(an, last.id), last.id)["inset"]
+    assert inset["box"][2] == 1080 and inset["text_bottom"] > 290
+
+
+def test_the_last_scenes_goes_under_its_text_though_cumulative_captions_replace_the_others(an, db, me, storage):
     video = backdrop_video(db, storage, me)
     first, _, last = split_scenes(db, video)[1]
-    on_last = only_layer(upload(an, last.id), last.id)
-    assert on_last["inset"] is None and on_last["can_fill"] is False
-    assert Image.open(io.BytesIO(an.get(on_last["image_url"]).content)).size == (614, 614)
+    video.options = (video.options or {}) | {"captions": "cumulative"}
+    first.voice_text = last.voice_text = "Nấu hẹ với đậu phụ cho cả nhà"
+    db.commit()
+    assert only_layer(upload(an, first.id), first.id)["inset"]["text_bottom"] == 0, "no text of its own is drawn"
+    assert only_layer(upload(an, last.id), last.id)["inset"]["text_bottom"] > 290, "the last scene keeps its text"
+
+
+def test_an_older_inset_stays_square_until_asked(an, db, me, storage):
+    video = backdrop_video(db, storage, me)
+    first = split_scenes(db, video)[1][0]
 
     old = SceneLayer(scene_id=first.id, position=1, kind="photo", style="half", x=540, y=1613, height=32, seconds=60)
     # A wide photo of its own, so that once laid out it reaches both sides.
@@ -162,7 +176,7 @@ def test_the_last_scene_and_an_older_inset_stay_square(an, db, me, storage):
     kept = only_layer(payload, first.id)
     assert kept["inset_layout"] is None and kept["inset"] is None
     assert Image.open(io.BytesIO(an.get(kept["image_url"]).content)).size == (614, 614)
-    # The video's margin changes neither of them, so their MP4 is not marked outdated.
+    # The video's margin changes nothing of it, so its MP4 is not marked outdated.
     db.expire_all()
     video = db.get(Video, video.id)
     before = render_signature(video, *split_scenes(db, video))
@@ -170,7 +184,6 @@ def test_the_last_scene_and_an_older_inset_stay_square(an, db, me, storage):
     db.commit()
     assert render_signature(video, *split_scenes(db, video)) == before
 
-    assert kept["can_fill"] is True
     switched = an.patch(f"/api/layers/{kept['id']}", json={"inset_layout": "auto"})
     assert only_layer(switched.json(), first.id)["inset"]["box"][2] == 1080
     undone = an.patch(f"/api/layers/{kept['id']}", json={"inset_layout": None})
@@ -237,7 +250,7 @@ def test_the_render_job_hands_the_layout_and_its_switch(committed, tmp_path, mon
 
     monkeypatch.setattr(jobs, "render_video", fake_render)
     render(committed, storage, video_id, user.id)
-    assert handed == {"layers": [[("auto", 86)], [("", 86)]], "switch": True}
+    assert handed == {"layers": [[("auto", 86)], [("auto", 86)]], "switch": True}
 
 
 def test_the_assistant_lays_one_out_and_places_it(mcp_client, db, storage):  # noqa: F811

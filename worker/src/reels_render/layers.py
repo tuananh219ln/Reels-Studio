@@ -4,7 +4,7 @@ A photo layer ("Ảnh món") shows its scene's own photo framed over a video wit
 the render lays it on only in that mode. A photo layer of style "half" ("Ảnh chèn") shows a photo of its own over
 the backdrop, under the scene's text box and the other layers, in one of two looks. With an `inset_layout` (inset.py,
 2026-11-29) it lies across the frame under the text, cut or shrunk to the room there, its corners rounded only when it
-is narrower than the frame; the last scene (the call to action) never takes it. Without one it is the square it was:
+is narrower than the frame. Without one it is the square it was:
 rounded corners, `height` percent of the frame on each side (so always narrower than the frame), cut to fill it, centred
 across, and moved only up and down.
 

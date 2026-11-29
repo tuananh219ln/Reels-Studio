@@ -141,7 +141,7 @@ def half_layer() -> SceneLayer:
     """An inset photo ("Ảnh chèn") laid out across the frame under the text (2026-11-29), for the whole scene, showing
     its scene's photo until it has its own: what turning "Ảnh chèn" on gives a scene, and what a "Video xuyên suốt"
     script gives a scene that names a dish (owner's choice, 2026-11-09: such a video uses only inset photos). Its
-    `y` and `height` are the square it is drawn as on the last scene, flush with the bottom edge."""
+    `y` and `height` are the square it goes back to without that layout, flush with the bottom edge."""
     return SceneLayer(
         position=1,
         kind="photo",
@@ -633,15 +633,8 @@ def is_last_scene(scene: Scene) -> bool:
 
 def is_placed(video: Video, scene: Scene, layer: SceneLayer) -> bool:
     """The render lays this inset photo out across the frame under the scene's text (reels_render.inset): it has a
-    layout, the video is a "Video xuyên suốt", and the scene is neither the title nor the last one, which keep the
-    square."""
-    return (
-        is_half_layer(layer)
-        and layer.inset_layout is not None
-        and is_backdrop(video)
-        and not scene.is_title
-        and not is_last_scene(scene)
-    )
+    layout, the video is a "Video xuyên suốt", and the scene is not the title."""
+    return is_half_layer(layer) and layer.inset_layout is not None and is_backdrop(video) and not scene.is_title
 
 
 def inset_fields(video: Video, scene: Scene, layer: SceneLayer) -> dict:
@@ -667,11 +660,13 @@ def inset_text_bottom(video: Video, scene: Scene) -> int:
     """Where the scene's text box ends as the render draws it, which a laid-out inset photo goes under; 0 without text
     (or with "Cộng dồn" captions in its place)."""
     options = render_options(video)
-    if captioned(options, False, False, spoken(video, scene)):
+    # The last scene keeps its own text box where the others show "Cộng dồn" captions or the compact text.
+    last = is_last_scene(scene)
+    if captioned(options, False, last, spoken(video, scene)):
         return 0
     position = text_position(video, scene)
     where = tuple(position) if position else None
-    rect = text_rect(scene.text, False, options, where, False, scene.text_zone)
+    rect = text_rect(scene.text, False, options, where, last, scene.text_zone)
     return rect[3] if rect else 0
 
 
@@ -792,9 +787,6 @@ def layer_payload(layer: SceneLayer, case: str = "upper", video: Video | None = 
     if is_half_layer(layer):
         # As saved (null: the default), and what the render does with them (null: the square).
         own |= {name: getattr(layer, name) for name in INSET_FIELDS} | {"inset": inset}
-        # Whether this scene's inset may be laid out across the frame: not on a slide video, nor on the last scene.
-        scene = layer.scene
-        own["can_fill"] = video is not None and is_backdrop(video) and not scene.is_title and not is_last_scene(scene)
     # A card shown part by part: when each part comes in (reveal_steps), for the preview to play it as the render does.
     reveal = {"reveal": reveal_steps(video, layer.scene)} if video is not None and is_card_layer(layer) else {}
     return {

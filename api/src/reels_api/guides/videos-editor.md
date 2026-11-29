@@ -18,7 +18,7 @@ Bật **Ảnh chèn** ở thẻ cảnh: ảnh của cảnh nằm **hết bề ng
 - **Lề trên/dưới** mặc định 86 px. Đặt cho cả video ở tab **Thiết lập** › **Hình ảnh**, cho video mới ở **Cài đặt › Thiết lập mặc định**.
 - Muốn đặt tay: bấm **Chỉnh vị trí chữ & ảnh chèn** rồi kéo ảnh, hoặc sửa **Mép trên**. Đã đặt tay thì đổi chữ ảnh không nhảy; **Vị trí gốc** đưa về tự căn.
 - Cảnh báo vàng hiện khi chữ đặt quá thấp (ảnh không đủ chỗ) hoặc ảnh quá nhỏ (phóng to hơn 2 lần sẽ mờ).
-- **Cảnh cuối** (kêu gọi theo dõi) và **video đã làm trước đây** giữ ảnh chèn vuông. Muốn đổi một ảnh cũ, bấm **Dùng bố cục full ngang**.
+- **Cảnh cuối** cũng nằm full ngang như các cảnh khác. **Ảnh chèn đã bật từ trước** giữ hình vuông; muốn đổi, bấm **Dùng bố cục full ngang**.
 
 ## Phông chữ của hộp chữ
 Tab **Thiết lập** có ô **Phông chữ**: **Be Vietnam Pro** (chữ gốc) hoặc **Bungee** (chữ to, vuông, kiểu game). Áp cho chữ tiêu đề và chữ các cảnh. Muốn cả nhóm (như Sức khỏe) dùng Bungee, chọn ở thẻ **Chữ & phụ đề** của nhóm đó trong Kho kiến thức; video mới của nhóm sẽ bắt đầu bằng phông đó.

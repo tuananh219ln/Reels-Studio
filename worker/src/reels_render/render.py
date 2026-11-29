@@ -238,9 +238,6 @@ def render_video(
                 # A photo layer ("Ảnh món") is kept on a slide video but shown only over a backdrop.
                 if start >= scene_end or (layer.kind == "photo" and not layer.inset and not options.backdrop):
                     continue
-                # The last scene (the call to action) keeps the square inset.
-                if layer.placed and index == len(script.all_scenes) - 1:
-                    layer = replace(layer, inset_layout="")
                 plan = None
                 if layer.placed:
                     # Under what is drawn of the scene's text (the compact text's picture has a clear margin).
