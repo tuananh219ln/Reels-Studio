@@ -267,7 +267,7 @@ def _compact_scene(scene: dict) -> dict:
         row["layers"] = [
             {
                 key: layer.get(key)
-                for key in ("id", "kind", "text", "sticker", "style", "reveal")
+                for key in ("id", "kind", "text", "sticker", "style", "reveal", *videos_module.INSET_FIELDS, "inset")
                 if layer.get(key) not in (None, "", [])
             }
             for layer in scene["layers"]
@@ -2057,8 +2057,9 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
 
     @tool("Xem khung hình của cảnh", read=True, images=True)
     async def view_scene(scene_id: int) -> Image:
-        """Ảnh xem trước của cảnh như khi render: ảnh hoặc khung đầu clip, thẻ của cảnh (nguyên thẻ, kể cả khi hiện
-        dần) và chữ của cảnh đặt đúng chỗ (chưa có lớp chữ/sticker, chuyển cảnh và chuyển động). Xem để kiểm tra chữ
+        """Ảnh xem trước của cảnh như khi render: ảnh hoặc khung đầu clip (cảnh có ảnh chèn trên Video xuyên suốt:
+        nền chung của video), ảnh chèn, thẻ của cảnh (nguyên thẻ, kể cả khi hiện dần) và chữ của cảnh đặt đúng chỗ
+        (chưa có lớp chữ/sticker, chuyển cảnh và chuyển động). Xem để kiểm tra chữ
         có đọc được, có che sản phẩm hay che thẻ không."""
 
         def operation(db, me):
@@ -2353,10 +2354,11 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         lấy từ "Đọc lựa chọn dựng video". Không có trên cảnh tiêu đề.
 
         kind "photo" là ảnh chèn, chỉ cho Video xuyên suốt: ảnh món của cảnh (gán ảnh cho cảnh bằng các công cụ ảnh
-        của cảnh như mọi khi) hiện thành ô vuông bo góc, không viền, mỗi cạnh 32% chiều cao khung (614, hẹp hơn
-        video), giữa theo chiều ngang, sát mép dưới khung (x 540, y 1613) và hiện đến hết cảnh; các trường khác bị bỏ
-        qua, chỉnh y (307 sát mép trên, 960 giữa, 1613 sát mép dưới với cỡ 32%), height (cỡ ảnh 30–45, % chiều cao
-        khung), start, seconds sau bằng "Sửa lớp". Ảnh nằm dưới chữ của cảnh và các lớp khác. Mỗi cảnh một lớp ảnh."""
+        của cảnh như mọi khi) nằm full ngang khung, dưới chữ của cảnh, lề trên bằng lề dưới (mặc định 86 px), hiện đến
+        hết cảnh; ảnh gần vuông hơi cao thì cắt dọc (tối đa 20%), ảnh cao hơn thì thu nhỏ cho vừa. Các trường khác bị
+        bỏ qua; chỉnh cỡ, lề, cách cắt hay đặt tay sau bằng "Sửa lớp" (các trường inset_*). Riêng cảnh nội dung cuối
+        (kêu gọi theo dõi) vẫn vẽ ảnh vuông bo góc sát mép dưới. Ảnh nằm dưới chữ của cảnh và các lớp khác. Mỗi cảnh
+        một lớp ảnh."""
         if kind == "photo":
             photo = layer_routes.HalfPhotoBody(scene_id=scene_id, scene_photo=True)
             return await run_in_threadpool(
@@ -2382,12 +2384,41 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         style: str | None = None,
         animation: str | None = None,
         height: Annotated[int | None, Field(ge=30, le=45)] = None,
+        inset_layout: Annotated[
+            str | None, Field(description='"auto": tự căn dưới chữ ("Vị trí gốc"); "manual": đặt tay, cần inset_top_px')
+        ] = None,
+        inset_width_pct: Annotated[int | None, Field(ge=30, le=100, description="Cỡ ảnh, % bề rộng khung")] = None,
+        inset_gap_px: Annotated[int | None, Field(ge=0, le=300, description="Lề trên = lề dưới, px")] = None,
+        inset_fit: Annotated[
+            str | None, Field(description='"Khung ảnh": "auto_crop" (cắt dọc tối đa 20%) hoặc "no_crop"')
+        ] = None,
+        inset_crop_pct: Annotated[
+            float | None, Field(ge=0, le=100, description="Vị trí cắt dọc: 0 sát trên, 50 giữa, 100 sát dưới")
+        ] = None,
+        inset_top_px: Annotated[int | None, Field(ge=0, le=1919, description="Mép trên khi đặt tay, px")] = None,
+        reset_inset_defaults: Annotated[
+            bool, Field(description="Đưa cỡ, lề, cách cắt và vị trí cắt của ảnh chèn về mặc định của video")
+        ] = False,
     ) -> dict:
         """Sửa các trường được truyền của một lớp (ID lớp có trong "Đọc video", mục layers của cảnh). Ảnh chèn
-        (kind "photo", style "half") chỉ đổi y (tâm; 307 sát mép trên, 960 giữa, 1613 sát mép dưới với cỡ 32%),
-        height (cỡ ảnh vuông 30–45, % chiều cao khung; giữ mép đang sát), start và seconds; x luôn là 540."""
+        (kind "photo", style "half") đổi được start, seconds và bố cục: nếu "Đọc video" có mục inset (ảnh tự căn dưới
+        chữ, box là [trái, trên, rộng, cao] sẽ render) thì dùng các trường inset_*; nếu không (ảnh vuông cũ, hoặc cảnh
+        cuối) thì đổi y (tâm; 307 sát mép trên, 960 giữa, 1613 sát mép dưới với cỡ 32%) và height (cỡ ảnh vuông 30–45,
+        % chiều cao khung; giữ mép đang sát); x luôn là 540. Truyền bất kỳ trường inset_* nào cho ảnh vuông cũ sẽ
+        chuyển nó sang bố cục full ngang, nên chỉ làm khi người dùng muốn vậy. Xem lại bằng "Xem khung hình của
+        cảnh"."""
         values = given(text=text, sticker=sticker, start=start, seconds=seconds, x=x, y=y, height=height)
         values |= given(size=size, style=style, animation=animation)
+        if reset_inset_defaults:
+            values |= dict.fromkeys(("inset_width_pct", "inset_gap_px", "inset_fit", "inset_crop_pct"))
+        values |= given(
+            inset_layout=inset_layout,
+            inset_width_pct=inset_width_pct,
+            inset_gap_px=inset_gap_px,
+            inset_fit=inset_fit,
+            inset_crop_pct=inset_crop_pct,
+            inset_top_px=inset_top_px,
+        )
         body = layer_routes.LayerBody(**values)
         return await run_in_threadpool(
             invoke, lambda db, me: changed(layer_routes.patch_layer(layer_id, body, me, db)), write=True
@@ -2665,6 +2696,12 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         ] = None,
         logo_size: Annotated[int | None, Field(description="Đường kính logo, px (80–240)")] = None,
         reset_logo: bool = False,
+        inset_width_pct: Annotated[
+            int | None, Field(description="“Cỡ ảnh chèn” full ngang (Video xuyên suốt), % bề rộng khung, 30–100")
+        ] = None,
+        inset_gap_px: Annotated[
+            int | None, Field(description="“Lề trên/dưới của ảnh chèn”, px, 0–300; mặc định 86")
+        ] = None,
     ) -> dict:
         """Đổi tuỳ chọn dựng của một video như tab "Thiết lập" trên web: chỉ các trường được truyền, trường khác
         giữ nguyên; một giá trị sai thì không lưu gì. Giá trị hợp lệ có trong "Đọc lựa chọn dựng video", mục
@@ -2712,6 +2749,8 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             layout_profile=layout_profile,
             logo_position=logo_position,
             logo_size=logo_size,
+            inset_width_pct=inset_width_pct,
+            inset_gap_px=inset_gap_px,
         )
         if reset_logo:
             changes["logo_position"] = changes["logo_size"] = None

@@ -14,7 +14,14 @@ import LogoCard from "./LogoCard";
 import MusicCard from "./MusicCard";
 import { SpeechRemakeNote, UploadedVoiceNote, speechBefore, type SpeechBefore } from "./NarrationNotes";
 import { useTextStyleName } from "./TextStyleCards";
-import { AudioSettings, MotionSettings, TextSettings, motionSummary, textSummary } from "./VideoSettings";
+import {
+  AudioSettings,
+  InsetSettings,
+  MotionSettings,
+  TextSettings,
+  motionSummary,
+  textSummary,
+} from "./VideoSettings";
 
 type Section = "audio" | "music" | "motion" | "text";
 // "Âm thanh" is open the first time; the member's own choice is remembered after that.
@@ -154,7 +161,10 @@ export default function SetupTab({ video }: { video: VideoDetail }) {
             "motion",
             "Hình ảnh",
             motionSummary(video.options),
-            <MotionSettings values={values} onChange={change} disabled={disabled} bare />,
+            <Flex vertical gap={14}>
+              <MotionSettings values={values} onChange={change} disabled={disabled} bare />
+              {video.mode === "single" && <InsetSettings values={values} onChange={change} disabled={disabled} bare />}
+            </Flex>,
           ),
           panel(
             "text",

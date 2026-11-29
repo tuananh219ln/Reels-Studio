@@ -20,6 +20,7 @@ import { VIDEO_TRANSITIONS } from "./preview/effects";
 import { ColorChoice } from "./textControls";
 import { OPACITIES, palette, warnings } from "./textPalette";
 import { TextStyleCards } from "./TextStyleCards";
+import { GAP_MAX, GAP_MIN, WIDTH_MAX, WIDTH_MIN } from "./preview/inset";
 import { VOICE_PAUSES } from "./videoModes";
 
 /** The values these sections edit: a video's options plus its narration switch (and, for defaults, music level). */
@@ -466,6 +467,7 @@ export function AudioRest({
 }
 
 const percentText = (value: number) => `${value}%`;
+const pixelText = (value: number) => `${value}px`;
 
 /** A slider whose handle and label follow the mouse while it moves; the value is saved only when it is let go,
  * so a drag makes one save. */
@@ -565,6 +567,38 @@ export function MotionSettings({ values, onChange, disabled, bare }: Props) {
             onChange={(zoom) => onChange({ zoom })}
           />
         </Field>
+      </Flex>
+    </Group>
+  );
+}
+
+/** A "Video xuyên suốt"'s full-width inset photos: the size and margin of those that set none of their own. */
+export function InsetSettings({ values, onChange, disabled, bare }: Props) {
+  return (
+    <Group title="Ảnh chèn (Video xuyên suốt)" testId="inset-settings" bare={bare}>
+      <Flex vertical gap={14}>
+        <SliderField
+          label="Cỡ ảnh chèn"
+          format={percentText}
+          hint="Phần trăm bề rộng khung; 100% là full ngang. Cảnh đã chỉnh riêng giữ cỡ của nó."
+          min={WIDTH_MIN}
+          max={WIDTH_MAX}
+          step={1}
+          value={values.inset_width_pct}
+          disabled={disabled}
+          onSave={(inset_width_pct) => onChange({ inset_width_pct })}
+        />
+        <SliderField
+          label="Lề trên/dưới ảnh chèn"
+          format={pixelText}
+          hint="Khoảng cách từ chữ tới ảnh, bằng khoảng cách từ ảnh tới đáy khung. Ảnh ngang thấp có lề rộng hơn."
+          min={GAP_MIN}
+          max={GAP_MAX}
+          step={2}
+          value={values.inset_gap_px}
+          disabled={disabled}
+          onSave={(inset_gap_px) => onChange({ inset_gap_px })}
+        />
       </Flex>
     </Group>
   );

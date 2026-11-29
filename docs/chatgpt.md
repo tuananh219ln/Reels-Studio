@@ -131,7 +131,7 @@ The assistant edits with the studio's own handlers, presets and locks (nothing t
   save only from a rendered video that passed the frame checks; name every template used or made in its report).
 - Deleting through MCP (`delete_scene`, `delete_layer`, `delete_sound`) works only on the connected member's own
   videos (part 4, [architecture.md](architecture.md#web-app-and-auth)).
-- `add_layer`, `update_layer`, `delete_layer` for text and sticker layers and half-frame photos on a "Video xuyên suốt" (`kind` "photo": the scene's own photo at 1080×960; only `y`, `start`, `seconds` change); `add_sound`, `delete_sound`;
+- `add_layer`, `update_layer`, `delete_layer` for text and sticker layers and half-frame photos on a "Video xuyên suốt" (`kind` "photo": the scene's own photo across the frame under the text; `start`, `seconds` and the `inset_*` layout fields change, `y` and `height` only on the square an older one or the last scene's is); `add_sound`, `delete_sound`;
   `set_audio` for the music from the library, its volume and the narration on or off. A track claimed on YouTube
   (`claimed_on_youtube` in `list_edit_options`) is refused for every video.
 - **A YouTube claim**: `note_youtube_claim` notes a Content ID claim the member found in YouTube Studio on a video (the

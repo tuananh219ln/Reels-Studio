@@ -178,6 +178,11 @@ def _photo_size(path: str, stripped: bool) -> tuple[int, int] | None:
     return None if facts is None else facts[1 if stripped else 0]
 
 
+def photo_size(path: Path) -> tuple[int, int] | None:
+    """The upright photo's size as stored; None for a file that cannot be read."""
+    return _photo_size(str(path), False)
+
+
 def photo_blurry(path: Path) -> bool:
     """ "Ảnh mờ, nên thay ảnh khác": the photo still looks soft at the frame's width (reels_render.framing.is_blurry);
     False for a file that cannot be read (that has its own reason)."""

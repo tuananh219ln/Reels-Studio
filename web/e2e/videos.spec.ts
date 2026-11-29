@@ -1851,7 +1851,7 @@ test("studio layers: a sticker and a text over a scene, changed, removed with De
   await expect(tools.getByRole("button", { name: "Thêm sticker Trái tim" })).toBeDisabled();
 });
 
-test("inset photo: only on a backdrop video, the scene's photo as a rounded square, placed with the text in one window", async ({
+test("inset photo: only on a backdrop video, the scene's photo full width under the text, placed with it in one window", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -1887,8 +1887,10 @@ test("inset photo: only on a backdrop video, the scene's photo as a rounded squa
   // On, it shows the scene's photo, chosen with the scene's own picture tools; the block has no picture buttons.
   await panel.getByRole("switch", { name: "Ảnh chèn" }).click();
   await card.getByLabel("Tải ảnh/video lên cho cảnh", { exact: true }).setInputFiles(file);
-  await expect(block.getByTestId("inset-size")).toHaveText("Cỡ ảnh: 32% (hẹp hơn video)");
-  await expect(block.getByRole("button")).toHaveCount(0);
+  await expect(block.getByTestId("inset-size")).toHaveText("Cỡ ảnh: 100% (full ngang)");
+  await expect(block.getByRole("button", { name: "Full ngang" })).toBeDisabled();
+  // A 4:3 photo is not cut: no "Vị trí cắt".
+  await expect(block.getByTestId("inset-crop")).toHaveCount(0);
   await expect(block.getByTestId("inset-own-image")).toHaveCount(0);
 
   // The same layout as a slide video's scene: the 182 px preview, the place button under it, and the picture's tools
@@ -1902,16 +1904,19 @@ test("inset photo: only on a backdrop video, the scene's photo as a rounded squa
   expect(placeBox!.y).toBeGreaterThan(stageBox!.y + stageBox!.height);
   expect(placeBox!.width).toBeLessThanOrEqual(stageBox!.width + 1);
 
-  // 32%: a 614 px square, centred across (left 233 of 1080), flush with the bottom edge (top 1306 of 1920).
+  // Full width, 810 of 1920 px tall; where it starts depends on the text above it.
   const photo = panel.getByTestId("half-photo-stage").getByTestId("preview-layer");
   await expect(photo).toBeVisible();
   const place = () =>
     photo.evaluate((element) =>
-      [element.style.left, element.style.top, element.style.width].map(
+      [element.style.left, element.style.width, element.style.height].map(
         (value) => Math.round(parseFloat(value) * 10) / 10,
       ),
     );
-  await expect.poll(place).toEqual([21.6, 68, 56.9]);
+  await expect.poll(place).toEqual([0, 100, 42.2]);
+  const down = () => photo.evaluate((element) => Math.round(parseFloat(element.style.top) * 10) / 10);
+  const underTheText = await down();
+  expect(underTheText).toBeGreaterThan(15);
 
   // The window opens on the text; pressing the dimmed inset picks it, then arrow keys move it.
   await panel.getByRole("button", { name: "Chỉnh vị trí chữ & ảnh chèn" }).click();
@@ -1922,17 +1927,17 @@ test("inset photo: only on a backdrop video, the scene's photo as a rounded squa
   await dialog.getByTestId("place-inset").hover();
   await dialog.getByTestId("place-inset").click();
   let inset = dialog.getByRole("slider", { name: "Ảnh chèn" });
-  await expect(inset).toHaveAttribute("aria-valuenow", "1613");
+  const home = Number(await inset.getAttribute("aria-valuenow"));
   await expect(dialog.getByTestId("place-text")).toHaveCSS("opacity", "0.55");
   await inset.focus();
   await page.keyboard.press("ArrowUp");
-  await expect(inset).toHaveAttribute("aria-valuenow", "1603");
+  await expect(inset).toHaveAttribute("aria-valuenow", String(home - 10));
   // ✕ drops what was not saved.
   await dialog.getByRole("button", { name: "Đóng", exact: true }).click();
   await panel.getByRole("button", { name: "Chỉnh vị trí chữ & ảnh chèn" }).click();
   dialog = page.getByRole("dialog", { name: "Vị trí chữ & ảnh chèn" });
-  // Dragged straight from the text's tab up to the frame's top and sideways: the inset is picked, stays centred
-  // across and stops flush with the top edge.
+  // Dragged straight from the text's tab up past the frame's top and sideways: the inset is picked, stays centred
+  // across, stops flush with the top edge and is from then on placed by hand.
   const resting = dialog.getByTestId("place-inset");
   // Measure and drag only once the zoom-in has finished (settledBox), or the
   // pointer can land on the text instead of the inset and the inset is never picked.
@@ -1943,19 +1948,32 @@ test("inset photo: only on a backdrop video, the scene's photo as a rounded squa
   await page.mouse.move(from.x + from.width / 2 + 40, frame.y + 2, { steps: 8 });
   await page.mouse.up();
   inset = dialog.getByRole("slider", { name: "Ảnh chèn" });
-  await expect(inset).toHaveAttribute("aria-valuenow", "307");
+  await expect(inset).toHaveAttribute("aria-valuenow", "0");
   // The window stays open after the drag.
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Lưu" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect.poll(place).toEqual([21.6, 0, 56.9]);
+  await expect.poll(down).toBe(0);
+  await expect(block.getByLabel("Mép trên của ảnh chèn")).toHaveValue("0");
 
   // Turned off and on again in the card, it comes back where it was.
   await panel.getByRole("switch", { name: "Ảnh chèn" }).click();
   await expect(photo).toHaveCount(0);
   await panel.getByRole("switch", { name: "Ảnh chèn" }).click();
   await expect(photo).toBeVisible();
-  await expect.poll(place).toEqual([21.6, 0, 56.9]);
+  await expect.poll(down).toBe(0);
+
+  // "Vị trí gốc": under the text again, with the margin to change.
+  await block.getByRole("button", { name: "Vị trí gốc" }).click();
+  await expect.poll(down).toBe(underTheText);
+  await expect(block.getByLabel("Lề trên/dưới của ảnh chèn")).toHaveValue("86");
+
+  // The last scene (the call to action) keeps the square, 614 px, flush with the bottom edge.
+  const last = page.getByTestId("scene").last();
+  await openScene(last);
+  const lastPanel = last.getByTestId("half-photo-panel");
+  await lastPanel.getByRole("switch", { name: "Ảnh chèn" }).click();
+  await expect(lastPanel.getByTestId("inset-size")).toHaveText("Cỡ ảnh: 32% (hẹp hơn video)");
 });
 
 test("studio sounds: a sound effect added at the playhead, heard, made louder and undone", async ({ page }) => {

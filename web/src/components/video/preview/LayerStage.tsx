@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { SceneLayer } from "@/lib/api";
+import { MIN_ROOM } from "./inset";
 import {
   ENTRANCE_SECONDS,
   FRAME_HEIGHT,
@@ -23,7 +24,8 @@ const percent = (value: number, of: number) => `${(value / of) * 100}%`;
  * The scene's layers on the phone, each the exact picture the render lays on, shown for its own seconds and coming
  * in as the render's overlay does (fading over 0.3 s, a slide moving it the same way). It follows the preview's
  * clock every frame without rendering again. While the preview stands still a layer can be picked (outlined) and
- * dragged to a new place; a half-frame photo only up and down. With `under` the layers sit in their scene's own
+ * dragged to a new place; a half-frame photo only up and down (a full-width one by its top edge, which `onMove` then
+ * gets as `y`). With `under` the layers sit in their scene's own
  * stacking, under its text box (half-frame photos, as the render lays them).
  */
 export default function LayerStage({
@@ -110,9 +112,18 @@ export default function LayerStage({
       // A card only goes up and down too, by its top edge.
       const half = isHalf(layer);
       const x = half || isCard(layer) ? HALF_X : Math.min(FRAME_WIDTH, Math.max(0, layer.x + point[0] - from[0]));
-      const y = half
-        ? halfY(layer.y + point[1] - from[1], layer.height)
-        : Math.min(FRAME_HEIGHT - 1, Math.max(0, layer.y + point[1] - from[1]));
+      const box = layer.inset?.box;
+      const y = box
+        ? Math.min(FRAME_HEIGHT - MIN_ROOM, Math.max(0, box[1] + point[1] - from[1]))
+        : half
+          ? halfY(layer.y + point[1] - from[1], layer.height)
+          : Math.min(FRAME_HEIGHT - 1, Math.max(0, layer.y + point[1] - from[1]));
+      // A full-width inset let go where it started is not placed by hand.
+      if (box && y === box[1]) {
+        last = null;
+        setDragged(null);
+        return;
+      }
       last = [x, y];
       setDragged({ id: layer.id, x, y });
     };
@@ -131,10 +142,14 @@ export default function LayerStage({
       {layers.map((layer) => {
         const size = sizes[layer.image_url];
         const place = dragged?.id === layer.id ? { x: dragged.x, y: dragged.y } : layer;
+        // A full-width inset lies where the api says the render puts it; dragged, its top edge follows.
+        const box = layer.inset?.box;
         const corner = size
-          ? isCard(layer)
-            ? cardCorner(size.width, size.height, place.y)
-            : layerCorner(size.width, size.height, place)
+          ? box
+            ? [box[0], dragged?.id === layer.id ? dragged.y : box[1]]
+            : isCard(layer)
+              ? cardCorner(size.width, size.height, place.y)
+              : layerCorner(size.width, size.height, place)
           : null;
         return (
           // eslint-disable-next-line @next/next/no-img-element -- drawn by the api with the render core's own code

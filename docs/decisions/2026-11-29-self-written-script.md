@@ -19,4 +19,4 @@ before) and narrows [the outro switch](2026-11-19-group-outro-cta.md) for hand-w
   banned words, the healing claims and every change to the narration.
 - **MCP extends the existing tools** (`create_video_from_script`, `update_scene`) instead of adding two with the
   spec's names, which were examples.
-- **`videos.source_note`** (migration 0143) keeps the file's name or the source link.
+- **`videos.source_note`** (migration 0144) keeps the file's name or the source link.

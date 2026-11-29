@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session as DbSession
 from reels_render.blur import parse_blur
 from reels_render.effects import COLOR_PRESETS, SCENE_TRANSITIONS
 from reels_render.errors import InputError
-from reels_render.layers import card_corner, render_card
+from reels_render.layers import card_corner, layer_corner, render_card, render_half, render_inset
 from reels_render.markup import MarkupError, parse_scene_text
 from reels_render.script import MAX_VIDEO_SPEED, MIN_VIDEO_SPEED
 from reels_render.sounds import MUSIC_LEVELS
@@ -115,12 +115,17 @@ from .videos import (
     OPEN_POST_STATUSES,
     active_job,
     auto_seconds,
+    drawn_layers,
     drop_original,
     ensure_unlocked,
     follow_narration,
     framable,
     group_video_mode,
+    inset_plan,
+    is_backdrop,
     is_card_layer,
+    is_half_layer,
+    layer_photo_key,
     list_extras,
     list_payload,
     lock_scene,
@@ -2454,17 +2459,21 @@ def scene_preview(
     live: bool = False,  # last: the assistant's connection calls this with the arguments before it, by position
 ) -> Response:
     scene = _scene(db, scene_id)
+    video = db.get(Video, scene.video_id)
     still = scene_still(storage, scene)
+    if is_backdrop(video) and any(is_half_layer(layer) for layer in scene.layers):
+        # As the render lays it: the title scene's picture runs under a scene with an inset photo.
+        title = split_scenes(db, video)[0]
+        still = (scene_still(storage, title) if title is not None else None) or still
     if still is None:
         raise ApiError(404, "file_not_found", "Cảnh chưa có ảnh hoặc không lấy được khung hình từ video")
-    video = db.get(Video, scene.video_id)
     frame = frames.compose_frame(
         still,
         scene.text,
         scene.is_title,
         video_options.render_options(video),
         text_position(video, scene),
-        under=_card_under(storage, scene),
+        under=_pictures_under(storage, video, scene),
         **_framed(db, storage, video, scene),
         **_pc_text(db, video, scene),
         live=live,
@@ -2474,16 +2483,28 @@ def scene_preview(
     )
 
 
-def _card_under(storage: DirectoryStorage, scene: Scene) -> list:
-    """The scene's card ("Thẻ") whole, where the render lays it under the text; nothing without one."""
-    card = next((layer for layer in scene.layers if is_card_layer(layer) and layer.image_key), None)
-    if card is None or not storage.exists(card.image_key):
-        return []
-    try:
-        picture = render_card(storage.path(card.image_key), card.height)
-    except ValueError:
-        return []
-    return [(picture, card_corner(picture.width, picture.height, card.y))]
+def _pictures_under(storage: DirectoryStorage, video: Video, scene: Scene) -> list:
+    """The scene's card ("Thẻ") whole and its inset photo, where the render lays them under the text; nothing without
+    either."""
+    under = []
+    for layer in drawn_layers(video, scene):
+        key = layer_photo_key(layer) if is_card_layer(layer) or is_half_layer(layer) else None
+        if not key or not storage.exists(key):
+            continue
+        try:
+            if is_card_layer(layer):
+                picture = render_card(storage.path(key), layer.height)
+                corner = card_corner(picture.width, picture.height, layer.y)
+            elif plan := inset_plan(storage, video, scene, layer):
+                picture = render_inset(storage.path(key), plan)
+                corner = (plan.left, plan.top)
+            else:
+                picture = render_half(storage.path(key), layer.height)
+                corner = layer_corner(picture.width, picture.height, (layer.x, layer.y))
+        except ValueError:
+            continue
+        under.append((picture, corner))
+    return under
 
 
 def _is_last(db: DbSession, video: Video, scene: Scene) -> bool:
