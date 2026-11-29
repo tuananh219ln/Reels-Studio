@@ -34,6 +34,7 @@ export default function VideoContext({
         Chủ đề {video.topic}
         {video.knowledge_topic ? `, nhóm ${video.knowledge_topic}` : ""}, tạo bởi {video.created_by} lúc{" "}
         <span data-testid="video-created-at">{formatDateTime(video.created_at)}</span>
+        {video.source_note ? `, nguồn: ${video.source_note}` : ""}
       </Typography.Text>
       <ContentTypeField
         key={video.content_type}

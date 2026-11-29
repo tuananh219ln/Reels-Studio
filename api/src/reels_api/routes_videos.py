@@ -52,6 +52,8 @@ from . import (
     qc_config,
     remote_media,
     review,
+    script_split,
+    script_text,
     slot_comments,
     source_keys,
     stock_clips,
@@ -91,6 +93,7 @@ from .ownership import ensure_can_take_down, ensure_group_editor, ensure_none_of
 from .pexels import Pexels, PexelsError
 from .pixabay import ORIENTATIONS, Pixabay, PixabayError
 from .script_rules import CROSSFADE_SIDE_SECONDS, MAX_SECONDS, MIN_SECONDS, plain_title, text_problem
+from .script_text import ScriptScene
 from .sessions import current_member, now
 from .stock_sites import stock_site
 from .storage import DirectoryStorage, get_storage
@@ -163,10 +166,9 @@ MAX_LIST_ITEMS = 20
 MAX_EXTRA_COMMENTS = 12
 NEW_SCENE_SECONDS = 4
 TITLE_SECONDS = 3  # as the script job gives the title scene
-# "Tự viết": a pasted script's limits, well past what a 150-second video can hold.
-MAX_SCRIPT_LENGTH = 5000
-MAX_HAND_SCENES = 20
-VOICE_LINE = re.compile(r"^đọc\s*:\s*(.*)$", re.IGNORECASE)
+# "Tự viết": a pasted script's limits (script_text.py reads the format).
+MAX_SCRIPT_LENGTH = script_text.MAX_SCRIPT_LENGTH
+MAX_SOURCE_NOTE_LENGTH = 300  # videos.source_note
 # "Tìm lại ảnh" runs inside the request, so Pixabay gets about 10 seconds in total.
 FIND_IMAGE_SECONDS = 10
 IMAGE_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
@@ -184,8 +186,11 @@ class NewVideoBody(BaseModel):
     knowledge_topic_id: int | None = None
     plan_item_id: int | None = None  # the 30-day plan idea the video is made from
     # "ai": the script job writes it; "manual" ("Tự viết"): no AI, the scenes come from `script`, or one empty scene.
+    # With "manual", `topic` is the title scene's block of the same format (script_text.py): its "Đọc:" and "Tìm:"
+    # lines are the title's narration and keywords.
     mode: Literal["ai", "manual"] = "ai"
     script: str = ""
+    source_note: str = ""  # where the script came from: the imported file's name, the source video's link
     ai_effects: bool = False  # "AI gợi ý hiệu ứng": the script call also picks each scene's effects (AI scripts only)
     # How the video is built (videos.MODES): "slides", or "single" ("Video xuyên suốt", one backdrop). None: its
     # group's "Kiểu video" (videos.resolve_video_mode).
@@ -394,12 +399,18 @@ def start_video(
     via: str = "",
     app: str = "",
     on: date | None = None,
+    hand: tuple[ScriptScene, list[ScriptScene]] | None = None,
 ) -> Video:
     """A new video, its script queued, typed ("Tự viết") or, as `written`, already written from the group's prompt by
     a member's own Claude through MCP (`via` "assistant"): saved as the script job saves an answer, with no LLM call.
+    A "Tự viết" video's title scene and scenes are read from `topic` and `script`, or given as `hand`, already read.
     Every way of making a video comes here, so its mode is decided here: the one asked, else its group's "Kiểu video"
     on `on` (the day it is made for; today in Vietnam by default). The caller commits."""
-    topic = " ".join(unicodedata.normalize("NFC", body.topic).split())
+    manual = body.mode == "manual"
+    title, scenes = None, []
+    if manual:
+        title, scenes = hand or (script_text.parse_title(body.topic), hand_written_scenes(body.script))
+    topic = " ".join(unicodedata.normalize("NFC", title.text if title else body.topic).split())
     if not topic:
         raise invalid("Hãy nhập chủ đề")
     if len(topic) > MAX_TOPIC_LENGTH:
@@ -407,10 +418,10 @@ def start_video(
     group = db.get(KnowledgeTopic, body.knowledge_topic_id) if body.knowledge_topic_id else None
     if group is None:
         raise invalid("Hãy chọn nhóm chủ đề")
-    manual = body.mode == "manual"
     if not manual and not group.script_prompt:
         raise invalid(f"Nhóm chủ đề “{group.name}” chưa có prompt viết kịch bản")
-    scenes = hand_written_scenes(body.script) if manual else []
+    if title and len(title.voice) > MAX_VOICE_LENGTH:
+        raise invalid(f"Lời đọc cảnh tiêu đề dài quá {MAX_VOICE_LENGTH} ký tự")
     idea = _free_idea(db, body.plan_item_id, group) if body.plan_item_id is not None else None
     video = Video(
         topic=topic,
@@ -421,6 +432,7 @@ def start_video(
         mode=resolve_video_mode(body.video_mode, group, on),
         written_via=via,
         assistant_app=app,
+        source_note=" ".join(unicodedata.normalize("NFC", body.source_note).split())[:MAX_SOURCE_NOTE_LENGTH],
     )
     video_options.apply_defaults(db, video, me.user_id)
     db.add(video)
@@ -428,8 +440,8 @@ def start_video(
     apply_default_music(db, video, get_storage(), me.user_id)
     if idea is not None:
         idea.video_id = video.id
-    if manual:
-        _write_by_hand(db, video, topic, scenes)
+    if title:
+        _write_by_hand(db, video, title, scenes)
         autoedit.apply_default(db, video)
         outro.add(db, get_storage(), video)
     elif written is not None:
@@ -474,55 +486,44 @@ def _copy_track(db: DbSession, video: Video, storage: DirectoryStorage, track_id
     return True
 
 
-def hand_written_scenes(script: str) -> list[tuple[str, str]]:
-    """A pasted script as (on-screen text, voice text) per scene: one scene per paragraph (blank lines between), its
-    lines starting with "Đọc:" its voice text, the rest its text with the line breaks kept. No paragraph: one empty
-    scene, to fill in on the video page."""
-    text = unicodedata.normalize("NFC", script).replace("\r\n", "\n")
+def hand_written_scenes(script: str) -> list[ScriptScene]:
+    """A pasted script's content scenes, one per block (script_text.py); no block: one empty scene, to fill in on the
+    video page. Too long or with too many scenes is refused, never cut."""
+    text = script_text.normalise(script)
     if len(text) > MAX_SCRIPT_LENGTH:
         raise invalid(f"Kịch bản dài quá {MAX_SCRIPT_LENGTH} ký tự")
-    scenes = []
-    for paragraph in re.split(r"\n\s*\n", text):
-        shown, spoken = [], []
-        for line in paragraph.split("\n"):
-            line = " ".join(line.split())
-            voice = VOICE_LINE.match(line)
-            if voice:
-                spoken.append(voice.group(1).strip())
-            elif line:
-                shown.append(line)
-        if shown or spoken:
-            scenes.append(("\n".join(shown), " ".join(part for part in spoken if part)))
-    if len(scenes) > MAX_HAND_SCENES:
-        raise invalid(f"Kịch bản có quá {MAX_HAND_SCENES} cảnh")
-    return scenes or [("", "")]
+    scenes = script_text.parse_script(text)
+    if problem := script_text.too_many(len(scenes)):
+        raise invalid(problem)
+    return scenes or [ScriptScene()]
 
 
-def _write_by_hand(db: DbSession, video: Video, topic: str, scenes: list[tuple[str, str]]) -> None:
+def _write_by_hand(db: DbSession, video: Video, title: ScriptScene, scenes: list[ScriptScene]) -> None:
     video.hand_written = True
-    video.title_options = [topic]
+    video.title_options = [title.text]
     db.add(
         Scene(
             video_id=video.id,
             is_title=True,
             position=0,
-            text=topic,
+            text=title.text,
+            voice_text=title.voice,
             seconds=TITLE_SECONDS,
             seconds_auto=True,
-            keywords=[],
+            keywords=title.keywords,
         )
     )
-    for position, (text, voice) in enumerate(scenes, start=1):
+    for position, scene in enumerate(scenes, start=1):
         db.add(
             Scene(
                 video_id=video.id,
                 is_title=False,
                 position=position,
-                text=text,
-                voice_text=voice,
+                text=scene.text,
+                voice_text=scene.voice,
                 seconds=NEW_SCENE_SECONDS,
                 seconds_auto=True,
-                keywords=[],
+                keywords=scene.keywords,
                 keywords_en=[],
                 image_prompt="",
             )
@@ -2234,7 +2235,9 @@ def list_jobs(
                 titles[owner] = f"Bài viết · {article.topic or articles.KIND_LABELS[article.kind]}"
             elif job.video_id is None:
                 group = db.get(KnowledgeTopic, job.knowledge_topic_id)
-                what = "Chữ & phụ đề" if job.kind == text_looks.JOB_KIND else "Kế hoạch 30 ngày"
+                what = {text_looks.JOB_KIND: "Chữ & phụ đề", script_split.JOB_KIND: "Tạo video Tự viết"}.get(
+                    job.kind, "Kế hoạch 30 ngày"
+                )
                 titles[owner] = f"{what} · {group.name}"
             else:
                 video = db.get(Video, job.video_id)
@@ -2301,7 +2304,7 @@ def cancel_job(job_id: int, me: Session = Depends(current_member), db: DbSession
         if job.kind == "motion":
             motion.fail_pending(db, job)
         render_nodes.clean(get_storage(), job.id)
-    if job.plan_slot_id is not None:
+    if job.plan_slot_id is not None or job.kind == script_split.JOB_KIND:
         return {"id": job.id, "status": job.status}
     if job.article_id is not None:
         return article_posts.payload(db, db.get(Article, job.article_id))
@@ -2366,6 +2369,9 @@ def _retry_plan(db: DbSession, job_id: int, topic_id: int, me: Session) -> dict:
     job = db.get(Job, job_id)
     if job.status != "failed":
         raise ApiError(409, "job_not_failed", "Chỉ thử lại được job bị lỗi")
+    if job.kind == script_split.JOB_KIND:
+        # Its answer only fills the dialog that asked for it, which is gone: asking again is done from the file.
+        raise ApiError(409, "split_from_dialog", "Hãy import lại file .txt trong hộp Tạo video")
     if job.kind == text_looks.JOB_KIND:
         if not text_looks.enqueue(db, topic_id, me.user_id, retry_of_id=job_id):
             raise ApiError(409, "text_look_busy", "Nhóm đang có gợi ý kiểu chữ chờ hoặc đang tạo")

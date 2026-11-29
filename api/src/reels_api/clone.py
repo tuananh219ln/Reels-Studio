@@ -13,7 +13,7 @@ from .errors import ApiError
 
 MAX_TOPIC_LENGTH = 300  # routes_videos.MAX_TOPIC_LENGTH
 MAX_SCRIPT_LENGTH = 5000  # routes_videos.MAX_SCRIPT_LENGTH
-MAX_SCENES = 20  # routes_videos.MAX_HAND_SCENES, the title scene not counted
+MAX_SCENES = 12  # script_text.MAX_SCENES, the title scene not counted
 MAX_VOICE_LENGTH = 1000  # routes_videos.MAX_VOICE_LENGTH: what a scene's narration may hold
 SCREEN_LENGTH = 60  # the on-screen text: the first words of what the scene says
 SHORT_SENTENCE = 40  # a sentence shorter than this joins the scene before it
@@ -148,7 +148,7 @@ def _render(topic: str, middle: list[str], closing: str | None) -> str:
 
 
 def _fit(topic: str, middle: list[str], closing: str | None) -> list[str]:
-    """Within 20 scenes and 5000 characters: the two neighbouring middle scenes with the fewest words are joined
+    """Within MAX_SCENES scenes and 5000 characters: the two neighbouring middle scenes with the fewest words are joined
     first (no idea is cut short) while the joined narration stays a scene's; past that, middle scenes are dropped from
     the end, a whole scene at a time."""
     middle = list(middle)

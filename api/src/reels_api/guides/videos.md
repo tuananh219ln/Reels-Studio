@@ -8,12 +8,29 @@ Bấm **Tạo video**. Hộp thoại có:
 1. **Nhóm chủ đề.** Nhóm cho prompt, từ cấm, giọng và kiểu video của video mới. Nhóm không có prompt viết kịch bản chỉ dùng được với "Tự viết" hoặc "Từ video mẫu".
 2. **Cách viết:**
    - **AI viết kịch bản** (mặc định): nhập chủ đề, AI viết 5 tiêu đề, kịch bản 5–7 cảnh, caption, hashtag và tự rà soát an toàn. Hộp thoại ghi nhà cung cấp và model sẽ dùng (đổi ở Cài đặt).
-   - **Tự viết:** không tốn AI. Dán kịch bản (mỗi đoạn một cảnh, dòng bắt đầu bằng "Đọc:" là lời đọc). Không có tiêu đề gợi ý hay rà soát an toàn của AI, nên bạn tự kiểm tra nội dung theo quy tắc an toàn của kênh.
+   - **Tự viết:** tạo video không tốn AI. Dán kịch bản hoặc bấm **Import .txt** (xem mục "Tự viết" bên dưới). Không có tiêu đề gợi ý hay rà soát an toàn của AI, nên bạn tự kiểm tra nội dung theo quy tắc an toàn của kênh.
    - **Từ video mẫu:** học kịch bản từ một video mẫu (dán link TikTok, YouTube Shorts hoặc tải lên MP4, MOV, WebM tối đa 100 MB và 3 phút). Có năm cách làm, mô tả ngay dưới lựa chọn.
 3. **Kiểu video** (theo cảnh hoặc xuyên suốt; mặc định theo cài đặt của nhóm) và chủ đề.
 4. Nếu kế hoạch 30 ngày của nhóm còn ý tưởng chưa làm, hộp thoại rộng ra cho bạn **chọn một ý tưởng** thay vì gõ chủ đề.
 
 Xong thì app mở trang chỉnh sửa video (xem hướng dẫn "chỉnh sửa, render và đăng video").
+
+## Tự viết
+Mỗi đoạn (cách nhau một dòng trống) là một cảnh:
+
+- Dòng bắt đầu bằng **Đọc:** là lời đọc. Không có thì app đọc chữ trên màn hình.
+- Dòng bắt đầu bằng **Tìm:** là từ khóa tìm ảnh, cách nhau bằng dấu phẩy, cụ thể nhất trước.
+- Các dòng còn lại là chữ trên màn hình; bọc `*từ*` để tô màu nhấn.
+
+Ô **Chủ đề** là cảnh tiêu đề và cũng nhận dòng "Đọc:", "Tìm:". Tối đa **12 cảnh** (không tính cảnh kết của nhóm); quá thì nút Tạo video bị khóa. Dưới ô Kịch bản có phần **xem trước**: số cảnh, độ dài ước tính và các cảnh báo (số từ, số cảnh, thiếu từ khóa, từ cấm).
+
+**Import .txt** (hoặc kéo thả file vào vùng Kịch bản; chỉ file .txt UTF-8, tối đa 50 KB):
+
+- File **đã chia cảnh** (có dòng "Đọc:"): đoạn đầu vào ô Chủ đề, phần còn lại vào ô Kịch bản.
+- File **thô** (lời đọc chưa chia cảnh): dán nguyên vào ô Kịch bản. Bật **Dùng AI chia cảnh** trước khi import để AI của nhóm sửa lỗi nhận dạng, chia cảnh, viết chữ và từ khóa (tính phí theo model trong Cài đặt). Hãy đọc phần "Cần soát lại" vì AI có thể sửa sai.
+- Import không tự tạo video: xem lại hai ô rồi bấm **Tạo video**. Trang video ghi tên file nguồn.
+
+Trợ lý AI nối qua MCP cũng tạo được video Tự viết từ file của bạn mà không tốn AI của nhóm.
 
 ## Danh sách video
 - **Tìm và lọc:** ô tìm theo tiêu đề hoặc chủ đề; lọc theo trạng thái, nền tảng, Fanpage, nhóm chủ đề, người tạo; sắp theo "Mới nhất" hoặc "Nhiều view nhất". Lọc người tạo bắt đầu ở "Của tôi" khi bạn đã làm video.

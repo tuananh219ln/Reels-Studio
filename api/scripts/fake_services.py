@@ -188,6 +188,21 @@ def article_json(topic: str) -> dict:
     }
 
 
+def split_json(prompt: str) -> dict:
+    """ "Chia cảnh từ lời đọc": the transcript's first line as the title, each following line a scene, word for word."""
+    spoken = prompt.split("<loi-doc>", 1)[1].split("</loi-doc>", 1)[0]
+    first, *rest = [line.strip() for line in spoken.split("\n") if line.strip()]
+
+    def scene(voice: str, text: str) -> dict:
+        return {"text": text, "voice": voice, "keywords": ["rau xanh", "green vegetables"]}
+
+    return {
+        "title": scene(first, "Chia *tự động*"),
+        "scenes": [scene(line, f"{number}. MÓN {number}\n*Dễ làm*") for number, line in enumerate(rest or [first], 1)],
+        "warnings": ["Không chắc một từ, hãy nghe lại"],
+    }
+
+
 def text_looks_json() -> dict:
     """ "AI gợi ý" of a group's "Chữ & phụ đề": three looks, one of them with a value the app refuses."""
     return {
@@ -635,6 +650,8 @@ class FakeServices:
             reply = revise_json(prompt)
         elif reply is None and "phong cách chữ và phụ đề KHÁC HẲN" in prompt:
             reply = text_looks_json()
+        elif reply is None and "<loi-doc>" in prompt:
+            reply = split_json(prompt)
         elif reply is None:
             topic = prompt.split("Chủ đề: ", 1)[-1].split("\n", 1)[0].strip() or "sức khỏe"
             reply = script_json(topic, self.default_seconds)

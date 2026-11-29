@@ -80,10 +80,10 @@ def test_a_huge_caption_stays_within_the_scene_and_length_limits():
         f"Ý số {n}: ăn uống điều độ, ngủ đủ giấc và đi bộ ba mươi phút mỗi ngày giúp xương chắc." for n in range(80)
     ]
     built = clone_script("Tiêu đề rất hay cho video\n" + "\n".join(lines))
-    scenes = hand_written_scenes(built.script)  # raises past 20 scenes or 5000 characters
+    scenes = hand_written_scenes(built.script)  # raises past 12 scenes or 5000 characters
     assert len(scenes) <= MAX_SCENES and len(built.script) <= MAX_SCRIPT_LENGTH
     # Whole scenes only: every narration ends where a sentence of the caption ends.
-    assert all(voice.endswith(".") for _, voice in scenes[1:])
+    assert all(scene.voice.endswith(".") for scene in scenes[1:])
 
 
 # --- The endpoints ---

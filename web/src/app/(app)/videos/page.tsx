@@ -21,6 +21,7 @@ import { useMe } from "@/components/MeContext";
 import GuideButton from "@/components/GuideButton";
 import PageHeader from "@/components/PageHeader";
 import SampleFields, { type SampleValues } from "@/components/video/SampleFields";
+import ScriptFields, { SCRIPT_IDLE, type ScriptState } from "@/components/video/ScriptFields";
 import ImportMp4Modal from "@/components/video/ImportMp4Modal";
 import { groupVideoModeLabel, VIDEO_MODES, videoModeLabel } from "@/components/video/videoModes";
 import VideoNameEditor from "@/components/VideoNameEditor";
@@ -739,7 +740,13 @@ function PlanBanners({ today, onContinue }: { today: PlanToday[]; onContinue: (i
   );
 }
 
-type NewVideo = { topic: string; knowledge_topic_id: number; script?: string } & Partial<SampleValues>;
+type NewVideo = {
+  topic: string;
+  knowledge_topic_id: number;
+  script?: string;
+  /** "Tự viết": the imported file's name, kept on the video (components/video/ScriptFields). */
+  source_note?: string;
+} & Partial<SampleValues>;
 
 /** "Từ video mẫu" ("sample") learns the script from a sample video (components/video/SampleFields). */
 type Mode = "ai" | "sample" | "manual";
@@ -762,14 +769,6 @@ function groupOptions(topics: KnowledgeTopic[], mode: Mode): NonNullable<SelectP
     { label: "Nhóm khác", title: "Nhóm khác", options: others },
   ];
 }
-
-const SCRIPT_HINT = `Mỗi đoạn (cách nhau một dòng trống) là một cảnh. Dòng bắt đầu bằng “Đọc:” là lời đọc của cảnh.
-
-Vừng đen *giàu canxi*
-Đọc: Vừng đen giàu canxi, giúp xương chắc khỏe hơn.
-
-Cá hồi giảm đau khớp
-Đọc: Omega 3 trong cá hồi giúp khớp bớt đau.`;
 
 /** How many coming days of ideas the dialog lists before "Xem thêm". */
 const NEXT_DAYS = 3;
@@ -839,6 +838,8 @@ function NewVideoModal({
   const [mode, setMode] = useState<Mode>(startSample ? "sample" : "ai");
   const manual = mode === "manual";
   const sample = mode === "sample";
+  // "Tự viết": what the api reads from the two boxes, and whether "Tạo video" has to wait.
+  const [scriptState, setScriptState] = useState<ScriptState>(SCRIPT_IDLE);
   // The samples learned before, for the way "Dùng mẫu đã học"; asked for once "Từ video mẫu" is chosen.
   const [samples, setSamples] = useState<SampleSummary[] | null>(null);
   const sampleMode = Form.useWatch("sample_mode", form);
@@ -871,7 +872,9 @@ function NewVideoModal({
   const videoMode = pickedMode ?? groupMode;
   const typed = Form.useWatch("topic", form) ?? "";
   const plan = today.find((group) => group.topic_id === groupId);
-  const outsidePlan = !picked && plan && typed.trim() && !plan.topics.some((topic) => sameTopic(topic, typed));
+  // A "Tự viết" topic box may hold "Đọc:" and "Tìm:" lines too: only the title's text is the topic.
+  const subject = (manual && scriptState.title) || typed;
+  const outsidePlan = !picked && plan && typed.trim() && !plan.topics.some((topic) => sameTopic(topic, subject));
   // The group's whole plan: ideas of the coming days and of the Backlog can be made ahead, to schedule their posts.
   // Only for the member's own groups (of the Pages they own and use); any group can still be picked and typed for.
   const [groupPlan, setGroupPlan] = useState<Plan | null>(null);
@@ -924,6 +927,7 @@ function NewVideoModal({
             plan_item_id: picked?.id,
             mode,
             script: manual ? (values.script ?? "") : "",
+            source_note: manual ? (values.source_note ?? "") : "",
             ai_effects: mode === "ai" && aiEffects,
             // Not picked: the api applies the group's switch itself, for the day the video is made.
             video_mode: pickedMode,
@@ -992,7 +996,7 @@ function NewVideoModal({
           type="primary"
           icon={manual ? <PlusOutlined /> : <EditOutlined />}
           loading={busy}
-          disabled={topics === null}
+          disabled={topics === null || (manual && scriptState.blocked)}
           onClick={() => form.submit()}
         >
           {manual
@@ -1051,7 +1055,7 @@ function NewVideoModal({
         >
           <Typography.Paragraph type="secondary" style={{ marginTop: -4 }}>
             {manual
-              ? "Tự viết: không gọi AI, video mở ra với các cảnh để sửa tiếp."
+              ? "Tự viết: tạo video không gọi AI, video mở ra với các cảnh để sửa tiếp."
               : sample
                 ? "Từ video mẫu: AI xem khung hình và lời thoại của video mẫu, viết kịch bản mới theo khung đó và cắt đoạn của video mẫu làm nền cho từng cảnh."
                 : "AI viết kịch bản theo prompt của nhóm chủ đề, rồi video mở ra để duyệt và sửa."}
@@ -1224,7 +1228,7 @@ function NewVideoModal({
                   rules={[{ required: true, whitespace: true, message: "Hãy nhập chủ đề" }]}
                   extra={
                     manual
-                      ? "Cũng là chữ cảnh tiêu đề, sửa được sau. VD: 6 món *bổ xương* cho người sau 50"
+                      ? "Cũng là chữ cảnh tiêu đề, sửa được sau. VD: 6 món *bổ xương* cho người sau 50. Thêm dòng “Đọc:” (lời đọc) và “Tìm:” (từ khóa ảnh) cho cảnh tiêu đề nếu có."
                       : sample && sampleMode === "footage"
                         ? "Là chữ cảnh tiêu đề (cảnh đầu), sửa được sau. VD: Review *yến mạch* Úc sau 1 tháng"
                         : sample
@@ -1232,7 +1236,8 @@ function NewVideoModal({
                           : "Gõ chủ đề hoặc chọn một ý tưởng bên trái. VD: thực phẩm tốt cho xương khớp người sau 50 tuổi"
                   }
                 >
-                  <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} maxLength={300} />
+                  {/* "Tự viết" holds a whole block: the 300 characters are for the title's text, which the api checks. */}
+                  <Input.TextArea autoSize={{ minRows: 2, maxRows: manual ? 8 : 4 }} maxLength={manual ? 1600 : 300} />
                 </Form.Item>
                 {/* "Từ video mẫu" writes in its own call, without the effects. */}
                 {mode === "ai" && (
@@ -1248,24 +1253,13 @@ function NewVideoModal({
                 )}
                 {manual && (
                   <>
-                    <Form.Item
-                      label="Kịch bản (không bắt buộc)"
-                      name="script"
-                      extra="Để trống thì video có cảnh tiêu đề và một cảnh trống để viết trên trang video."
-                    >
-                      <Input.TextArea
-                        autoSize={{ minRows: 6, maxRows: 14 }}
-                        maxLength={5000}
-                        placeholder={SCRIPT_HINT}
-                        aria-label="Kịch bản"
-                      />
-                    </Form.Item>
+                    <ScriptFields form={form} onChange={setScriptState} />
                     <Alert
                       type="warning"
                       showIcon
                       style={{ marginBottom: 16 }}
                       data-testid="hand-written-note"
-                      title="Không gọi AI: không có tiêu đề gợi ý, caption, hashtag, từ khoá ảnh và tự rà soát an toàn. Hãy tự kiểm tra nội dung theo luật an toàn của kênh."
+                      title="Tạo video không gọi AI: không có tiêu đề gợi ý, caption, hashtag và tự rà soát an toàn. Hãy tự kiểm tra nội dung theo luật an toàn của kênh."
                     />
                   </>
                 )}

@@ -332,12 +332,22 @@ Built:
   again or "Bỏ chọn" drops it. A typed topic that is nowhere in the plan gets a yellow note that does not block.
   "Tạo video" on an idea in Kho kiến thức (`/videos?plan_item=<id>`) and "Làm tiếp" open the dialog
   with that idea picked. "Cách viết" chooses "AI viết kịch bản" (the default) or "Tự viết".
-  "Tự viết" makes no AI call: every group can be picked (no "(chưa có prompt)"), the topic is also
-  the title scene's text, and "Kịch bản (không bắt buộc)" takes a pasted script. Its placeholder
-  shows the format: a paragraph per scene, "Đọc:" lines for the voice text. A yellow note says that
-  no title options, caption, hashtags, photo keywords or safety self-review will come and that the
-  member checks the content against the channel's safety rules. The provider line is hidden and
-  the button reads "Tạo video". The video page opens with the scenes ready to edit. The title card
+  "Tự viết" makes the video with no AI call: every group can be picked (no "(chưa có prompt)"), the
+  topic box is the title scene's block (its text, and "Đọc:" and "Tìm:" lines if any; it grows to 8
+  rows), and "Kịch bản (không bắt buộc)" takes a pasted script. Its placeholder shows the format
+  with two numbered scenes. On the label's row, at the right: the switch "Dùng AI chia cảnh" (off by
+  default, its tooltip saying it is for a file with no "Đọc:" line and costs the model's price) and
+  the button "Import .txt"; a file may also be dropped on the area. A formatted file fills both
+  boxes; a raw one is pasted whole into the script box, or, with the switch on, a blue line "AI đang
+  chia cảnh từ file…" with "Thôi, dán nguyên văn" waits for the job, the script box greyed out, and
+  the AI's warnings then stay under the box in a yellow note "Cần soát lại sau khi AI chia cảnh"; a
+  failure says why and pastes the file. Under the box, once there is a script: "Xem trước: N cảnh,
+  khoảng S giây" and the warnings folded ("N cảnh báo (vẫn tạo được video)"); more than 12 scenes is
+  a red "Kịch bản có N cảnh, tối đa 12" and "Tạo video" is greyed out, as while a split waits.
+  Importing never creates a video. A yellow note says that no title options, caption, hashtags or
+  safety self-review will come and that the member checks the content against the channel's safety
+  rules. The provider line is hidden and the button reads "Tạo video". The video page opens with the
+  scenes ready to edit; its context line ends ", nguồn: <file>" when one was imported. The title card
   says "Kịch bản tự viết, không qua AI", and "Nội dung đăng" shows a yellow warning in place of the
   AI's self-review.
   "Từ video mẫu" learns the script from a sample video: every group can be picked (the group's
@@ -964,7 +974,7 @@ steps open the status card or the products block on its tab, the QC chip its pop
       xuyên suốt, ngày chẵn: slide)", "Slide ảnh" for a new group; on "Xen kẽ" a grey line "Hôm nay (giờ Việt Nam):
       …") with "Lưu kiểu video", the switches "Không dùng cảnh có người" and "Cảnh kết Theo dõi & Chia sẻ" (each saved
       when turned, with a grey line on what it does; the outro's says it replaces the script's closing call to action
-      and leaves existing videos as they are), "Giọng mặc định của nhóm" (a second picker "Giọng phụ" below the main voice: read instead when the main voice's keys are all wrong or spent; the voice picker of Thiết lập mặc định, empty showing
+      (in a "Tự viết" script, only a block that is nothing but the call) and leaves existing videos as they are), "Giọng mặc định của nhóm" (a second picker "Giọng phụ" below the main voice: read instead when the main voice's keys are all wrong or spent; the voice picker of Thiết lập mặc định, empty showing
       "Theo Thiết lập mặc định của người tạo", cleared with ×) with "Lưu giọng", "Giọng đọc theo vai" (radios "Chưa khai",
       "Một giọng", "Nhiều giọng theo vai"; each role a row: the role (multi only), "Dịch vụ đọc" or "File tải lên",
       "Âm lượng", the voice ids as tags, a note; "Thêm vai" in multi; "Tối đa cảnh Gemini mỗi video" and the

@@ -23,7 +23,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from PIL import Image as PILImage
 from PIL import ImageOps as PILImageOps
-from pydantic import AnyHttpUrl, Field, ValidationError
+from pydantic import AnyHttpUrl, BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session as DbSession
@@ -54,6 +54,7 @@ from . import (
     qc_config,
     remote_media,
     review,
+    script_text,
     shuffle,
     slot_comments,
     telegram,
@@ -76,6 +77,7 @@ from . import routes_music as music_routes
 from . import routes_plans as plan_routes
 from . import routes_posts as post_routes
 from . import routes_queue as queue_routes
+from . import routes_scripts as script_routes
 from . import routes_sounds as sound_routes
 from . import routes_templates as template_routes
 from . import routes_video_upload as upload_routes
@@ -102,6 +104,7 @@ from .models import (
     VideoAffiliateProduct,
 )
 from .ownership import ensure_owner
+from .script_text import ScriptScene
 from .sessions import now
 from .storage import get_storage
 from .videos import content_types as team_content_types
@@ -118,6 +121,78 @@ MAX_BASE64_BYTES = 90 * 1024
 CALLING_APP: ContextVar[str] = ContextVar("calling_app", default="")
 # The script JSON the assistant sends back: about 5 KB in practice, well under the 128 KB request limit.
 MAX_SCRIPT_JSON = 60_000
+
+
+class SceneText(BaseModel):
+    """A "Tự viết" scene given field by field."""
+
+    text: str = Field(description="Chữ trên màn hình; xuống dòng bằng \\n, *dấu sao* để nhấn màu")
+    read: str = Field("", description='Lời đọc ("Đọc:"); để trống thì app đọc chữ trên màn hình')
+    keywords: list[str] = Field(default_factory=list, description="Từ khóa tìm ảnh, cụ thể nhất trước")
+
+
+def _given_scene(scene: SceneText) -> ScriptScene:
+    made = script_text.scene_of(scene.text, scene.read, scene.keywords)
+    if len(made.text) > videos.MAX_TEXT_LENGTH:
+        raise ToolError(f"Chữ trên màn hình dài quá {videos.MAX_TEXT_LENGTH} ký tự")
+    if len(made.voice) > videos.MAX_VOICE_LENGTH:
+        raise ToolError(f"Lời đọc dài quá {videos.MAX_VOICE_LENGTH} ký tự")
+    return made
+
+
+def hand_scenes(
+    topic: str, script: str, title_scene: SceneText | None, scenes: list[SceneText] | None
+) -> tuple[ScriptScene, list[ScriptScene]]:
+    """The title scene and the content scenes of a "Tự viết" video, from `script` (its first block the title, unless
+    `topic` gives it) or from the scenes given one by one. More scenes than allowed are refused, never cut."""
+    written = script_text.normalise(script).strip()
+    if written and (title_scene is not None or scenes is not None):
+        raise ToolError("script thay cho title_scene và scenes: chỉ truyền một trong hai cách")
+    if title_scene is not None and topic.strip():
+        raise ToolError("Chỉ truyền topic hoặc title_scene, không cả hai")
+    if len(written) > videos.MAX_SCRIPT_LENGTH:
+        raise ToolError(f"Kịch bản dài quá {videos.MAX_SCRIPT_LENGTH} ký tự")
+    blocks = script_text.parse_script(written)
+    if title_scene is not None:
+        title = _given_scene(title_scene)
+    elif topic.strip():
+        title = script_text.parse_title(topic)
+    elif blocks:
+        title = blocks.pop(0)
+    else:
+        raise ToolError("Hãy nhập chủ đề (topic, title_scene hoặc khối đầu của script)")
+    content = [_given_scene(scene) for scene in scenes] if scenes is not None else blocks
+    if problem := script_text.too_many(len(content)):
+        raise ToolError(problem)
+    return title, content
+
+
+def _hand_group(db: DbSession, knowledge_topic_id: int | None, name: str) -> KnowledgeTopic:
+    if knowledge_topic_id is not None:
+        group = db.get(KnowledgeTopic, knowledge_topic_id)
+    else:
+        wanted = unicodedata.normalize("NFC", name).strip().casefold()
+        if not wanted:
+            raise ToolError("Hãy truyền knowledge_topic_id hoặc group_name")
+        groups = db.scalars(select(KnowledgeTopic)).all()
+        group = next((item for item in groups if item.name.strip().casefold() == wanted), None)
+    if group is None:
+        raise ToolError("Không có nhóm chủ đề này, hãy gọi “Đọc nhóm chủ đề”")
+    return group
+
+
+def _scene_at(db: DbSession, video_id: int | None, index: int | None) -> int:
+    """The scene at `index` of a video: 0 the title scene, then the content scenes in order."""
+    if video_id is None or index is None:
+        raise ToolError("Hãy truyền scene_id, hoặc video_id cùng scene_index (0 là cảnh tiêu đề)")
+    video = db.get(Video, video_id)
+    if video is None:
+        raise ToolError("Không tìm thấy video")
+    title, scenes = videos_module.split_scenes(db, video)
+    ordered = [title, *scenes]
+    if not 0 <= index < len(ordered) or ordered[index] is None:
+        raise ToolError(f"Video có cảnh tiêu đề (0) và {len(scenes)} cảnh nội dung (1–{len(scenes)})")
+    return ordered[index].id
 
 
 # The finished video must be of a high standard (owner's request, 2026-11-07), following AIEV's loop: plan, build,
@@ -426,6 +501,10 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             'hoạch 30 ngày thì chọn ý tưởng bằng "Đọc ý tưởng kế hoạch 30 ngày" (plan_item_id); muốn AI chọn hiệu '
             'ứng thì ai_effects. Chỉ dùng "Tạo video và viết kịch bản bằng API của nhóm" khi người dùng nói rõ '
             "muốn dùng API (tính phí). "
+            "Người dùng đưa kịch bản tự viết hoặc file lời đọc .txt (chép từ giọng nói) và muốn dựng đúng lời đó: bạn "
+            "tự sửa lỗi nhận dạng, chia cảnh (giữ nguyên lời đọc, số viết thành chữ), viết chữ trên màn hình và từ "
+            'khóa, báo chỗ không chắc, rồi "Tạo video từ kịch bản tự viết" với title_scene, scenes và source_note; '
+            "không gọi AI của nhóm. "
             "Video sản phẩm: tìm sản phẩm affiliate, tự viết kịch bản (hook, lợi ích, giá, kêu gọi mua) và tạo video "
             "từ kịch bản tự viết (không tốn phí AI của nhóm), gắn clip TikTok hoặc ảnh từ link người dùng đưa cho "
             "từng cảnh, chọn đoạn clip, gắn sản phẩm, rồi render khi người dùng đồng ý. Ưu tiên sản phẩm chính người "
@@ -1444,9 +1523,23 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             invoke, lambda db, me: changed(videos.patch_video(video_id, body, me, db, get_storage())), write=True
         )
 
-    @tool("Sửa cảnh", read=False)
+    @tool("Sửa cảnh", read=False, external=True)
     async def update_scene(
-        scene_id: int,
+        scene_id: int | None = None,
+        video_id: int | None = None,
+        scene_index: Annotated[
+            int | None, Field(ge=0, description="Thay cho scene_id, cùng video_id: 0 là cảnh tiêu đề, rồi 1, 2…")
+        ] = None,
+        image_url: Annotated[
+            str | None,
+            Field(
+                max_length=2000,
+                description=(
+                    "Link ảnh hoặc clip làm hình của cảnh (như “Gắn ảnh hoặc clip từ link”); chỉ dùng link người dùng "
+                    "đưa hoặc đồng ý"
+                ),
+            ),
+        ] = None,
         text: str | None = None,
         voice_text: str | None = None,
         seconds: float | None = None,
@@ -1493,7 +1586,8 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         ] = None,
         reset_image_crop_offset: bool = False,
     ) -> dict:
-        """Sửa chữ/lời đọc/thời lượng/từ khóa/prompt ảnh của một cảnh, kể cả cảnh tiêu đề. Với cảnh có clip:
+        """Sửa chữ/lời đọc/thời lượng/từ khóa/prompt ảnh của một cảnh, kể cả cảnh tiêu đề; chỉ ghi trường được gửi.
+        Chọn cảnh bằng scene_id, hoặc video_id cùng scene_index. Với cảnh có clip:
         video_start là giây trong clip nơi cảnh bắt đầu, video_speed là tốc độ (1 là thường), video_sound bật/tắt
         "Tiếng gốc" (tiếng của clip có trong video xuất ra; clip phải có tiếng), video_loop bật "Lặp clip" (hết cảnh báo
         "Video ngắn hơn cảnh"). Sửa chữ cảnh tiêu đề thì dùng "Đặt tiêu đề video". text_position dời hộp chữ của riêng
@@ -1526,9 +1620,20 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         if reset_image_crop_offset:
             fields["image_crop_offset"] = None
         body = videos.ScenePatchBody(**fields)
-        return await run_in_threadpool(
-            invoke, lambda db, me: changed(videos.patch_scene(scene_id, body, me, db, get_storage())), write=True
-        )
+
+        def operation(db, me):
+            if scene_id is not None and (video_id is not None or scene_index is not None):
+                raise ToolError("Chỉ truyền scene_id, hoặc video_id cùng scene_index")
+            target = scene_id if scene_id is not None else _scene_at(db, video_id, scene_index)
+            if image_url:
+                # First, as the step that may fail (a link that cannot be downloaded): then nothing is written.
+                link = videos.MediaLinkBody(url=image_url)
+                payload = videos.media_from_url(target, link, me, db, get_storage())
+                if not fields:
+                    return changed(payload)
+            return changed(videos.patch_scene(target, body, me, db, get_storage()))
+
+        return await run_in_threadpool(invoke, operation, write=True)
 
     @tool("Tạo video và viết kịch bản bằng API của nhóm", read=False, external=True)
     async def create_video(topic: str, knowledge_topic_id: int) -> dict:
@@ -1657,26 +1762,53 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
 
     @tool("Tạo video từ kịch bản tự viết", read=False)
     async def create_video_from_script(
-        topic: Annotated[str, Field(max_length=videos.MAX_TOPIC_LENGTH)],
-        knowledge_topic_id: int,
-        script: Annotated[str, Field(max_length=videos.MAX_SCRIPT_LENGTH)],
+        knowledge_topic_id: int | None = None,
+        topic: Annotated[str, Field(max_length=videos.MAX_SCRIPT_LENGTH)] = "",
+        script: Annotated[str, Field(max_length=videos.MAX_SCRIPT_LENGTH)] = "",
         video_mode: Literal["slides", "single"] | None = None,
+        title_scene: SceneText | None = None,
+        scenes: list[SceneText] | None = None,
+        source_note: Annotated[str, Field(max_length=videos.MAX_SOURCE_NOTE_LENGTH)] = "",
+        plan_item_id: int | None = None,
+        group_name: str = "",
     ) -> dict:
-        """Tạo video từ kịch bản bạn tự viết ("Tự viết"): không gọi dịch vụ AI của nhóm, không tính phí. Mỗi đoạn
-        (cách nhau một dòng trống) là một cảnh; dòng bắt đầu bằng "Đọc:" là lời đọc, các dòng khác là chữ trên
-        màn hình. Topic là tiêu đề video. Sau đó gắn ảnh/clip cho từng cảnh rồi mới render. Video theo nhóm chủ đề
-        (sức khỏe, mẹo...) nên viết theo prompt nhóm thay vì cách này. video_mode "single" là "Video xuyên suốt",
-        "slides" là "Slide ảnh". Không truyền video_mode = theo công tắc "Kiểu video" của nhóm (Slide ảnh, Video xuyên suốt, hoặc xen kẽ theo ngày: ngày lẻ xuyên suốt, ngày chẵn slide, giờ Việt Nam)."""
-        body = videos.NewVideoBody(
-            topic=topic, knowledge_topic_id=knowledge_topic_id, mode="manual", script=script, video_mode=video_mode
-        )
-        return await run_in_threadpool(
-            invoke,
-            lambda db, me: video_link(
-                videos._saved(db, videos.start_video(body, me, db, via=ASSISTANT, app=CALLING_APP.get()))
-            ),
-            write=True,
-        )
+        """Tạo video từ kịch bản bạn tự viết ("Tự viết"): không gọi dịch vụ AI của nhóm, không tính phí. Nhóm chủ đề:
+        knowledge_topic_id hoặc group_name. Hai cách đưa kịch bản: (a) title_scene và scenes, mỗi cảnh {text, read,
+        keywords}; (b) script đúng định dạng: mỗi khối (cách nhau một dòng trống) là một cảnh, dòng "Đọc:" là lời đọc,
+        dòng "Tìm:" là từ khóa tìm ảnh (cách nhau dấu phẩy, cụ thể nhất trước), các dòng khác là chữ trên màn hình.
+        Không truyền topic hay title_scene thì khối đầu của script là cảnh tiêu đề; topic (có thể kèm dòng "Đọc:",
+        "Tìm:") là cảnh tiêu đề thì script chỉ gồm các cảnh nội dung. Tối đa 12 cảnh nội dung (không tính cảnh kết app
+        tự thêm), quá thì bị từ chối. source_note: tên file hoặc link video gốc. plan_item_id: gắn ý tưởng kế hoạch 30
+        ngày. Trả về video_id, url, scene_count, estimated_seconds và script_warnings (số từ, số cảnh, thiếu từ khóa,
+        từ cấm): sửa bằng "Sửa cảnh". Sau đó gắn ảnh/clip cho từng cảnh rồi mới render. video_mode "single" là "Video
+        xuyên suốt", "slides" là "Slide ảnh". Không truyền video_mode = theo công tắc "Kiểu video" của nhóm (Slide ảnh,
+        Video xuyên suốt, hoặc xen kẽ theo ngày: ngày lẻ xuyên suốt, ngày chẵn slide, giờ Việt Nam)."""
+
+        def operation(db, me):
+            group = _hand_group(db, knowledge_topic_id, group_name)
+            title, content = hand_scenes(topic, script, title_scene, scenes)
+            body = videos.NewVideoBody(
+                topic=title.text,
+                knowledge_topic_id=group.id,
+                mode="manual",
+                video_mode=video_mode,
+                source_note=source_note,
+                plan_item_id=plan_item_id,
+            )
+            hand = (title, content or [ScriptScene()])
+            video = videos.start_video(body, me, db, via=ASSISTANT, app=CALLING_APP.get(), hand=hand)
+            made = video_link(videos._saved(db, video))
+            said = script_routes.describe(group, title, content)
+            return {
+                **made,
+                "video_id": made["id"],
+                "url": made["editor_url"],
+                "scene_count": len(made["scenes"]),
+                "estimated_seconds": said["seconds"],
+                "script_warnings": said["warnings"],
+            }
+
+        return await run_in_threadpool(invoke, operation, write=True)
 
     @tool("Thêm cảnh", read=False)
     async def add_scene(video_id: int) -> dict:

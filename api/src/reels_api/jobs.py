@@ -54,6 +54,7 @@ from . import (
     review,
     revise,
     rework,
+    script_split,
     service_usage,
     slot_comments,
     source_keys,
@@ -177,6 +178,8 @@ def run_job(
                 run_plan_job(db, job, call)
             elif job.kind == text_looks.JOB_KIND:
                 run_text_look_job(db, job, call)
+            elif job.kind == script_split.JOB_KIND:
+                run_script_split_job(db, job, call)
             elif job.kind == "article_caption":
                 run_article_caption_job(db, job, call)
             elif job.kind == slot_comments.JOB_KIND:
@@ -555,6 +558,22 @@ def run_text_look_job(db: DbSession, job: Job, call: Callable[[str, str], str] |
         raise JobFailure(err.message, err.detail) from None
     topic = db.get(KnowledgeTopic, job.knowledge_topic_id, with_for_update=True, populate_existing=True)
     topic.text_suggestions = text_looks.suggestions_payload(job.id, options)
+    db.commit()
+
+
+def run_script_split_job(db: DbSession, job: Job, call: Callable[[str, str], str] | None) -> None:
+    """ "Chia cảnh từ lời đọc" of an imported raw transcript: the two boxes it fills are kept on the job for the create
+    dialog; no video is made."""
+    topic = db.get(KnowledgeTopic, job.knowledge_topic_id)
+    if topic is None:
+        raise JobFailure("Nhóm chủ đề đã bị xoá")
+    call, count_call = _llm(db, job, call)
+    try:
+        result = script_split.generate(topic, job.params["text"], f"job {job.id}", count_call, call)
+    except ClaudeError as err:
+        raise JobFailure(err.message, err.detail) from None
+    job = db.get(Job, job.id, populate_existing=True)
+    job.params = {**job.params, "result": result}
     db.commit()
 
 

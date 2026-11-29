@@ -224,6 +224,33 @@ export type QcResult = {
   checks: { id: string; label: string; status: "pass" | "warn" | "fail"; detail: string }[];
 };
 
+/** One block of a "Tự viết" script, as the api reads it (api script_text.ScriptScene). */
+export type ScriptScene = { text: string; voice: string; keywords: string[] };
+
+/** What a video made from the create dialog's two boxes would be; `error` is what would refuse it. */
+export type ScriptPreview = {
+  title: ScriptScene;
+  scenes: ScriptScene[];
+  scene_count: number;
+  max_scenes: number;
+  /** The group adds its "Cảnh kết" after these. */
+  closing_scene: boolean;
+  seconds: number;
+  error: string | null;
+  warnings: string[];
+};
+
+/** An imported .txt: in the format already (`topic` and `script` are the two boxes), or a raw transcript (`text`). */
+export type ScriptImport = { name: string; formatted: boolean; text: string; topic: string; script: string };
+
+/** "Chia cảnh từ lời đọc": the job and, once done, what fills the two boxes. */
+export type ScriptSplit = {
+  id: number;
+  status: "queued" | "running" | "done" | "failed" | "cancelled";
+  error: string | null;
+  result: { topic: string; script: string; warnings: string[] } | null;
+};
+
 export type JobInfo = {
   id: number;
   kind:
@@ -526,6 +553,8 @@ export type VideoDetail = VideoRow & {
   has_script: boolean;
   /** "Tự viết": a member wrote the script; no AI wrote it or reviewed its safety. */
   hand_written: boolean;
+  /** Where a "Tự viết" script came from (the imported file's name, a source video's link); "" when unsaid. */
+  source_note?: string;
   title_options: string[];
   caption: string;
   hashtags: string[];
@@ -2354,7 +2383,7 @@ export type JobRow = {
   video_title: string;
   /** "plan": "Tạo bằng AI" of a 30-day plan, which belongs to a topic group; "article_caption": "AI viết" of an
    * article ("Bài viết"). */
-  kind: JobInfo["kind"] | "plan" | "text_look" | "article_caption";
+  kind: JobInfo["kind"] | "plan" | "text_look" | "article_caption" | "script_split";
   kind_label: string;
   status: JobInfo["status"];
   can_cancel: boolean;

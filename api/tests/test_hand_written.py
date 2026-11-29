@@ -84,8 +84,8 @@ def test_a_hand_written_video_still_needs_a_group_and_a_topic(an, db):
 def test_a_script_too_long_or_with_too_many_scenes_is_refused(an, db):
     too_long = create(an, db, topic="x", script="chữ " * 2000)
     assert (too_long.status_code, too_long.json()["message"]) == (422, "Kịch bản dài quá 5000 ký tự")
-    many = create(an, db, topic="x", script="\n\n".join(f"Cảnh {n}" for n in range(21)))
-    assert (many.status_code, many.json()["message"]) == (422, "Kịch bản có quá 20 cảnh")
+    many = create(an, db, topic="x", script="\n\n".join(f"Cảnh {n}" for n in range(13)))
+    assert (many.status_code, many.json()["message"]) == (422, "Kịch bản có 13 cảnh, tối đa 12")
     assert db.scalar(select(Video)) is None
 
 

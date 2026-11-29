@@ -97,6 +97,7 @@ JOB_LABELS = {
     "image_edit": "Sửa ảnh",
     "slot_comments": "Tạo bình luận ghim",
     "text_look": "AI gợi ý chữ",
+    "script_split": "AI chia cảnh",
 }
 
 
@@ -482,7 +483,9 @@ def _subject(db: DbSession, job: Job) -> tuple[str, str]:
     if job.article_id is not None and (article := db.get(Article, job.article_id)) is not None:
         return f"Bài viết: {article.topic or article.caption[:60] or f'#{article.id}'}", "/articles"
     if job.knowledge_topic_id is not None and (topic := db.get(KnowledgeTopic, job.knowledge_topic_id)) is not None:
-        return f"Nhóm chủ đề: {topic.name}", "/knowledge"
+        # A split fills the create dialog on the videos page, not the group's own page.
+        link = "/videos" if job.kind == "script_split" else "/knowledge"
+        return f"Nhóm chủ đề: {topic.name}", link
     return f"Việc #{job.id}", "/jobs"
 
 

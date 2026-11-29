@@ -220,6 +220,36 @@ test("Tự viết: a pasted script becomes scenes at once, with no AI and a safe
   await expect(page.getByTestId("hand-written-review")).toBeVisible();
 });
 
+test("Tự viết: Import .txt fills both boxes, thirteen scenes wait, and the video keeps the file's name", async ({
+  page,
+}) => {
+  await loginAsSeed(page);
+  await page.getByRole("button", { name: "Tạo video" }).click();
+  const dialog = page.getByRole("dialog", { name: "Tạo video" });
+  await dialog.getByText("Tự viết", { exact: true }).click();
+  await dialog.getByLabel("Chủ đề", { exact: true }).fill("Lá hẹ");
+  const create = dialog.getByRole("button", { name: "Tạo video" });
+  const script = dialog.getByLabel("Kịch bản", { exact: true });
+  await script.fill(Array.from({ length: 13 }, (_, index) => `Cảnh ${index + 1}`).join("\n\n"));
+  await expect(dialog.getByTestId("script-preview")).toContainText("Kịch bản có 13 cảnh, tối đa 12");
+  await expect(create).toBeDisabled();
+
+  const file = "Lá hẹ *tốt*\r\nĐọc: Lá hẹ tốt lắm.\r\nTìm: lá hẹ\r\n\r\n1. HẸ NẤU NGHÊU\r\nĐọc: Hẹ nấu nghêu.";
+  await dialog
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "Lá hẹ.txt", mimeType: "text/plain", buffer: Buffer.from(`﻿${file}`) });
+  await expect(dialog.getByLabel("Chủ đề", { exact: true })).toHaveValue(
+    "Lá hẹ *tốt*\nĐọc: Lá hẹ tốt lắm.\nTìm: lá hẹ",
+  );
+  await expect(script).toHaveValue("1. HẸ NẤU NGHÊU\nĐọc: Hẹ nấu nghêu.");
+  await expect(dialog.getByTestId("script-preview")).toContainText("Xem trước: 1 cảnh");
+  await create.click();
+
+  await expect(page).toHaveURL(/\/videos\/\d+$/);
+  await expect(page.getByTestId("video-kind-line")).toContainText("nguồn: Lá hẹ");
+  await expect(page.getByTestId("scene").first().getByLabel("Lời đọc")).toHaveValue("Hẹ nấu nghêu.");
+});
+
 test("Tạo video starts on the topic group the member last made a video in", async ({ page }) => {
   await loginAsSeed(page);
   await page.goto("/knowledge");

@@ -338,6 +338,8 @@ class Video(Base):
     has_script: Mapped[bool] = mapped_column(Boolean, default=False)
     # "Tự viết": a member wrote the script, so no AI wrote it and none reviewed its safety.
     hand_written: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Where a "Tự viết" script came from: the imported file's name or what an assistant gave (a source video's link).
+    source_note: Mapped[str] = mapped_column(String(300), default="", server_default="")
     # "assistant": the script was written by a member's own Claude through MCP (on their plan, at no cost to the
     # team's AI service); "": by the team's AI service in a job, or typed by a member.
     written_via: Mapped[str] = mapped_column(String(20), default="", server_default="")
@@ -684,7 +686,8 @@ class Job(Base):
     knowledge_topic_id: Mapped[int | None] = mapped_column(ForeignKey("knowledge_topics.id", ondelete="CASCADE"))
     article_id: Mapped[int | None] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"))
     # script | clone | learn | render | publish | unpublish | check | image | photos | voice | plan | revise
-    # | article_caption | motion | tiktok_publish | youtube_publish | image_edit | image_marks
+    # | article_caption | motion | tiktok_publish | youtube_publish | image_edit | image_marks | script_split (of a
+    # topic group: its input and answer are in `params`)
     kind: Mapped[str] = mapped_column(String(16))
     status: Mapped[str] = mapped_column(String(16), default="queued")  # queued | running | done | failed | cancelled
     created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
