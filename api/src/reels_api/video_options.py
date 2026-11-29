@@ -7,6 +7,7 @@ code defaults below render exactly the original template.
 
 from sqlalchemy.orm import Session as DbSession
 
+from reels_render.inset import GAP_DEFAULT, GAP_MAX, GAP_MIN, WIDTH_DEFAULT, WIDTH_MAX, WIDTH_MIN
 from reels_render.layout import DEFAULT_PROFILE, LOGO_MAX_SIZE, LOGO_MIN_SIZE, PROFILES
 from reels_render.markup import TEXT_CASES
 from reels_render.options import (
@@ -96,7 +97,13 @@ DEFAULTS: dict = {
     # Facebook posts, "universal" when the video also goes to Shorts, Instagram or an ad. The logo's own place and size
     # are kept beside the brand, outside these (brands.apply_video_options).
     "layout_profile": DEFAULT_PROFILE,
+    # A "Video xuyên suốt"'s inset photos laid out across the frame (reels_render.inset): "Cỡ ảnh", percent of the
+    # frame's width, and "Lề trên/dưới", px, for the ones that set none of their own.
+    "inset_width_pct": WIDTH_DEFAULT,
+    "inset_gap_px": GAP_DEFAULT,
 }
+# Their limits, the same for a video's setting and a scene's own.
+INSET_LIMITS = {"inset_width_pct": (WIDTH_MIN, WIDTH_MAX), "inset_gap_px": (GAP_MIN, GAP_MAX)}
 # The topic group the "Ẩn chữ sau X giây" setting is for. Its new videos start with PC_SHOPEE_TEXT_HOLD; every other
 # group keeps None, so nothing changes for them (docs/decisions/2026-11-27-text-hold.md).
 PC_SHOPEE_GROUP = "PC Shopee"
@@ -195,6 +202,8 @@ LABELS = {
     "title_sfx": "Âm thanh tiêu đề động",
     "voice_enabled": "Giọng đọc",
     "layout_profile": "Vùng an toàn",
+    "inset_width_pct": "Cỡ ảnh chèn",
+    "inset_gap_px": "Lề trên/dưới của ảnh chèn",
 }
 
 
@@ -285,6 +294,10 @@ def clean(values: dict, allow_video_fields: bool = False) -> dict:
                 raise OptionError(f"“{LABELS[name]}” chỉ nhận bật hoặc tắt")
         elif name in ("text_position", "title_text_position"):
             value = clean_position(value)
+        elif name in INSET_LIMITS:
+            low, high = INSET_LIMITS[name]
+            if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+                raise OptionError(f"“{LABELS[name]}” phải là số nguyên từ {low} đến {high}")
         elif name == "text_hold_sec":
             value = clean_text_hold(value)
         elif name == "voice_speed":
@@ -357,6 +370,7 @@ def choices() -> dict:
                 "step": TEXT_HOLD_STEP,
                 "null": "whole scene",
             },
+            **{name: {"min": low, "max": high} for name, (low, high) in INSET_LIMITS.items()},
             "text_position": {"width": FRAME_WIDTH, "height": FRAME_HEIGHT},
             "title_text_position": {"width": FRAME_WIDTH, "height": FRAME_HEIGHT},
             "logo_position": {"width": FRAME_WIDTH, "height": FRAME_HEIGHT, "null": "the profile's"},
@@ -525,7 +539,8 @@ def look_signature(video: Video) -> dict | None:
     # The pause after narration changes the seconds, which the fingerprint holds already.
     # The title's sounds are in the scenes' sounds, which the fingerprint holds already.
     # The text's hold joins each scene's part in videos.render_signature, where a scene's own value counts too.
-    skipped = ("voice_id", "voice_speed", "voice_pause", "title_sfx", "text_hold_sec")
+    # An inset photo's size and margin join its layer's fields there (videos.inset_fields), where they are drawn.
+    skipped = ("voice_id", "voice_speed", "voice_pause", "title_sfx", "text_hold_sec", *INSET_LIMITS)
     changed = {name: values[name] for name in DEFAULTS if name not in skipped}
     if changed == {name: DEFAULTS[name] for name in changed}:
         return None

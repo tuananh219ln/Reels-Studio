@@ -10,6 +10,16 @@ Mọi video dùng chung các mốc này khi bạn chưa tự kéo: **tiêu đề
 - **Kéo chữ** như trước (**Vị trí chữ**); chữ luôn được giữ trong vùng an toàn.
 - Video đã render giữ nguyên MP4. Render lại thì chữ, phụ đề và logo theo chỗ mới.
 
+## Ảnh chèn full ngang (Video xuyên suốt)
+Bật **Ảnh chèn** ở thẻ cảnh: ảnh của cảnh nằm **hết bề ngang khung, ngay dưới chữ**, khoảng trống phía trên bằng phía dưới. Chữ dài thêm dòng thì ảnh tự dịch xuống.
+- **Cỡ ảnh** (30–100%): bấm **Full ngang** để về 100%. Ảnh hẹp hơn video thì được bo góc.
+- **Khung ảnh:** **Tự động** cắt trên dưới khi ảnh hơi cao hơn chỗ trống (nhiều nhất 20%); ảnh cao hơn nữa thì thu nhỏ cho vừa. **Không cắt** thì luôn thu nhỏ.
+- Khi ảnh bị cắt, chọn phần giữ lại bằng thanh **Vị trí cắt** (Trên … Dưới) hoặc **Chỉnh khung**.
+- **Lề trên/dưới** mặc định 86 px. Đặt cho cả video ở tab **Thiết lập** › **Hình ảnh**, cho video mới ở **Cài đặt › Thiết lập mặc định**.
+- Muốn đặt tay: bấm **Chỉnh vị trí chữ & ảnh chèn** rồi kéo ảnh, hoặc sửa **Mép trên**. Đã đặt tay thì đổi chữ ảnh không nhảy; **Vị trí gốc** đưa về tự căn.
+- Cảnh báo vàng hiện khi chữ đặt quá thấp (ảnh không đủ chỗ) hoặc ảnh quá nhỏ (phóng to hơn 2 lần sẽ mờ).
+- **Cảnh cuối** (kêu gọi theo dõi) và **video đã làm trước đây** giữ ảnh chèn vuông. Muốn đổi một ảnh cũ, bấm **Dùng bố cục full ngang**.
+
 ## Phông chữ của hộp chữ
 Tab **Thiết lập** có ô **Phông chữ**: **Be Vietnam Pro** (chữ gốc) hoặc **Bungee** (chữ to, vuông, kiểu game). Áp cho chữ tiêu đề và chữ các cảnh. Muốn cả nhóm (như Sức khỏe) dùng Bungee, chọn ở thẻ **Chữ & phụ đề** của nhóm đó trong Kho kiến thức; video mới của nhóm sẽ bắt đầu bằng phông đó.
 

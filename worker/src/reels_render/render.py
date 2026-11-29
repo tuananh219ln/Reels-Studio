@@ -26,7 +26,7 @@ from .graph import (
     hold_seconds,
 )
 from .images import Fitted, fit_image, photo_is_framed
-from .layers import card_corner, layer_corner, render_layer
+from .layers import card_corner, inset_plan, layer_corner, render_inset, render_layer
 from .layout import DEFAULT_PROFILE, PROFILES, Profile, caption_top, place_box
 from .logo import placement
 from .markup import Run, cased
@@ -238,7 +238,18 @@ def render_video(
                 # A photo layer ("Ảnh món") is kept on a slide video but shown only over a backdrop.
                 if start >= scene_end or (layer.kind == "photo" and not layer.inset and not options.backdrop):
                     continue
-                picture = render_layer(layer, options.text_case)
+                # The last scene (the call to action) keeps the square inset.
+                if layer.placed and index == len(script.all_scenes) - 1:
+                    layer = replace(layer, inset_layout="")
+                plan = None
+                if layer.placed:
+                    # Under what is drawn of the scene's text (the compact text's picture has a clear margin).
+                    margin = PAD if index in tiers else 0
+                    text_bottom = box_y + layout.height - margin if layout is not None else 0
+                    plan = inset_plan(layer, text_bottom)
+                    picture, corner = on_even_pixels(render_inset(layer.image, plan), plan.left, plan.top)
+                else:
+                    picture = render_layer(layer, options.text_case)
                 path = work_dir / f"layer-{index:02d}-{number:02d}.png"
                 picture.save(path)
                 if layer.inset:
@@ -246,7 +257,9 @@ def render_video(
                     # top edge.
                     lead = clip_lead(index, cut)
                     end = min(start + layer.seconds, scene_end) - scene_start / FPS
-                    if layer.card:
+                    if plan is not None:
+                        left, top = corner
+                    elif layer.card:
                         left, top = card_corner(picture.width, picture.height, layer.y)
                     else:
                         left, top = layer_corner(picture.width, picture.height, (layer.x, layer.y))
@@ -316,6 +329,17 @@ def render_video(
             temp.unlink(missing_ok=True)
             raise
     return _publish(temp, output)
+
+
+def on_even_pixels(picture: Image.Image, left: int, top: int) -> tuple[Image.Image, tuple[int, int]]:
+    """The picture and the corner to lay it at so it shows at (`left`, `top`): FFmpeg lays a picture on even pixels
+    only (the MP4's half-size colour planes), so an odd place becomes a clear column or row in the picture."""
+    across, down = left % 2, top % 2
+    if not across and not down:
+        return picture, (left, top)
+    padded = Image.new("RGBA", (picture.width + across, picture.height + down), (0, 0, 0, 0))
+    padded.paste(picture, (across, down))
+    return padded, (left - across, top - down)
 
 
 def logo_input(badge: Path | None, timeline, options: RenderOptions = DEFAULT_OPTIONS) -> LogoInput | None:
