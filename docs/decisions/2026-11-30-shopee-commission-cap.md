@@ -5,9 +5,11 @@ Asked by a member while planning product-first affiliate work. The list ranked p
 
 ## Decision
 
-- **Estimate = min(price × (total − Xtra), 30,000đ) + price × Xtra** for a Shopee product
-  (`affiliate.expected_commission`, and the same in SQL for the ranking). The cap is the owner's figure
-  (`affiliate.SHOPEE_COMMISSION_CAP`); it is not read from Shopee, so it is changed in code if Shopee changes it.
+- **Estimate = min(price × (total − Xtra), 40,000đ) + price × Xtra** for a Shopee product
+  (`affiliate.expected_commission`, and the same in SQL for the ranking). The cap
+  (`affiliate.SHOPEE_COMMISSION_CAP`) is not read from Shopee, so it is changed in code if Shopee changes it. It
+  matches Shopee Affiliate's "Chi tiết Hoa hồng Sản phẩm" page, seen 30/11/2026 on a 1,186,000đ cooker, row "Reels
+  trên Facebook/Instagram": Xtra 2% (23,720đ) + Shopee 5% (40,000đ, "tối đa", of 59,300đ) = 63,720đ.
 - **The shop's "Xtra" commission is not capped.**
 - **`commission_rate` stays the total**; the new `xtra_rate` (migration 0145) is the part of it that is Xtra. **Null
   counts as no Xtra**, the lower estimate, and the list says "Chưa tách Xtra".
@@ -21,4 +23,6 @@ Asked by a member while planning product-first affiliate work. The list ranked p
 ## Not done
 
 - The figure is still an estimate for one order of one item; it is not what Shopee pays ("Doanh thu" reads that).
-- The cap was not checked against Shopee's own terms.
+- The same page's other rows pay less ("Nội dung khác" 2.5%, Shopee Live and Video 0%). The estimate is for a
+  Facebook or Instagram reel only, which is probably more than a photo post earns.
+- The cap was seen on that one product page, not checked against Shopee's terms or other categories.

@@ -105,12 +105,14 @@ def test_the_same_money_on_the_page_is_a_tie_despite_float_rounding(an, db):
 @pytest.mark.parametrize(
     "fields, money, capped",
     [
-        # No Xtra said: the whole rate is Shopee's own part, held at 30.000đ.
-        ({"price": 2_500_000, "commission_rate": 12.5}, 30_000, True),
-        # The shop's Xtra is not capped: 30.000đ of Shopee's 3,68% plus the whole 8,82%.
-        ({"price": 2_500_000, "commission_rate": 12.5, "xtra_rate": 8.82}, 250_500, True),
+        # No Xtra said: the whole rate is Shopee's own part, held at 40.000đ.
+        ({"price": 2_500_000, "commission_rate": 12.5}, 40_000, True),
+        # The shop's Xtra is not capped: 40.000đ of Shopee's 3,68% plus the whole 8,82%.
+        ({"price": 2_500_000, "commission_rate": 12.5, "xtra_rate": 8.82}, 260_500, True),
         ({"price": 2_000_000, "commission_rate": 10, "xtra_rate": 10}, 200_000, False),
         ({"price": 100_000, "commission_rate": 10, "xtra_rate": 5}, 10_000, False),
+        # Shopee Affiliate's own detail page for a Facebook reel: 40.000 (of 59.300) plus the 2% Xtra.
+        ({"price": 1_186_000, "commission_rate": 7, "xtra_rate": 2}, 63_720, True),
         # The cap is Shopee's: TikTok Shop is price times the rate.
         ({"platform": "tiktok_shop", "price": 2_500_000, "commission_rate": 12.5}, 312_500, False),
     ],
@@ -122,9 +124,9 @@ def test_the_estimate_caps_shopees_own_part_and_not_the_xtra(an, db, fields, mon
 
 
 def test_list_ranks_by_the_capped_estimate(an, db):
-    dear = add(an, db, name="Nồi", price=2_500_000, commission_rate=12.5)  # 30.000, not 312.500
-    xtra = add(an, db, name="Có Xtra", price=400_000, commission_rate=10, xtra_rate=8)  # 8.000 + 32.000
-    tiktok = add(an, db, name="TikTok", platform="tiktok_shop", price=100_000, commission_rate=35)
+    dear = add(an, db, name="Nồi", price=2_500_000, commission_rate=12.5)  # 40.000, not 312.500
+    xtra = add(an, db, name="Có Xtra", price=600_000, commission_rate=10, xtra_rate=8)  # 12.000 + 48.000
+    tiktok = add(an, db, name="TikTok", platform="tiktok_shop", price=150_000, commission_rate=35)  # 52.500
     assert [row["id"] for row in an.get(URL).json()] == [xtra["id"], tiktok["id"], dear["id"]]
 
 
@@ -137,7 +139,7 @@ def test_filling_in_the_xtra_keeps_the_approval_and_the_comments(an, db, me, sto
     db.commit()
     saved = an.put(f"{URL}/{product['id']}", json=body(db, price=2_500_000, commission_rate=12.5, xtra_rate=8.82))
     assert saved.status_code == 200, saved.text
-    assert (saved.json()["status"], saved.json()["expected_commission"]) == ("approved", 250_500)
+    assert (saved.json()["status"], saved.json()["expected_commission"]) == ("approved", 260_500)
     db.refresh(post)
     assert post.comment_requested_at is None
 
@@ -334,7 +336,7 @@ def test_csv_opens_in_excel_with_every_column(an, db, me):
         "Giá (đ)": "500000",
         "Hoa hồng (%)": "10.0",
         "% Xtra": "",
-        "Hoa hồng ước tính (đ)": "30000",
+        "Hoa hồng ước tính (đ)": "40000",
         "Link": approved["url"],
         "Trạng thái": "Đã duyệt",
         "Ngày kiểm tra": (checked + timedelta(hours=7)).strftime("%d/%m/%Y %H:%M"),

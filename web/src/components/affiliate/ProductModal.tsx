@@ -166,7 +166,7 @@ export default function ProductModal({
           <Form.Item
             label="Trong đó Hoa hồng Xtra (%)"
             name="xtra_rate"
-            extra="Phần shop trả thêm, không bị trần. Phần còn lại là của Shopee, tối đa 30.000đ mỗi đơn. Để trống nếu chưa biết (tính như không có Xtra)."
+            extra="Phần shop trả thêm, không bị trần. Phần còn lại là của Shopee, tối đa 40.000đ mỗi đơn. Để trống nếu chưa biết (tính như không có Xtra)."
           >
             <InputNumber min={0} max={100} step={0.1} style={{ width: "100%" }} />
           </Form.Item>

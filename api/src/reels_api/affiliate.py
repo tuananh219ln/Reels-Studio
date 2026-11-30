@@ -48,7 +48,7 @@ MIN_SOLD = 100
 # Facebook's limit for a comment is 8000 characters; a comment is cut well before it.
 MAX_COMMENT_LENGTH = 8000
 # Shopee pays its own part of the commission up to this much an order (VND); the shop's Xtra part has no cap.
-SHOPEE_COMMISSION_CAP = 30_000
+SHOPEE_COMMISSION_CAP = 40_000
 
 
 def _xtra_rate(product: AffiliateProduct) -> float:

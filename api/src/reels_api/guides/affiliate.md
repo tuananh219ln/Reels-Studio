@@ -20,9 +20,9 @@ Màn **Affiliate** gom việc bán hàng liên kết: danh sách sản phẩm c�
 4. Cột **Link** cho biết sản phẩm có link lưu sẵn chưa. Link lưu sẵn là link của người thêm: hoa hồng về người đó.
 
 ## Hoa hồng ước tính
-- Sản phẩm Shopee: **phần của Shopee, tối đa 30.000đ mỗi đơn**, cộng **phần Hoa hồng Xtra** của shop (không bị trần).
+- Sản phẩm Shopee: **phần của Shopee, tối đa 40.000đ mỗi đơn**, cộng **phần Hoa hồng Xtra** của shop (không bị trần).
 - Mở **Sửa** sản phẩm và điền ô *Trong đó Hoa hồng Xtra (%)*. Ô *Hoa hồng (%)* vẫn là tổng, gồm cả Xtra.
-- Ví dụ giá 2.500.000đ, tổng 12,5%, Xtra 8,82%: 30.000đ + 220.500đ = **250.500đ**.
+- Ví dụ giá 2.500.000đ, tổng 12,5%, Xtra 8,82%: 40.000đ + 220.500đ = **260.500đ**.
 - Dòng ghi **Chưa tách Xtra** được tính như không có Xtra, nên món đắt có thể thấp hơn thực tế.
 - Điền hay đổi riêng Xtra **không làm mất trạng thái đã duyệt**.
 - Nhập hàng loạt: thêm cột **% Xtra** vào file "Lấy link hàng loạt" rồi **Nhập file**; ô trống giữ nguyên số cũ.

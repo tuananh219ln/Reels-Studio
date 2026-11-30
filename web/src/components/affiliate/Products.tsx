@@ -337,7 +337,7 @@ export default function Products() {
           {product.platform === "shopee" && (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {product.xtra_rate === null ? "Chưa tách Xtra" : `Xtra ${product.xtra_rate}%`}
-              {product.commission_capped && " · phần Shopee chạm trần 30.000đ"}
+              {product.commission_capped && " · phần Shopee chạm trần 40.000đ"}
             </Typography.Text>
           )}
         </Flex>
