@@ -49,6 +49,13 @@ def test_the_pages_hold_every_product_once(an, db, me, sort):  # noqa: F811
     assert (read(an, sort=sort, page=9)["page"], len(read(an, sort=sort, page=9)["items"])) == (3, 7)
 
 
+@pytest.mark.parametrize("size", [5, 10, 50, 100])
+def test_a_member_picks_how_many_rows_a_page_shows(an, db, me, size):  # noqa: F811
+    seed(db, me, 12)
+    page = read(an, page_size=size)
+    assert (page["page_size"], len(page["items"]), page["total"]) == (size, min(size, 12), 12)
+
+
 @pytest.mark.parametrize("params", [{"page_size": 30}, {"page": 0}, {"sort": "name"}, {"status": "draft"}])
 def test_an_unknown_page_size_page_order_or_tab_is_refused(an, params):  # noqa: F811
     assert an.get(PAGE, params=params).status_code == 422

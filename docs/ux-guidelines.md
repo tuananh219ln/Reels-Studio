@@ -1139,7 +1139,7 @@ steps open the status card or the products block on its tab, the QC chip its pop
     ("Sửa" as an icon, "Duyệt" / "Bỏ duyệt", "Xoá" as an icon). **Table** ("Bảng"): tabs "Tất cả", "Cần điền thông
     tin", "Chờ duyệt", "Đã duyệt" with counts of everything the filters match, a "Chưa có link (N)" tick, a "Sắp xếp"
     select (the "Sao / đã bán" and "Hoa hồng ước tính" headers order too) and "Duyệt tất cả món đã có link (N)" with a
-    confirmation; products ranked by expected commission per order, 20 a page (50 or 100 chosen under the table, kept in
+    confirmation; products ranked by expected commission per order, 20 a page (5, 10, 50 or 100 chosen under the table once more than 5 match, kept in
     the browser), a skeleton on the first read and the top of the table in view after a page change. A product's picture
     is 56px, rounded, loaded lazily, opening large on a press (the bag icon when it has none or does not show);
     "Sửa" uploads one or takes a link. Each row with its
