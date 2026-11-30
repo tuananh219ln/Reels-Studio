@@ -47,6 +47,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import AddProductDrawer, { type AddMode } from "./AddProductDrawer";
 import CustomLinkExport from "./CustomLinkExport";
 import CustomLinkImport from "./CustomLinkImport";
+import { ContentTags, CopyVideoRequest, PhotoPostButton } from "./ProductContent";
 import ProductModal from "./ProductModal";
 import QuickFill, { needsQuickFill } from "./QuickFill";
 import SheetSync from "./SheetSync";
@@ -126,6 +127,8 @@ export default function Products() {
   // "Hạng mục": the Sub_id1 a Google Sheet gives its products.
   const [category, setCategory] = useUrlChoice<string | null>("category", null);
   const [syncing, setSyncing] = useState(false);
+  // "Việc cần làm": my products ready for content that have no video, or no photo post, yet.
+  const [todo, setTodo] = useUrlChoice<"video" | "photo" | null>("todo", null, ["video", "photo"]);
   const q = search;
   const topicId = topicParam ?? undefined;
   const platform = platformParam ?? undefined;
@@ -227,7 +230,14 @@ export default function Products() {
   ];
   const owned = owner === undefined ? products : products.filter((product) => product.created_by_id === owner);
   const categories = [...new Set(products.flatMap((product) => (product.sub_id1 ? [product.sub_id1] : [])))].sort();
-  const allRows = category === null ? owned : owned.filter((product) => product.sub_id1 === category);
+  const inCategory = category === null ? owned : owned.filter((product) => product.sub_id1 === category);
+  const mineReady = (product: AffiliateProduct) => product.created_by_id === me.id && product.ready_for_content;
+  const allRows =
+    todo === null
+      ? inCategory
+      : inCategory.filter(
+          (product) => mineReady(product) && (todo === "video" ? product.video_state : product.photo_state) === "none",
+        );
   const stageCounts = Object.fromEntries(
     STAGES.map(({ value }) => [
       value,
@@ -352,6 +362,7 @@ export default function Products() {
                     Link mới chờ xác nhận
                   </Tag>
                 )}
+                <ContentTags product={product} />
               </Space>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 <Tooltip title="Link lưu sẵn của sản phẩm được dùng trong bình luận khi Page đăng bài chưa có tài khoản Shopee dùng được.">
@@ -448,9 +459,12 @@ export default function Products() {
     {
       title: "",
       key: "actions",
-      width: 190,
+      width: 230,
       render: (_, product) => (
-        <ProductActions product={product} onEdit={setTarget} onChanged={() => reload(true)} compact />
+        <Flex vertical gap={6} align="flex-start">
+          {mineReady(product) && <PhotoPostButton product={product} />}
+          <ProductActions product={product} onEdit={setTarget} onChanged={() => reload(true)} compact />
+        </Flex>
       ),
     },
   ];
@@ -790,6 +804,20 @@ export default function Products() {
           onChange={(event) => setFilters({ ...filters, q: event.target.value })}
           style={{ flex: "1 1 200px", maxWidth: 320 }}
         />
+        <FilterSelect<"video" | "photo">
+          aria-label="Việc cần làm"
+          placeholder="Việc cần làm"
+          value={todo ?? undefined}
+          onChange={(value) => {
+            setTodo(value ?? null);
+            setTicked([]);
+          }}
+          options={[
+            { value: "video", label: "Nên làm video" },
+            { value: "photo", label: "Nên làm bài ảnh" },
+          ]}
+          style={{ width: 180 }}
+        />
         <FilterSelect
           aria-label="Lọc theo nền tảng"
           placeholder="Mọi nền tảng"
@@ -856,6 +884,9 @@ export default function Products() {
           {selected.length > 0 && (
             <Flex gap={12} align="center" wrap data-testid="product-selection">
               <Typography.Text>Đã chọn {selected.length} sản phẩm</Typography.Text>
+              <CopyVideoRequest
+                products={shown.filter((product) => selected.includes(product.id) && mineReady(product))}
+              />
               <Button icon={<CheckOutlined />} onClick={() => void approveSelected()}>
                 Duyệt đã chọn
               </Button>

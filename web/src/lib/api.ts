@@ -1564,7 +1564,7 @@ export type PhotoCredit = { license: string; author: string; page: string; sourc
 /** A stock video clip in the picker's "Video" mode; `preview` is a still shown straight from the source. */
 export type ClipHit = { id: string; preview: string; url: string; seconds: number };
 
-export type ArticleKind = "kien_thuc" | "meo" | "cau_hoi" | "canh_bao" | "tra_loi_binh_luan" | "checklist";
+export type ArticleKind = "kien_thuc" | "meo" | "cau_hoi" | "canh_bao" | "tra_loi_binh_luan" | "checklist" | "san_pham";
 
 export type ArticleIssue = { message: string; field: string };
 
@@ -2006,6 +2006,11 @@ export type AffiliateProduct = {
   paused: boolean;
   /** The sheet gives another link, waiting for the owner in "Đồng bộ sheet". */
   link_change_waiting: boolean;
+  /** The furthest state of the videos and of the photo posts made from it. */
+  video_state: ContentState;
+  photo_state: ContentState;
+  /** Approved, with a link, not held by the sheet: new content may be made from it. */
+  ready_for_content: boolean;
   status: "draft" | "approved";
   checked_at: string | null;
   checked_by: string | null;
@@ -2132,6 +2137,8 @@ export type AffiliateImport = {
   /** The worker will read stars, sales and the shop's type from Shopee. */
   lookup: boolean;
 };
+
+export type ContentState = "none" | "draft" | "scheduled" | "published";
 
 /** "Đồng bộ sheet": the server's Google account, my connected sheet and the links waiting for me. */
 export type SheetSyncStatus = {

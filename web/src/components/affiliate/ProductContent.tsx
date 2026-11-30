@@ -1,0 +1,120 @@
+"use client";
+
+import { api, errorMessage, type AffiliateProduct, type Article } from "@/lib/api";
+import { PictureOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { App, Button, Popconfirm, Tag, Tooltip } from "antd";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+/** What was made from a product, as its row says it; nothing for "none". */
+const STATE_WORDS = { draft: "nháp", scheduled: "đã hẹn", published: "đã đăng" } as const;
+const STATE_COLORS = { draft: "default", scheduled: "processing", published: "success" } as const;
+
+export function ContentTags({ product }: { product: AffiliateProduct }) {
+  return (
+    <>
+      {(
+        [
+          ["Video", product.video_state],
+          ["Bài ảnh", product.photo_state],
+        ] as const
+      ).map(
+        ([kind, state]) =>
+          state !== "none" && (
+            <Tag key={kind} color={STATE_COLORS[state]} style={{ margin: 0 }}>
+              {kind}: {STATE_WORDS[state]}
+            </Tag>
+          ),
+      )}
+    </>
+  );
+}
+
+/** "Tạo bài ảnh": a draft post of the product, opened at once; a product that has one asks first. */
+export function PhotoPostButton({ product }: { product: AffiliateProduct }) {
+  const { message } = App.useApp();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const again = product.photo_state !== "none";
+
+  async function create() {
+    setBusy(true);
+    try {
+      const made = await api<Article & { warnings: string[] }>("/articles/from-product", "POST", {
+        product_id: product.id,
+        again,
+      });
+      made.warnings.forEach((warning) => message.warning(warning, 8));
+      router.push(`/articles/${made.id}`);
+    } catch (err) {
+      message.error(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  const button = (
+    <Button
+      size="small"
+      icon={<PictureOutlined />}
+      loading={busy}
+      aria-label={`Tạo bài ảnh từ ${product.name}`}
+      onClick={again ? undefined : () => void create()}
+    >
+      Tạo bài ảnh
+    </Button>
+  );
+  return again ? (
+    <Popconfirm
+      title="Sản phẩm đã có bài ảnh, tạo thêm?"
+      okText="Tạo thêm"
+      cancelText="Huỷ"
+      onConfirm={() => void create()}
+    >
+      {button}
+    </Popconfirm>
+  ) : (
+    button
+  );
+}
+
+/** The request a member pastes into Claude (connected to Reels Studio) to make one video per product. */
+export function claudeVideoRequest(products: AffiliateProduct[]): string {
+  const lines = products.flatMap((product, index) => {
+    const code = [product.sub_id1, product.sub_id2].filter(Boolean).join("/");
+    const facts = [`${product.price.toLocaleString("vi-VN")}đ`, code && `mã ${code}`].filter(Boolean).join(", ");
+    return [
+      `${index + 1}. [product_id ${product.id}] ${product.name} (${facts})`,
+      product.hook && `   Hook: ${product.hook}`,
+      product.benefits.length > 0 && `   Lợi ích: ${product.benefits.join("; ")}`,
+      product.image_url && `   Ảnh sản phẩm: ${product.image_url}`,
+    ].filter((line): line is string => Boolean(line));
+  });
+  return [
+    "Dùng Reel Studio. Làm video cho các sản phẩm sau của tôi, mỗi sản phẩm một video:",
+    ...lines,
+    "",
+    "Yêu cầu: chỉ nói thông tin có thật (ở trên và trong “Tìm sản phẩm affiliate”), không bịa công dụng.",
+    "Tự viết kịch bản, không dùng AI của nhóm. Tìm ảnh hoặc clip cho từng cảnh, gắn đúng sản phẩm vào video.",
+    "Chưa render và chưa đăng, chờ tôi duyệt.",
+  ].join("\n");
+}
+
+/** "Sao chép lệnh cho Claude" over the ticked products that are mine and ready. */
+export function CopyVideoRequest({ products }: { products: AffiliateProduct[] }) {
+  const { message } = App.useApp();
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(claudeVideoRequest(products));
+      message.success("Đã sao chép, dán vào Claude đã kết nối Reel Studio");
+    } catch {
+      message.error("Trình duyệt không cho sao chép, hãy thử lại");
+    }
+  }
+  return (
+    <Tooltip title={products.length === 0 ? "Chọn món của bạn đã duyệt, có link" : undefined}>
+      <Button icon={<VideoCameraOutlined />} disabled={products.length === 0} onClick={() => void copy()}>
+        Sao chép lệnh làm video cho Claude ({products.length})
+      </Button>
+    </Tooltip>
+  );
+}

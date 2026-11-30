@@ -510,6 +510,11 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             "từng cảnh, chọn đoạn clip, gắn sản phẩm, rồi render khi người dùng đồng ý. Ưu tiên sản phẩm chính người "
             "dùng đã thêm (mặc định của công cụ tìm sản phẩm): Page chỉ nhận sản phẩm trong kho của chủ Page, sai chủ "
             "thì gắn, đăng hay vào hàng chờ bị từ chối (product_owner_mismatch); báo commission_warnings khi gắn. "
+            'Làm nội dung từ sản phẩm ("làm N món nên làm"): "Tìm sản phẩm affiliate" với todo "video" hoặc "photo", '
+            "lấy N món đầu; chỉ dùng thông tin có thật (hook, benefits, giá, đã bán, sao), không bịa công dụng; mỗi "
+            "video hay bài một sản phẩm. Video: dựng như trên rồi gắn sản phẩm; video dựng ngoài Studio thì tải MP4 "
+            'lên rồi gắn sản phẩm trước khi duyệt. Bài ảnh: "Tạo bài ảnh từ sản phẩm", chỉ đăng khi người dùng yêu '
+            "cầu; video và bài ảnh cùng một món đăng cách nhau trên 2 giờ. "
             'Link affiliate hàng loạt (Shopee Custom Link): "Liệt kê link cần chuyển đổi" cho danh sách link gốc và '
             "sub_id1; người dùng tải lên Shopee Affiliate › Custom Link rồi dán CSV kết quả; gọi "
             '"Xem trước nhập link đã chuyển đổi", đọc kết quả (ok, others, error và lý do), và chỉ gọi "Nhập link đã '
@@ -1917,27 +1922,36 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         approved_only: bool = True,
         whose: Literal["mine", "all"] = "mine",
         video_id: int | None = None,
+        todo: Annotated[
+            Literal["video", "photo"] | None,
+            Field(description="Việc cần làm: chỉ món của tôi đã sẵn sàng và chưa có video (video) / bài ảnh (photo)"),
+        ] = None,
         offset: Annotated[int, Field(ge=0)] = 0,
         limit: Annotated[int, Field(ge=1, le=50)] = 20,
     ) -> dict:
         """Tìm trong danh sách sản phẩm Shopee/TikTok Shop của nhóm, xếp theo hoa hồng dự kiến. Dùng tên, giá,
         ảnh và link để viết kịch bản video sản phẩm. Chỉ sản phẩm đã duyệt mới gắn được vào video. Mặc định chỉ
         sản phẩm người dùng tự thêm (link đã lưu là của họ, hoa hồng về họ); whose="all" để xem cả của đồng đội
-        (created_by cho biết ai thêm). video_id: xếp sản phẩm cùng nhóm chủ đề với video lên trước."""
+        (created_by cho biết ai thêm). video_id: xếp sản phẩm cùng nhóm chủ đề với video lên trước. "Làm món nên
+        làm": gọi với todo="video" hoặc "photo" rồi lấy theo thứ tự trả về (hoa hồng cao trước). hook, benefits và note
+        là chữ người dùng ghi trong sheet; video_state, photo_state: none, draft, scheduled, published."""
 
         def operation(db, me):
             rows = affiliate_routes.list_products(
                 knowledge_topic_id, "approved" if approved_only else None, query, platform, me, db
             )
-            if whose == "mine":
+            if whose == "mine" or todo is not None:
                 rows = [row for row in rows if row["created_by_id"] == me.user_id]
+            if todo is not None:
+                rows = [row for row in rows if row["ready_for_content"] and row[f"{todo}_state"] == "none"]
             video = db.get(Video, video_id) if video_id is not None else None
             if video is not None and video.knowledge_topic_id is not None:
                 # Stable: the commission order stays within each half.
                 rows.sort(key=lambda row: row["knowledge_topic_id"] != video.knowledge_topic_id)
             keep = ("id", "topic", "platform_label", "name", "url", "page_url", "image_url", "shop_name", "rating")
             keep += ("sold", "price", "commission_rate", "xtra_rate", "expected_commission", "status", "problems")
-            keep += ("created_by",)
+            keep += ("created_by", "sub_id1", "sub_id2", "note", "hook", "benefits", "paused")
+            keep += ("video_state", "photo_state")
             return {
                 "products": [
                     {**{key: row[key] for key in keep}, "mine": row["created_by_id"] == me.user_id}
@@ -3303,6 +3317,37 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             )
             patch = article_routes.ArticlePatchBody(caption=caption, hashtags=hashtags)
             return article_compact(article_routes.patch_article(made["id"], patch, me, db))
+
+        return await run_in_threadpool(invoke, operation, write=True)
+
+    @tool("Tạo bài ảnh từ sản phẩm", read=False, external=True)
+    async def create_product_article(
+        product_id: int,
+        again: Annotated[bool, Field(description="true chỉ khi người dùng muốn thêm bài ảnh cho món đã có")] = False,
+    ) -> dict:
+        """Tạo bài ảnh nháp từ một sản phẩm đã sẵn sàng của người dùng: đã gắn sản phẩm, bình luận mở đầu "Link sản
+        phẩm", caption từ hook và lợi ích trong sheet, ảnh ghép từ link ảnh. Không đăng, không tốn phí AI của nhóm.
+        Đọc warnings: caption trống thì viết bằng "Sửa Bài viết" (chỉ thông tin có thật của sản phẩm, không chèn link)
+        rồi "add_article_composite" với image_id ảnh vừa gắn. Món đã có bài ảnh bị từ chối (article_exists)."""
+
+        def operation(db, me):
+            body = article_routes.FromProductBody(product_id=product_id, again=again)
+            payload = article_routes.create_from_product(body, me, db, get_storage())
+            return article_compact(payload) | {"warnings": payload["warnings"]}
+
+        return await run_in_threadpool(invoke, operation, write=True)
+
+    @tool("Gắn sản phẩm vào Bài viết", read=False)
+    async def set_article_products(article_id: int, product_ids: Annotated[list[int], Field(max_length=2)]) -> dict:
+        """Đặt sản phẩm Shopee đã duyệt có link trong bình luận dưới bài (thay danh sách cũ, tối đa 2; rỗng thì bỏ
+        hết). Không đăng bài. Bài đã hẹn hoặc đã đăng trên Page chỉ nhận sản phẩm trong kho của chủ Page
+        (product_owner_mismatch)."""
+        body = article_routes.ProductsBody(product_ids=product_ids)
+
+        def operation(db, me):
+            payload = article_routes.set_products(article_id, body, me, db)
+            names = [{"id": one["id"], "name": one["name"]} for one in payload["products"]]
+            return article_compact(payload) | {"products": names}
 
         return await run_in_threadpool(invoke, operation, write=True)
 
