@@ -543,6 +543,7 @@ export default function Products() {
         target={target}
         options={options}
         onClose={() => setTarget(null)}
+        onImageChanged={reload}
         onDone={async () => {
           message.success("Đã lưu");
           setTarget(null);

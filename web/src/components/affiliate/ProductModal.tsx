@@ -4,6 +4,7 @@ import { Alert, App, Form, Input, InputNumber, Select } from "antd";
 import { useEffect, useId, useState } from "react";
 import { api, errorMessage, type AffiliateOptions, type AffiliateProduct } from "@/lib/api";
 import FormDrawer from "@/components/FormDrawer";
+import ProductImageField from "./ProductImageField";
 
 type Fields = Pick<
   AffiliateProduct,
@@ -27,11 +28,13 @@ export default function ProductModal({
   options,
   onClose,
   onDone,
+  onImageChanged,
 }: {
   target: AffiliateProduct | "new" | null;
   options: AffiliateOptions;
   onClose: () => void;
   onDone: () => void | Promise<void>;
+  onImageChanged: () => void | Promise<void>;
 }) {
   const { message } = App.useApp();
   const [form] = Form.useForm<Fields>();
@@ -83,6 +86,9 @@ export default function ProductModal({
           title="Đổi thông tin sẽ đưa sản phẩm về Chờ duyệt, cần duyệt lại (chỉ đổi Hoa hồng Xtra thì không)."
           style={{ marginBottom: 16 }}
         />
+      )}
+      {target !== null && target !== "new" && (
+        <ProductImageField key={target.id} product={target} onChanged={onImageChanged} />
       )}
       {/* A unique form name prefixes the field ids: bare ids such as "name" clash with the account form
           every page holds, and a label then points at the other form's box. */}

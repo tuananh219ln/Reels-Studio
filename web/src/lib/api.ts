@@ -1981,7 +1981,14 @@ export type AffiliateProduct = {
   /** The link a member pasted; products found through Shopee's API have none (each Page gets its own). */
   url: string | null;
   page_url: string | null;
+  /** Where the picture comes from (the sheet, Shopee's API, a pasted link). */
   image_url: string | null;
+  /** The app's own copy, small and large; until there is one, `image_url`. */
+  image_thumb: string | null;
+  image_large: string | null;
+  /** The worker still means to fetch the link. */
+  image_pending: boolean;
+  image_error: string | null;
   from_shopee_api: boolean;
   commission_end_at: string | null;
   shop_name: string;

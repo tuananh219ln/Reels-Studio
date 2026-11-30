@@ -3,9 +3,10 @@
 import ProductActions from "@/components/actions/ProductActions";
 import { useMe } from "@/components/MeContext";
 import type { AffiliateOptions, AffiliateProduct } from "@/lib/api";
-import { CheckOutlined, DownloadOutlined, LoadingOutlined, ShoppingOutlined, UploadOutlined } from "@ant-design/icons";
-import { Avatar, Button, Card, Flex, Tag, Tooltip, Typography } from "antd";
+import { CheckOutlined, DownloadOutlined, LoadingOutlined, UploadOutlined } from "@ant-design/icons";
+import { Button, Card, Flex, Tag, Tooltip, Typography } from "antd";
 import { useState } from "react";
+import ProductThumb from "./ProductThumb";
 import QuickFill, { needsQuickFill } from "./QuickFill";
 
 /** The four steps a product goes through, one column each on the board: drafts short on stars or sales, drafts ready to
@@ -105,13 +106,7 @@ export default function ProductBoard({
     return (
       <Card key={product.id} size="small" styles={{ body: { padding: 8 } }} data-testid="product-card">
         <Flex gap={8} align="flex-start">
-          <Avatar
-            shape="square"
-            size={36}
-            src={product.image_url ?? undefined}
-            icon={<ShoppingOutlined />}
-            style={{ flex: "none" }}
-          />
+          <ProductThumb product={product} size={36} />
           <Flex vertical gap={2} style={{ minWidth: 0, flex: 1 }}>
             <a
               href={product.url ?? product.page_url ?? undefined}

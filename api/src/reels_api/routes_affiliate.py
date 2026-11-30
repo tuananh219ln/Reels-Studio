@@ -10,7 +10,8 @@ from datetime import UTC, datetime, timedelta, timezone
 from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.orm import Session as DbSession
@@ -26,6 +27,7 @@ from . import (
     pinned,
     post_comments,
     product_content,
+    product_images,
     product_list,
     product_owners,
     shopee,
@@ -50,6 +52,8 @@ from .ownership import can_add_products, ensure_can_add_products, ensure_owner
 from .routes_music import like_pattern
 from .routes_videos import invalid, my_topic_ids
 from .sessions import current_member, now
+from .storage import DirectoryStorage, get_storage
+from .uploads import MAX_IMAGE_BYTES
 from .videos import is_published, split_scenes, thumbnail_url, video_name
 
 router = APIRouter(prefix="/api/affiliate-products")
@@ -127,6 +131,10 @@ class ProductChoiceBody(BaseModel):
     product_ids: list[int] = []
     filter: product_list.Filters | None = None
     expected: int | None = None
+
+
+class ImageBody(BaseModel):
+    url: str | None = None
 
 
 class VideoLinksBody(BaseModel):
@@ -282,6 +290,14 @@ def _video_count(db: DbSession, product_ids: list[int]) -> dict[int, int]:
     )
 
 
+def _picture(product: AffiliateProduct, size: str) -> str | None:
+    """The app's own copy in this size, the address changing with the copy; until there is one, the link it is from."""
+    if product.image_key is None:
+        return product.image_url
+    version = product.image_key.rsplit("/", 1)[-1]
+    return f"/api/affiliate-products/{product.id}/image/{size}?v={version}"
+
+
 def _payload(product: AffiliateProduct, video_count: int | None = None, content: dict | None = None) -> dict:
     if content is None:
         session = object_session(product)
@@ -306,6 +322,10 @@ def _payload(product: AffiliateProduct, video_count: int | None = None, content:
         "url": product.url,
         "page_url": product.page_url,
         "image_url": product.image_url,
+        "image_thumb": _picture(product, str(product_images.SQUARES[0])),
+        "image_large": _picture(product, product_images.LARGE),
+        "image_pending": product_images.waiting(product),
+        "image_error": product.image_error,
         "from_shopee_api": product.shopee_item_id is not None,
         "commission_end_at": product.commission_end_at.isoformat() if product.commission_end_at else None,
         "shop_name": product.shop_name,
@@ -1329,7 +1349,10 @@ def approve_products(
 
 @router.post("/delete")
 def delete_products(
-    body: ProductChoiceBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+    body: ProductChoiceBody,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
 ) -> dict:
     """ "Xoá" several products at once, ticked in the list or all the filters match. Only mine are deleted (decision
     2026-11-09); a teammate's is kept and counted in `skipped`. By filter, the number the member was shown must still
@@ -1342,21 +1365,89 @@ def delete_products(
     mine = [product for product in chosen if product.created_by_id == me.user_id]
     affiliate.ask_comment_refresh(db, [product.id for product in mine])
     db.flush()
+    ids = [product.id for product in mine]
     for product in mine:
         db.delete(product)
     db.commit()
+    for product_id in ids:
+        storage.delete_prefix(f"products/{product_id}")
     return {"deleted": len(mine), "skipped": len(chosen) - len(mine)}
 
 
 @router.delete("/{product_id}")
-def delete_product(product_id: int, me: Session = Depends(current_member), db: DbSession = Depends(get_db)) -> dict:
+def delete_product(
+    product_id: int,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
     product = _get(db, product_id)
     ensure_owner(product.created_by_id, me.user_id, "sản phẩm này")
     affiliate.ask_comment_refresh(db, [product.id])
     db.flush()
     db.delete(product)
     db.commit()
+    storage.delete_prefix(f"products/{product_id}")
     return {"ok": True}
+
+
+@router.put("/{product_id}/image")
+def set_image_link(
+    product_id: int,
+    body: ImageBody,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    """A link for the product's picture, which the worker fetches in its next round; null removes the picture. The
+    request calls no other site, and the approval stays."""
+    product = _get(db, product_id)
+    old = product_images.change_link(product, _url(body.url))
+    db.commit()
+    product_images.delete_files(storage, old)
+    db.refresh(product)
+    return _payload(product)
+
+
+@router.post("/{product_id}/image")
+def upload_image(
+    product_id: int,
+    file: UploadFile = File(...),
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    """A member's own photo of the product. It stays until the product is given another picture link."""
+    product = _get(db, product_id)
+    data = file.file.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise ApiError(400, "image_too_large", "Ảnh tối đa 15 MB")
+    try:
+        old = product_images.save(storage, product, data)
+    except product_images.PictureError as err:
+        raise ApiError(400, "image_invalid", str(err)) from None
+    db.commit()
+    product_images.delete_files(storage, old)
+    db.refresh(product)
+    return _payload(product)
+
+
+@router.get("/{product_id}/image/{size}")
+def image_file(
+    product_id: int,
+    size: str,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> FileResponse:
+    product = _get(db, product_id)
+    key = product_images.key_of(product.image_key, size) if product.image_key else None
+    if size not in product_images.SIZES or key is None or not storage.exists(key):
+        raise ApiError(404, "no_image", "Sản phẩm chưa có ảnh lưu sẵn")
+    # The address carries the copy's version, so a browser may keep it for good.
+    return FileResponse(
+        storage.path(key), media_type="image/webp", headers={"Cache-Control": "private, max-age=31536000, immutable"}
+    )
 
 
 @router.get("/{product_id}")

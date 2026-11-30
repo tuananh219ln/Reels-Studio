@@ -14,18 +14,10 @@ import {
   type ProductSort,
   type ProductStatusTab,
 } from "@/lib/api";
-import {
-  ArrowDownOutlined,
-  ArrowUpOutlined,
-  CheckOutlined,
-  DeleteOutlined,
-  LoadingOutlined,
-  ShoppingOutlined,
-} from "@ant-design/icons";
+import { ArrowDownOutlined, ArrowUpOutlined, CheckOutlined, DeleteOutlined, LoadingOutlined } from "@ant-design/icons";
 import {
   Alert,
   App,
-  Avatar,
   Button,
   Card,
   Checkbox,
@@ -45,6 +37,7 @@ import { useRef, useState, type ReactNode } from "react";
 import CommissionCell from "./CommissionCell";
 import { ContentTags, CopyVideoRequest, CreatePhotoPosts, PhotoPostButton } from "./ProductContent";
 import ProductDeleteAll from "./ProductDeleteAll";
+import ProductThumb from "./ProductThumb";
 import QuickFill, { needsQuickFill } from "./QuickFill";
 
 export const PRODUCT_PAGE_SIZES = [20, 50, 100] as const;
@@ -155,13 +148,7 @@ export default function ProductTable(props: Props) {
         const link = product.url ?? product.page_url ?? undefined;
         return (
           <Flex gap={10} align="flex-start">
-            <Avatar
-              shape="square"
-              size={44}
-              src={product.image_url ?? undefined}
-              icon={<ShoppingOutlined />}
-              style={{ flex: "none" }}
-            />
+            <ProductThumb product={product} size={56} />
             <Flex vertical gap={2} style={{ minWidth: 0 }}>
               <a
                 href={link}

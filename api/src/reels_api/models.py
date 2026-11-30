@@ -1701,7 +1701,16 @@ class AffiliateProduct(Base):
     # The affiliate link a member pasted. Products found through the API have none: each Page gets its own link.
     url: Mapped[str | None] = mapped_column(Text)
     page_url: Mapped[str | None] = mapped_column(Text)  # the product's own page, from the API
-    image_url: Mapped[str | None] = mapped_column(Text)
+    image_url: Mapped[str | None] = mapped_column(Text)  # where the picture comes from
+    # The app's own copy of it (product_images.py, migration 0149): its key, the link it was taken from, and the tries
+    # at a link not fetched yet.
+    image_key: Mapped[str | None] = mapped_column(String(100))
+    image_from: Mapped[str | None] = mapped_column(Text)
+    image_tried_url: Mapped[str | None] = mapped_column(Text)
+    image_tries: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    image_tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    image_error: Mapped[str | None] = mapped_column(Text)
+    image_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     shopee_item_id: Mapped[int | None] = mapped_column(BigInteger)
     commission_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     offer_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the daily check, last done

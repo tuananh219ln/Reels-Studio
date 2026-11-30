@@ -83,6 +83,12 @@ Sản phẩm ghi trong Google Trang tính tự vào kho của bạn. App **chỉ
 
 Mỗi món một video và một bài ảnh; hai thứ nên đăng cách nhau trên 2 giờ.
 
+## Ảnh sản phẩm
+- App lấy ảnh từ cột **Link ảnh** của sheet, từ Shopee API, hoặc từ link bạn dán, rồi **tải về lưu trên app** trong giây lát: link của shop hết hạn thì ảnh vẫn còn. Bấm vào ảnh để xem lớn.
+- Thêm ảnh bằng tay: **Sửa** sản phẩm → **Tải ảnh lên** hoặc dán link rồi **Lấy ảnh**. Lưu ngay, không cần bấm Lưu và không mất trạng thái đã duyệt.
+- Link không tải được thì app thử 3 lần rồi thôi, lý do hiện trong **Sửa**; dán lại link để thử lại.
+- Sheet có Link ảnh mới thì ảnh theo sheet, thay cả ảnh bạn đã tải lên. App **không** tự mở trang Shopee để lấy ảnh.
+
 ## Thêm sản phẩm
 - **Chỉ người tạo nhóm mới thêm được sản phẩm vào nhóm đó.** Nút "Thêm sản phẩm" mờ ở nhóm của người khác; dòng cũ của đồng đội vẫn giữ nguyên.
 - Ba cách: **dán link Shopee** (cần ít nhất một tài khoản Shopee có App ID trong team để app đọc thông tin), **Nhập file** "Lấy link hàng loạt" của Shopee Affiliate (có bước xem trước), hoặc **Nhập tay**.
