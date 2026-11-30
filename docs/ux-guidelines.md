@@ -1151,7 +1151,8 @@ steps open the status card or the products block on its tab, the QC chip its pop
     them; a file's rows have neither), "Kiểm tra loại shop" when the name says Mall and the type does not, the note under
     the shop, "Người thêm: <tên>" ("bạn" for the member's own; its
     tooltip says that saved link goes in the comment of a Page without its own Shopee account) and how many videos
-    carry it; rating and sales, commission per order with its rate and price, status and "Link" ("Có link" with a copy
+    carry it, with a tag per kind made from it ("Video: nháp", "Bài ảnh: đã đăng"; the furthest state) that opens the one
+    there is, or a list of them, newest first with state and made time, when there are more; rating and sales, commission per order with its rate and price, status and "Link" ("Có link" with a copy
     button, or yellow "Chưa có link"), with the same row actions.
     Only the member who made a group adds products to it ([decision](decisions/2026-11-25-group-owner-adds-products.md)):
     "Thêm sản phẩm" and "Nhập file" are disabled, with the reason on hover, in a group of someone else, and the drawer below
