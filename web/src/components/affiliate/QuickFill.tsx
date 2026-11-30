@@ -86,7 +86,7 @@ export default function QuickFill({
         options={options.shop_types.shopee}
         style={{ width: "100%" }}
       />
-      <Flex gap={6}>
+      <Flex gap={6} wrap>
         <InputNumber
           aria-label={`Số sao của ${product.name}`}
           placeholder="Sao"

@@ -21,6 +21,36 @@ body {
   display: none;
 }
 
+/* Columns dragged wider or narrower (useResizableColumns): headers and cells wrap inside their column, and a cell
+   never draws over the next one. */
+.resizable-table .ant-table-thead > tr > th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.resizable-table .ant-table-tbody > tr.ant-table-row > td {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.resizable-table .ant-table-tbody .ant-tag {
+  white-space: normal;
+}
+
+/* The 8 px on a header's right edge that drags its column; an orange line while pointed at or dragged. */
+.col-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 2;
+}
+.col-resize-handle:hover,
+.col-resize-handle:active {
+  background: linear-gradient(to right, transparent 3px, #f97316 3px, #f97316 5px, transparent 5px);
+}
+
 /* Scene card (docs/decisions/2026-11-14-video-editor-spec.md): the 182 × 324 frame and, beside it, the picture's
    tools in a column of their own, always shown while editing. The frame's own four tools lie inside it, down its
    right edge, shown while it is pointed at, tapped or reached from the keyboard. */

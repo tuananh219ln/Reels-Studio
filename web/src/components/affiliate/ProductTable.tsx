@@ -1,7 +1,9 @@
 "use client";
 
 import ProductActions from "@/components/actions/ProductActions";
+import { fillColumn } from "@/components/fillColumn";
 import { useMe } from "@/components/MeContext";
+import ResizableTitle from "@/components/ResizableTitle";
 import StatusText from "@/components/StatusText";
 import {
   api,
@@ -14,6 +16,7 @@ import {
   type ProductSort,
   type ProductStatusTab,
 } from "@/lib/api";
+import { useResizableColumns, type SizedColumn } from "@/lib/useResizableColumns";
 import { ArrowDownOutlined, ArrowUpOutlined, CheckOutlined, DeleteOutlined, LoadingOutlined } from "@ant-design/icons";
 import {
   Alert,
@@ -32,7 +35,6 @@ import {
   Tooltip,
   Typography,
 } from "antd";
-import type { ColumnsType } from "antd/es/table";
 import { useRef, useState, type ReactNode } from "react";
 import CommissionCell from "./CommissionCell";
 import { ContentTags, CopyVideoRequest, CreateDrafts, DraftButton } from "./ProductContent";
@@ -42,6 +44,11 @@ import QuickFill, { needsQuickFill } from "./QuickFill";
 
 export const PRODUCT_PAGE_SIZES = [5, 10, 20, 50, 100] as const;
 export const PRODUCT_DEFAULT_PAGE_SIZE = 20;
+
+const WIDTHS_KEY = "affiliate.products.colWidths";
+/** The checkboxes' column. With it, the default widths add up to what a 1366 px window leaves beside the open menu, so
+ * the table starts without scrolling sideways. */
+const SELECTION_WIDTH = 48;
 
 const STAGES: { value: ProductStatusTab; label: string }[] = [
   { value: "all", label: "Tất cả" },
@@ -130,7 +137,8 @@ export default function ProductTable(props: Props) {
       <Button
         type="text"
         size="small"
-        style={{ fontWeight: 600, paddingInline: 0 }}
+        // The title wraps in a column dragged narrow.
+        style={{ fontWeight: 600, paddingInline: 0, height: "auto", whiteSpace: "normal", textAlign: "left" }}
         icon={active ? sort === "commission_asc" ? <ArrowUpOutlined /> : <ArrowDownOutlined /> : undefined}
         iconPlacement="end"
         onClick={() => onSort(sort === first ? second : first)}
@@ -140,11 +148,11 @@ export default function ProductTable(props: Props) {
     );
   }
 
-  const columns: ColumnsType<AffiliateProduct> = [
+  const sized: SizedColumn<AffiliateProduct>[] = [
     {
       title: "Sản phẩm",
       key: "name",
-      width: 420,
+      width: 270,
       render: (_, product) => {
         const link = product.url ?? product.page_url ?? undefined;
         return (
@@ -231,26 +239,30 @@ export default function ProductTable(props: Props) {
     {
       title: ordering("Sao / đã bán", "sold_desc", "rating_desc"),
       key: "trust",
-      width: 130,
+      width: 110,
       render: (_, product) =>
         product.lookup === "pending" ? "—" : `${product.rating} / ${product.sold.toLocaleString("vi-VN")}`,
     },
     {
       title: ordering("Hoa hồng ước tính", "commission_desc", "commission_asc"),
       key: "commission",
-      width: 190,
+      width: 160,
       render: (_, product) => <CommissionCell product={product} />,
     },
     {
       title: "Trạng thái",
       key: "status",
-      width: 240,
+      width: 150,
       render: (_, product) =>
         product.lookup === "pending" ? (
-          <StatusText tone="idle">Đang lấy thông tin</StatusText>
+          <StatusText tone="idle" style={{ whiteSpace: "normal" }}>
+            Đang lấy thông tin
+          </StatusText>
         ) : product.status === "approved" ? (
           <Flex vertical gap={2} align="flex-start">
-            <StatusText tone="success">Đã duyệt</StatusText>
+            <StatusText tone="success" style={{ whiteSpace: "normal" }}>
+              Đã duyệt
+            </StatusText>
             {product.checked_at && (
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 {product.checked_by}, {formatDateTime(product.checked_at)}
@@ -264,7 +276,9 @@ export default function ProductTable(props: Props) {
           </Flex>
         ) : (
           <Flex vertical gap={2} align="flex-start">
-            <StatusText tone="idle">{product.stage === "need_info" ? "Cần điền thông tin" : "Chờ duyệt"}</StatusText>
+            <StatusText tone="idle" style={{ whiteSpace: "normal" }}>
+              {product.stage === "need_info" ? "Cần điền thông tin" : "Chờ duyệt"}
+            </StatusText>
             {product.problems.map((problem) => (
               <Typography.Text key={problem} type="warning">
                 {problem}
@@ -277,10 +291,10 @@ export default function ProductTable(props: Props) {
     {
       title: "Link",
       key: "link",
-      width: 130,
+      width: 112,
       render: (_, product) =>
         product.url ? (
-          <Space size={4}>
+          <Space size={4} wrap>
             <Tag color="success" bordered={false} style={{ margin: 0 }}>
               Có link
             </Tag>
@@ -299,7 +313,7 @@ export default function ProductTable(props: Props) {
     {
       title: "",
       key: "actions",
-      width: 230,
+      width: 188,
       render: (_, product) => (
         <Flex vertical gap={6} align="flex-start">
           {mineReady(product) && (
@@ -313,6 +327,11 @@ export default function ProductTable(props: Props) {
       ),
     },
   ];
+  const { columns, totalWidth, resized, reset } = useResizableColumns(sized, WIDTHS_KEY, {
+    min: { name: 200 },
+    locked: ["actions"],
+    extraWidth: SELECTION_WIDTH,
+  });
 
   const approvable = data?.approvable_with_link ?? 0;
   return (
@@ -349,6 +368,11 @@ export default function ProductTable(props: Props) {
           >
             <Button icon={<CheckOutlined />}>Duyệt tất cả món đã có link ({approvable})</Button>
           </Popconfirm>
+        )}
+        {resized && (
+          <Button type="text" size="small" onClick={reset}>
+            Đặt lại độ rộng cột
+          </Button>
         )}
       </Flex>
       {ticked.length > 0 && (
@@ -420,12 +444,17 @@ export default function ProductTable(props: Props) {
         ) : (
           <Table<AffiliateProduct>
             rowKey="id"
+            className="resizable-table"
+            components={{ header: { cell: ResizableTitle } }}
+            tableLayout="fixed"
             rowSelection={{
+              columnWidth: SELECTION_WIDTH,
               selectedRowKeys: selected,
               onChange: (keys) => setSelection({ key, ids: keys as number[], all: false }),
               getCheckboxProps: (product) => ({ "aria-label": `Chọn ${product.name}` }),
             }}
-            columns={columns}
+            // The spare width of a wide window goes to one gap before the actions, so every column keeps its own.
+            columns={[...columns.slice(0, -1), fillColumn<AffiliateProduct>(), ...columns.slice(-1)]}
             dataSource={items}
             loading={loading}
             pagination={
@@ -442,7 +471,7 @@ export default function ProductTable(props: Props) {
                 },
               }
             }
-            scroll={{ x: 1210 }}
+            scroll={{ x: totalWidth }}
             locale={{ emptyText: props.empty }}
           />
         )}

@@ -13,7 +13,7 @@ type Props = {
   productId?: number;
   name?: string;
   editLabel?: string;
-  /** The table row's form: Sửa as an icon, everything on one line. */
+  /** The table row's form: Sửa as an icon, on one line while the column has room. */
   compact?: boolean;
   onEdit?: (product: AffiliateProduct) => void;
   onChanged: () => void | Promise<void>;
@@ -78,7 +78,7 @@ export default function ProductActions({ product, productId, name, onChanged, ed
     }
   }
   const controls = row && (
-    <Flex wrap={!compact} gap={4} align="center">
+    <Flex wrap gap={4} align="center">
       <Tooltip title={compact ? "Sửa thông tin" : undefined}>
         <Button
           size="small"

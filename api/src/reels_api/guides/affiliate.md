@@ -24,6 +24,7 @@ Màn **Affiliate** gom việc bán hàng liên kết: danh sách sản phẩm c�
 - Bảng chia trang: mặc định **20 dòng**, chọn 5, 10, 50 hoặc 100 ở cuối bảng khi có hơn 5 món (trình duyệt nhớ lựa chọn). Số trên các tab và dòng "sẵn sàng dùng trong bình luận" đếm **cả kho theo bộ lọc**, không chỉ trang đang xem.
 - **Sắp xếp** bằng ô cạnh bảng, hoặc bấm tiêu đề cột *Hoa hồng ước tính* (cao ↔ thấp) và *Sao / đã bán* (bán nhiều ↔ sao cao).
 - Bộ lọc, tab, cách sắp xếp và số trang nằm trên địa chỉ: tải lại trang không mất.
+- **Đổi độ rộng cột:** kéo mép phải của tiêu đề cột (vạch cam) để thu gọn hoặc nới rộng; trình duyệt nhớ độ rộng. Bấm **Đặt lại độ rộng cột** cạnh ô sắp xếp để về mặc định. Cột tick và cột thao tác không đổi được.
 - Ô tick đầu bảng chỉ chọn **trang này**. Muốn cả những trang khác, bấm **Chọn tất cả N món khớp bộ lọc** rồi *Duyệt đã chọn* hoặc *Xoá đã chọn* (từ 20 món phải gõ số để xác nhận).
 - **Duyệt tất cả món đã có link** duyệt mọi món theo bộ lọc đã có link và đạt tiêu chí, có hỏi lại kèm số món.
 - Xoá nhiều món chỉ xoá **món bạn thêm**; món của đồng đội được giữ lại.
