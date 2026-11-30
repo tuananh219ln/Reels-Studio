@@ -1708,7 +1708,7 @@ class AffiliateProduct(Base):
     lookup_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     lookup_error: Mapped[str | None] = mapped_column(Text)
     shop_name: Mapped[str] = mapped_column(String(200))
-    shop_type: Mapped[str] = mapped_column(String(16))  # a key of routes_affiliate.SHOP_TYPES
+    shop_type: Mapped[str] = mapped_column(String(16))  # a key of affiliate.SHOP_TYPES
     rating: Mapped[float] = mapped_column(Float)
     sold: Mapped[int] = mapped_column(Integer)
     price: Mapped[int] = mapped_column(Integer)  # VND

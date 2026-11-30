@@ -1987,6 +1987,10 @@ export type AffiliateProduct = {
   shop_name: string;
   shop_type: string;
   shop_type_label: string;
+  /** The shop's name says "Mall" and its type does not. */
+  shop_review: boolean;
+  /** Where the figures come from: the member's Google Sheet, Shopee's API, or neither. */
+  source: "sheet" | "api" | null;
   rating: number;
   sold: number;
   price: number;

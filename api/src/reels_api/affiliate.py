@@ -36,6 +36,7 @@ SHOP_TYPES = {
         "preferred_plus": "Shop Yêu Thích+",
         "preferred": "Shop Yêu Thích",
         "other": "Shop thường",
+        "unknown": "Chưa rõ loại shop",  # nobody said: an import file, a pasted link, a sheet with no "(Mall)"
     },
     # Proposed in issue #47 and waiting for the owner: TikTok Shop's own Mall, or a shop scoring at least 4.0.
     "tiktok_shop": {"mall": "TikTok Shop Mall", "trusted": "Điểm shop từ 4.0", "other": "Shop thường"},
@@ -61,6 +62,19 @@ def paused(product: AffiliateProduct) -> bool:
     return bool(PAUSE_WORDS.search(unicodedata.normalize("NFC", product.note or "")))
 
 
+# "125.000", "120,000", "1.234.000": one separator, three digits after each, so it groups the thousands.
+GROUPED = re.compile(r"^[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*$")
+
+
+def money(cell: str) -> float | None:
+    """A price or a count, which has no decimals: "120,000" is a hundred and twenty thousand, where the same text as a
+    rate would be a hundred and twenty."""
+    value = cell.strip().lower().replace("₫", "").replace("đ", "").replace(" ", "")
+    if GROUPED.match(value):
+        return float(re.sub(r"[.,]", "", value))
+    return amount(cell)
+
+
 def amount(cell: str) -> float | None:
     """A number as Shopee Affiliate's file writes it: "45,0k", "1,2tr", "₫900", "2,5%", "125.000"."""
     value = cell.strip().lower().replace("₫", "").replace("đ", "").replace("%", "").replace(" ", "")
@@ -75,6 +89,13 @@ def amount(cell: str) -> float | None:
         return float(value.replace(",", ".")) * factor
     except ValueError:
         return None
+
+
+def shop_review(product: AffiliateProduct) -> bool:
+    """The shop's name says "Mall" and its type does not: a member should look; the app changes neither."""
+    if product.platform != "shopee" or product.shop_type == "mall":
+        return False
+    return bool(re.search(r"\bmall\b", product.shop_name, re.IGNORECASE))
 
 
 def _xtra_rate(product: AffiliateProduct) -> float:

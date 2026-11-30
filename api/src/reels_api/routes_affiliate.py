@@ -229,7 +229,7 @@ def _imported(row: dict[str, str]) -> dict:
         item_id = int(row["item_id"].strip())
     except ValueError:
         raise invalid("Mã sản phẩm không hợp lệ") from None
-    price = affiliate.amount(row["price"])
+    price = affiliate.money(row["price"])
     rate = affiliate.amount(row["commission_rate"])
     if price is None or not 0 < price <= MAX_COUNT:
         raise invalid("Giá không đọc được")
@@ -303,6 +303,11 @@ def _payload(product: AffiliateProduct, video_count: int | None = None, content:
         "shop_name": product.shop_name,
         "shop_type": product.shop_type,
         "shop_type_label": affiliate.SHOP_TYPES[product.platform][product.shop_type],
+        "shop_review": affiliate.shop_review(product),
+        # Where the figures come from, for a tag on the row: the member's sheet, or Shopee's API (which saves no link).
+        "source": "sheet"
+        if product.sub_id2
+        else ("api" if product.shopee_item_id and product.offer_checked_at and not product.url else None),
         "rating": product.rating,
         "sold": product.sold,
         "price": product.price,
@@ -1007,7 +1012,7 @@ def _from_links(
             page_url=link if item_id else None,
             shopee_item_id=item_id,
             shop_name="",
-            shop_type="other",
+            shop_type="unknown",
             rating=0,
             sold=0,
             price=0,
@@ -1129,7 +1134,7 @@ def import_products(body: ImportBody, me: Session = Depends(current_member), db:
                 **fields,
                 knowledge_topic_id=topic.id,
                 platform="shopee",
-                shop_type="other",
+                shop_type="unknown",
                 rating=0,
                 sold=0,
                 created_by_id=me.user_id,

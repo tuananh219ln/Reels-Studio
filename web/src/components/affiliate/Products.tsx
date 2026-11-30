@@ -335,14 +335,26 @@ export default function Products() {
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 {[product.shop_name, product.shop_type_label].filter(Boolean).join(" · ") || "—"}
               </Typography.Text>
+              {product.note && (
+                <Typography.Text type="secondary" ellipsis={{ tooltip: product.note }} style={{ fontSize: 12 }}>
+                  Ghi chú: {product.note}
+                </Typography.Text>
+              )}
               <Space size={4} wrap>
                 <Tag bordered={false} style={{ margin: 0 }}>
                   {product.platform_label}
                 </Tag>
-                {product.from_shopee_api && (
+                {product.source && (
                   <Tag bordered={false} style={{ margin: 0 }}>
-                    Tìm qua API
+                    {product.source === "sheet" ? "Từ sheet" : "Tìm qua API"}
                   </Tag>
+                )}
+                {product.shop_review && (
+                  <Tooltip title="Tên shop có chữ Mall nhưng loại shop chưa phải Shopee Mall. Kiểm tra rồi sửa ở nút Sửa, hoặc ghi đuôi (Mall) trong sheet.">
+                    <Tag color="warning" style={{ margin: 0 }}>
+                      Kiểm tra loại shop
+                    </Tag>
+                  </Tooltip>
                 )}
                 {topicId === undefined && <Typography.Text type="secondary">{product.topic}</Typography.Text>}
                 {product.sub_id2 && (

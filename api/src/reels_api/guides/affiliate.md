@@ -50,7 +50,10 @@ Sản phẩm ghi trong Google Trang tính tự vào kho của bạn. App **chỉ
 **App hiểu sheet thế nào:**
 - `Sub_id1`, `Sub_id2` chỉ gồm **chữ không dấu và số**. Mỗi sản phẩm một `Sub_id2`; trùng mã thì lấy **dòng dưới cùng**.
 - `Link gốc` là link trang sản phẩm Shopee. Dòng **chưa có Link affiliate** thì chưa nhập.
-- Shop ghi đuôi `(Mall)`, `(Yêu thích+)` hoặc `(Yêu thích)`; không có đuôi là shop thường.
+- Shop ghi đuôi `(Mall)`, `(Yêu thích+)`, `(Yêu thích)` hoặc `(Shop thường)`; không có đuôi thì app ghi **Chưa rõ loại shop**.
+- Lời ghi cạnh tên shop (sau dấu `—`, hoặc ngoặc như `(chưa xác định Mall)`) được tách sang **Ghi chú** của sản phẩm, tên shop chỉ còn tên.
+- Tên shop có chữ *Mall* mà loại shop chưa phải Mall thì dòng hiện **Kiểm tra loại shop**; app không tự đổi.
+- Giá ghi `120.000`, `120,000`, `120k` hay `0,12tr` đều được đọc là 120.000đ. Giá lẻ (108.001, 144.999) được giữ nguyên.
 - `% hoa hồng` là **tổng**, `% Xtra` là phần shop trả nằm trong tổng đó.
 - Sản phẩm mới ở trạng thái **nháp**, duyệt như bình thường. Giá, hoa hồng đổi thì app cập nhật; sản phẩm đã duyệt mà không còn đạt tiêu chí thì về nháp.
 - Ghi chú có chữ **TREO** hoặc **BỎ** (viết hoa): sản phẩm mang nhãn *Không làm bài*.
