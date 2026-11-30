@@ -7,7 +7,7 @@ import { api, errorMessage, type AffiliateOptions, type AffiliateProduct } from 
 /** A Shopee product nobody has read yet: a pasted link or a row of Shopee Affiliate's file, with no Shopee App ID in
  * the team to fill in its stars, sales and shop type. */
 function unread(product: AffiliateProduct): boolean {
-  return product.shop_type === "other" && product.rating === 0 && product.sold === 0;
+  return ["unknown", "other"].includes(product.shop_type) && product.rating === 0 && product.sold === 0;
 }
 
 /** A Shopee draft whose stars or sales are under the approval rule: unread, or read or typed short. */

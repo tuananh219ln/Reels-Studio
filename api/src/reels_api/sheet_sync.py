@@ -61,8 +61,11 @@ COLUMNS = {
 }
 REQUIRED = ("sub_id2", "name", "page_url", "url", "price", "commission_rate")
 BENEFITS = ("benefit1", "benefit2", "benefit3")
-# "Kitimop Official Store (Mall)": the shop's type is the last bracket of its name.
-SHOP_TYPE_AT_END = re.compile(r"\s*\(([^()]*)\)\s*$")
+# "GIẤY POSY (Mall) — giá dao động…": the shop's type in a bracket, a remark after a dash or in a bracket of doubt.
+SHOP_REMARK = re.compile(r"\s+[—–]\s+")
+BRACKET = re.compile(r"\(([^()]*)\)")
+# A bracket holding one of these talks about the shop's type, so it is no part of the name.
+SHOP_TYPE_WORDS = ("mall", "yêu thích", "shop thường", "chưa")
 SHOP_TYPES = {
     "mall": "mall",
     "shopee mall": "mall",
@@ -70,6 +73,8 @@ SHOP_TYPES = {
     "shop yêu thích+": "preferred_plus",
     "yêu thích": "preferred",
     "shop yêu thích": "preferred",
+    "thường": "other",
+    "shop thường": "other",
 }
 LINK_KEYS = ("url", "page_url", "shopee_item_id")
 
@@ -88,11 +93,12 @@ def _key(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).lstrip("﻿").lower().split())
 
 
-def _number(cell: Cell) -> float | None:
+def _number(cell: Cell, read=affiliate.money) -> float | None:
+    """A price or a count; `read` reads a cell holding text (`affiliate.amount` for a figure with decimals)."""
     raw, shown = cell
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
         return float(raw)
-    return affiliate.amount(shown.strip().removesuffix("+"))
+    return read(shown.strip().removesuffix("+"))
 
 
 def _percent(cell: Cell) -> float | None:
@@ -121,6 +127,27 @@ def _code(value: str, label: str) -> str:
     if not CODE.match(value):
         raise RowError(f"{label} chỉ gồm chữ không dấu và số, viết liền, tối đa 50 ký tự")
     return value
+
+
+def split_shop(cell: str) -> tuple[str, str, str]:
+    """A sheet's "Shop" cell as (name, type, remark). The type is "unknown" unless a bracket names it; any other
+    bracket, and a hyphen, stay in the name."""
+    name, *after = SHOP_REMARK.split(" ".join(cell.split()), maxsplit=1)
+    kinds: list[str] = []
+    remarks: list[str] = []
+
+    def take(found: re.Match) -> str:
+        inner = found.group(1).strip()
+        if kind := SHOP_TYPES.get(_key(inner)):
+            kinds.append(kind)
+        elif any(word in _key(inner) for word in SHOP_TYPE_WORDS):
+            remarks.append(inner)
+        else:
+            return found.group(0)
+        return ""
+
+    kept = " ".join(BRACKET.sub(take, name).split())
+    return kept or name, kinds[-1] if kinds else "unknown", " · ".join([*remarks, *after])
 
 
 def _fields(cells: dict[str, Cell]) -> dict:
@@ -167,22 +194,23 @@ def _fields(cells: dict[str, Cell]) -> dict:
             raise RowError("Đã bán không đọc được")
         fields["sold"] = round(sold)
     if shown("rating"):
-        rating = _number(cells["rating"])
+        rating = _number(cells["rating"], affiliate.amount)
         if rating is None or not 0 <= rating <= 5:
             raise RowError("Rating phải từ 0 đến 5")
         fields["rating"] = round(rating, 2)
+    remark = ""
     if shown("shop"):
-        shop, kind = shown("shop"), "other"
-        found = SHOP_TYPE_AT_END.search(shop)
-        if found and (known := SHOP_TYPES.get(_key(found.group(1)))):
-            shop, kind = shop[: found.start()], known
+        shop, kind, remark = split_shop(shown("shop"))
         fields["shop_name"], fields["shop_type"] = _text(shop, MAX_SHOP_NAME_LENGTH, "Tên shop"), kind
     if shown("image_url"):
         fields["image_url"] = _link(shown("image_url"), "Link ảnh")
     # Words follow the sheet, emptied ones too: taking "TREO" out of a note brings the product back.
-    for column, label in (("note", "Ghi chú"), ("hook", "Hook")):
-        if column in cells:
-            fields[column] = _text(shown(column), MAX_TEXT_LENGTH, label)
+    if "note" in cells or remark:
+        # What was written beside the shop's name is a remark too, kept with the note.
+        words = " · ".join(part for part in (shown("note"), remark) if part)
+        fields["note"] = _text(words, MAX_TEXT_LENGTH, "Ghi chú")
+    if "hook" in cells:
+        fields["hook"] = _text(shown("hook"), MAX_TEXT_LENGTH, "Hook")
     if any(column in cells for column in BENEFITS):
         benefits = [_text(shown(column), MAX_TEXT_LENGTH, "Lợi ích") for column in BENEFITS]
         fields["benefits"] = [one for one in benefits if one]
@@ -258,7 +286,7 @@ def _apply(db: DbSession, connection: SheetConnection, row: Row) -> tuple[str, b
         if product is not None and product.sub_id2 is not None:
             raise RowError(f"Món này đã có trong nhóm với mã “{product.sub_id2}”")
     if product is None:
-        new = {"shop_name": "", "shop_type": "other", "rating": 0, "sold": 0} | fields
+        new = {"shop_name": "", "shop_type": "unknown", "rating": 0, "sold": 0} | fields
         db.add(
             AffiliateProduct(
                 **new, knowledge_topic_id=connection.knowledge_topic_id, platform="shopee", created_by_id=owner_id

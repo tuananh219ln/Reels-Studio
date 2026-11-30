@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import (
     BigInteger,
@@ -17,8 +17,10 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    event,
     false,
     func,
+    inspect,
     text,
     true,
 )
@@ -1699,7 +1701,16 @@ class AffiliateProduct(Base):
     # The affiliate link a member pasted. Products found through the API have none: each Page gets its own link.
     url: Mapped[str | None] = mapped_column(Text)
     page_url: Mapped[str | None] = mapped_column(Text)  # the product's own page, from the API
-    image_url: Mapped[str | None] = mapped_column(Text)
+    image_url: Mapped[str | None] = mapped_column(Text)  # where the picture comes from
+    # The app's own copy of it (product_images.py, migration 0149): its key, the link it was taken from, and the tries
+    # at a link not fetched yet.
+    image_key: Mapped[str | None] = mapped_column(String(100))
+    image_from: Mapped[str | None] = mapped_column(Text)
+    image_tried_url: Mapped[str | None] = mapped_column(Text)
+    image_tries: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    image_tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    image_error: Mapped[str | None] = mapped_column(Text)
+    image_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     shopee_item_id: Mapped[int | None] = mapped_column(BigInteger)
     commission_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     offer_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the daily check, last done
@@ -1708,7 +1719,7 @@ class AffiliateProduct(Base):
     lookup_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     lookup_error: Mapped[str | None] = mapped_column(Text)
     shop_name: Mapped[str] = mapped_column(String(200))
-    shop_type: Mapped[str] = mapped_column(String(16))  # a key of routes_affiliate.SHOP_TYPES
+    shop_type: Mapped[str] = mapped_column(String(16))  # a key of affiliate.SHOP_TYPES
     rating: Mapped[float] = mapped_column(Float)
     sold: Mapped[int] = mapped_column(Integer)
     price: Mapped[int] = mapped_column(Integer)  # VND
@@ -1716,6 +1727,8 @@ class AffiliateProduct(Base):
     # The part of commission_rate the shop pays as "Xtra" (percent); None: nobody said. It only changes the estimate
     # (affiliate.expected_commission), so editing it keeps the approval.
     xtra_rate: Mapped[float | None] = mapped_column(Float)
+    # When price, commission_rate or xtra_rate was last written, or Shopee's API last confirmed them (migration 0148).
+    commission_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # From the member's Google Sheet (sheet_sync.py, migration 0146): the category and the product's code (the sheet's
     # key, unique in a member's stock; both go in the affiliate link as sub ids), the sheet's note ("TREO" or "BỎ" in
     # it: make no content), and the words a post is written from.
@@ -1741,6 +1754,14 @@ class AffiliateProduct(Base):
     topic: Mapped[KnowledgeTopic] = relationship()
     checked_by: Mapped[User | None] = relationship(foreign_keys=[checked_by_id])
     created_by: Mapped[User] = relationship(foreign_keys=[created_by_id])
+
+
+@event.listens_for(AffiliateProduct, "before_update")
+def _stamp_commission_figures(mapper, connection, product: AffiliateProduct) -> None:
+    """Every writer of a product's figures (the form, a file, the sheet, Shopee) goes through here."""
+    attributes = inspect(product).attrs
+    if any(attributes[name].history.has_changes() for name in ("price", "commission_rate", "xtra_rate")):
+        product.commission_updated_at = datetime.now(UTC)
 
 
 class SheetConnection(Base):

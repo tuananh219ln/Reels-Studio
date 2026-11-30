@@ -807,9 +807,9 @@ test("Affiliate: several products are ticked, then deleted or approved at once",
   await page.getByRole("checkbox", { name: "Chọn Hạt mồng tơi" }).check();
   await page.getByRole("checkbox", { name: "Chọn Hạt cải bẹ" }).check();
   await selection.getByRole("button", { name: "Duyệt đã chọn" }).click();
-  await expect(page.getByText("Đã duyệt 1 sản phẩm; 1 sản phẩm chưa đạt tiêu chí nên vẫn là nháp")).toBeVisible();
+  await expect(page.getByText("Đã duyệt 1 sản phẩm; 1 sản phẩm chưa đạt tiêu chí nên chưa được duyệt")).toBeVisible();
   await expect(filled).toContainText("Đã duyệt");
-  await expect(row(page, "Hạt cải bẹ")).toContainText("Nháp");
+  await expect(row(page, "Hạt cải bẹ")).toContainText("Cần điền thông tin");
 });
 
 test("a new user logs in with the temporary password and must change it", async ({ page, browser }) => {
@@ -1112,7 +1112,7 @@ test("a long table's page is in the address too, and a new filter goes back to p
   await importExportItem(page, /Nhập file/);
   const dialog = page.getByRole("dialog", { name: "Thêm sản phẩm" });
   await chooseOption(page, dialog.getByLabel("Nhóm chủ đề"), "Sức khỏe");
-  // 51 products: one more than a page of the table.
+  // 51 products: more than two pages of the table.
   const rows = Array.from({ length: 51 }, (_, index) => {
     const id = 45113237100 + index;
     return `${id},"Sản phẩm số ${index + 1}","45,0k",0,Shop thử,"2,5%",₫900,https://shopee.vn/product/1346703635/${id},https://s.shopee.vn/x${index}\n`;
@@ -1131,11 +1131,17 @@ test("a long table's page is in the address too, and a new filter goes back to p
   await expect(dialog).toBeHidden();
 
   const pager = page.locator(".ant-table-pagination");
-  await pager.getByTitle("2", { exact: true }).click();
-  await expect(page).toHaveURL(/[?&]page=2/);
+  await pager.getByTitle("3", { exact: true }).click();
+  await expect(page).toHaveURL(/[?&]page=3/);
   await page.reload();
-  await expect(pager.locator(".ant-pagination-item-active")).toHaveText("2");
-  await expect(page.getByRole("row")).toHaveCount(2); // the header and the 51st product
+  await expect(pager.locator(".ant-pagination-item-active")).toHaveText("3");
+  await expect(pager).toContainText("Hiển thị 41–51 / 51");
+  await expect(page.getByRole("row")).toHaveCount(12); // the header and the last 11 of 20 a page
+  // The header box ticks the page; "Chọn tất cả" reaches the rest, counted by the api.
+  await page.getByRole("row").first().getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Chọn tất cả 51 món khớp bộ lọc" }).click();
+  await expect(page.getByTestId("product-selection")).toContainText("Đã chọn tất cả 51 món khớp bộ lọc");
+  await page.getByRole("button", { name: "Bỏ chọn" }).click();
   // A search starts the table on page 1 again.
   await page.getByLabel("Tìm theo sản phẩm hoặc shop", { exact: true }).fill("Sản phẩm");
   await expect(page).not.toHaveURL(/[?&]page=/);

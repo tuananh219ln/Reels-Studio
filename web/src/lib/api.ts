@@ -1981,12 +1981,23 @@ export type AffiliateProduct = {
   /** The link a member pasted; products found through Shopee's API have none (each Page gets its own). */
   url: string | null;
   page_url: string | null;
+  /** Where the picture comes from (the sheet, Shopee's API, a pasted link). */
   image_url: string | null;
+  /** The app's own copy, small and large; until there is one, `image_url`. */
+  image_thumb: string | null;
+  image_large: string | null;
+  /** The worker still means to fetch the link. */
+  image_pending: boolean;
+  image_error: string | null;
   from_shopee_api: boolean;
   commission_end_at: string | null;
   shop_name: string;
   shop_type: string;
   shop_type_label: string;
+  /** The shop's name says "Mall" and its type does not. */
+  shop_review: boolean;
+  /** Where the figures come from: the member's Google Sheet, Shopee's API, or neither. */
+  source: "sheet" | "api" | null;
   rating: number;
   sold: number;
   price: number;
@@ -1996,6 +2007,11 @@ export type AffiliateProduct = {
   expected_commission: number;
   /** Shopee's cap holds the estimate down. */
   commission_capped: boolean;
+  /** The estimate's two parts (VND): Shopee's own and the shop's Xtra. */
+  commission_base: number;
+  commission_xtra: number;
+  /** When the price or a rate was last written, or confirmed by Shopee. */
+  commission_updated_at: string | null;
   /** From the member's Google Sheet: the category and the product's code. */
   sub_id1: string | null;
   sub_id2: string | null;
@@ -2012,6 +2028,8 @@ export type AffiliateProduct = {
   /** Approved, with a link, not held by the sheet: new content may be made from it. */
   ready_for_content: boolean;
   status: "draft" | "approved";
+  /** The table's tab it is under. */
+  stage: Exclude<ProductStatusTab, "all">;
   checked_at: string | null;
   checked_by: string | null;
   /** Why it cannot be approved; empty when it can. */
@@ -2021,6 +2039,43 @@ export type AffiliateProduct = {
   /** A pasted link or an imported row the worker is reading from Shopee ("pending"), or could not read ("failed"). */
   lookup: "pending" | "failed" | null;
   lookup_error: string | null;
+};
+
+/** The table's tabs: drafts short on stars, sales or a price; drafts ready to approve; approved. */
+export type ProductStatusTab = "all" | "need_info" | "pending" | "approved";
+
+export type ProductSort =
+  "commission_desc" | "commission_asc" | "sold_desc" | "rating_desc" | "created_desc" | "updated_desc";
+
+/** The table's filters, as the api takes them for a page and for an action on everything that matches. */
+export type AffiliateProductFilter = {
+  topic_id?: number;
+  q?: string;
+  platform?: string;
+  /** "Kho của"; left out for mine once I have a product there, else everyone's. */
+  owner?: number | "all";
+  category?: string;
+  todo?: "video" | "photo";
+  status?: ProductStatusTab;
+  no_link?: boolean;
+  has_link?: boolean;
+};
+
+/** One page of the table; the counts are of everything the filters match, whatever tab is open. */
+export type AffiliateProductPage = {
+  items: AffiliateProduct[];
+  page: number;
+  page_size: number;
+  total: number;
+  counts: Record<ProductStatusTab | "no_link", number>;
+  ready_for_comments: number;
+  waiting_link: number;
+  approvable_with_link: number;
+  owner: number | "all";
+  owners: { id: number; name: string; count: number }[];
+  categories: string[];
+  /** How many the group, platform and search hold, whoever added them. */
+  listed: number;
 };
 
 export type AffiliateOptions = {

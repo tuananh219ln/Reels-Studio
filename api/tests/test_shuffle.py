@@ -11,6 +11,9 @@ from reels_api.models import Job, Scene, Video
 from reels_api.shuffle import distinct_orders, generate_orders, renumber
 from reels_api.videos import split_scenes
 
+# An id no scene has: the sequence goes on across tests, so a small one may be a scene of this very video.
+NO_SCENE = 2_000_000_000
+
 DISHES = ["Chuối xanh om đậu phụ", "Chuối xanh nấu cá", "Chuối xanh om thịt ba chỉ", "Chuối xanh nấu ốc", "Om sườn"]
 
 
@@ -140,7 +143,7 @@ def test_copies_refuse_bad_orders(an, db, me, storage):
     url = f"/api/shuffle/videos/{video.id}/copies"
     assert an.post(url, json={"orders": [ids]}).status_code == 422  # the original order
     assert an.post(url, json={"orders": [ids[::-1], ids[::-1]]}).status_code == 422  # twice the same
-    assert an.post(url, json={"orders": [[ids[1], ids[0], 999]]}).status_code == 409  # not its scenes
+    assert an.post(url, json={"orders": [[ids[1], ids[0], NO_SCENE]]}).status_code == 409  # not its scenes
     locked = an.post(url, json={"orders": [[ids[2], ids[0], ids[1]]], "lock_last": True})
     assert locked.status_code == 422 and "Cảnh cuối" in locked.json()["message"]
     assert db.scalar(select(Video).where(Video.shuffled_from_id == video.id)) is None
@@ -238,7 +241,7 @@ def test_pinned_scenes_keep_their_place(an, db, me, storage):
     video, ids = numbered_video(db, storage, me)
     pinned = [ids[1], ids[3]]
     preview = an.post(
-        f"/api/shuffle/videos/{video.id}/preview", json={"count": 5, "pinned_scene_ids": [*pinned, 999]}
+        f"/api/shuffle/videos/{video.id}/preview", json={"count": 5, "pinned_scene_ids": [*pinned, NO_SCENE]}
     ).json()
     # 3 free scenes: 3! - 1 orders; the unknown id is left out.
     assert preview["max_distinct"] == 5 and preview["pinned"] == pinned
@@ -255,7 +258,9 @@ def test_pinned_scenes_keep_their_place(an, db, me, storage):
     moved = [ids[1], ids[0], ids[2], ids[3], ids[4]]
     refused = an.post(f"/api/shuffle/videos/{video.id}/copies", json={"orders": [moved], "pinned_scene_ids": pinned})
     assert refused.status_code == 422 and "ghim" in refused.json()["message"]
-    gone = an.post(f"/api/shuffle/videos/{video.id}/copies", json={"orders": orders[1:2], "pinned_scene_ids": [999]})
+    gone = an.post(
+        f"/api/shuffle/videos/{video.id}/copies", json={"orders": orders[1:2], "pinned_scene_ids": [NO_SCENE]}
+    )
     assert gone.status_code == 409
 
 

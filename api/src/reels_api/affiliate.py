@@ -36,6 +36,7 @@ SHOP_TYPES = {
         "preferred_plus": "Shop Yêu Thích+",
         "preferred": "Shop Yêu Thích",
         "other": "Shop thường",
+        "unknown": "Chưa rõ loại shop",  # nobody said: an import file, a pasted link, a sheet with no "(Mall)"
     },
     # Proposed in issue #47 and waiting for the owner: TikTok Shop's own Mall, or a shop scoring at least 4.0.
     "tiktok_shop": {"mall": "TikTok Shop Mall", "trusted": "Điểm shop từ 4.0", "other": "Shop thường"},
@@ -61,6 +62,19 @@ def paused(product: AffiliateProduct) -> bool:
     return bool(PAUSE_WORDS.search(unicodedata.normalize("NFC", product.note or "")))
 
 
+# "125.000", "120,000", "1.234.000": one separator, three digits after each, so it groups the thousands.
+GROUPED = re.compile(r"^[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*$")
+
+
+def money(cell: str) -> float | None:
+    """A price or a count, which has no decimals: "120,000" is a hundred and twenty thousand, where the same text as a
+    rate would be a hundred and twenty."""
+    value = cell.strip().lower().replace("₫", "").replace("đ", "").replace(" ", "")
+    if GROUPED.match(value):
+        return float(re.sub(r"[.,]", "", value))
+    return amount(cell)
+
+
 def amount(cell: str) -> float | None:
     """A number as Shopee Affiliate's file writes it: "45,0k", "1,2tr", "₫900", "2,5%", "125.000"."""
     value = cell.strip().lower().replace("₫", "").replace("đ", "").replace("%", "").replace(" ", "")
@@ -75,6 +89,13 @@ def amount(cell: str) -> float | None:
         return float(value.replace(",", ".")) * factor
     except ValueError:
         return None
+
+
+def shop_review(product: AffiliateProduct) -> bool:
+    """The shop's name says "Mall" and its type does not: a member should look; the app changes neither."""
+    if product.platform != "shopee" or product.shop_type == "mall":
+        return False
+    return bool(re.search(r"\bmall\b", product.shop_name, re.IGNORECASE))
 
 
 def _xtra_rate(product: AffiliateProduct) -> float:
@@ -97,6 +118,17 @@ def expected_commission(product: AffiliateProduct) -> int:
     xtra = _xtra_rate(product)
     own = product.price * (product.commission_rate - xtra) / 100
     return round(min(own, SHOPEE_COMMISSION_CAP) + product.price * xtra / 100)
+
+
+def commission_parts(product: AffiliateProduct) -> tuple[int, int]:
+    """The estimate in two parts adding up to it (VND): Shopee's own, and the shop's Xtra (none on TikTok Shop)."""
+    total = expected_commission(product)
+    if product.platform != "shopee":
+        return total, 0
+    if commission_capped(product):
+        return SHOPEE_COMMISSION_CAP, total - SHOPEE_COMMISSION_CAP
+    xtra = round(product.price * _xtra_rate(product) / 100)
+    return total - xtra, xtra
 
 
 def expected_commission_sql() -> ColumnElement:
@@ -130,6 +162,11 @@ def problems(product: AffiliateProduct) -> list[str]:
     if hits:
         found.append(f"Tên có từ cấm: {', '.join(hits)}")
     return found
+
+
+def short_on_counts(product: AffiliateProduct) -> bool:
+    """Its stars or sales are under the rule (0: nobody filled them in), so a member is asked to fill them in."""
+    return product.rating < MIN_RATING or product.sold < MIN_SOLD
 
 
 def usable(product: AffiliateProduct) -> bool:

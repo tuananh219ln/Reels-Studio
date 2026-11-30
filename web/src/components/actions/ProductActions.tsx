@@ -161,6 +161,7 @@ export default function ProductActions({ product, productId, name, onChanged, ed
           target={editing}
           options={options}
           onClose={() => setEditing(null)}
+          onImageChanged={changed}
           onDone={async () => {
             setEditing(null);
             await changed();
