@@ -164,6 +164,11 @@ def problems(product: AffiliateProduct) -> list[str]:
     return found
 
 
+def short_on_counts(product: AffiliateProduct) -> bool:
+    """Its stars or sales are under the rule (0: nobody filled them in), so a member is asked to fill them in."""
+    return product.rating < MIN_RATING or product.sold < MIN_SOLD
+
+
 def usable(product: AffiliateProduct) -> bool:
     """A product whose link may go in a comment: approved and still meeting the rules."""
     return product.status == "approved" and not problems(product)

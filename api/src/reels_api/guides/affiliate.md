@@ -13,12 +13,20 @@ Màn **Affiliate** gom việc bán hàng liên kết: danh sách sản phẩm c�
 1. **Chọn nhóm** ở ô trên cùng (mỗi nhóm kèm Page đăng nhóm đó và số sản phẩm).
 2. **Chọn cách xem:** *Bảng* (xếp hạng, tick nhiều dòng để duyệt hoặc xoá) hoặc *Quy trình* (bốn cột: Cần điền, Chờ duyệt, Cần link, Sẵn sàng).
 3. Một sản phẩm đi qua các bước:
-   - **Cần điền:** thiếu sao hoặc lượt bán. Điền ngay trên dòng rồi bấm Lưu.
-   - **Chờ duyệt:** đã đạt tiêu chí, bấm **Duyệt** (hoặc "Duyệt đã chọn" cho nhiều dòng). Dòng không đạt hiện lý do màu vàng.
+   - **Cần điền thông tin** (cột *Cần điền* ở Quy trình): sao hoặc lượt bán chưa có hoặc chưa đạt, hay chưa có giá. Điền ngay trên dòng rồi bấm Lưu.
+   - **Chờ duyệt:** bấm **Duyệt** (hoặc "Duyệt đã chọn" cho nhiều dòng). Món chờ duyệt chưa được dùng trong bình luận. Dòng không đạt hiện lý do màu vàng.
    - **Cần link:** đã duyệt nhưng chưa có link affiliate. Xem hướng dẫn **Custom Link** để chuyển đổi hàng loạt.
    - **Sẵn sàng:** dùng được trong video và bộ bình luận.
 4. Cột **Link** cho biết sản phẩm có link lưu sẵn chưa. Link lưu sẵn là link của người thêm: hoa hồng về người đó.
 5. Ô **Kho của** chọn xem sản phẩm của ai: *Kho của tôi* (mặc định khi bạn đã có sản phẩm), kho của từng người, hoặc *Mọi kho*. Số đếm và file CSV đi theo ô này.
+
+## Bảng nhiều sản phẩm
+- Bảng chia trang: mặc định **20 dòng**, chọn 50 hoặc 100 ở cuối bảng (trình duyệt nhớ lựa chọn). Số trên các tab và dòng "sẵn sàng dùng trong bình luận" đếm **cả kho theo bộ lọc**, không chỉ trang đang xem.
+- **Sắp xếp** bằng ô cạnh bảng, hoặc bấm tiêu đề cột *Hoa hồng ước tính* (cao ↔ thấp) và *Sao / đã bán* (bán nhiều ↔ sao cao).
+- Bộ lọc, tab, cách sắp xếp và số trang nằm trên địa chỉ: tải lại trang không mất.
+- Ô tick đầu bảng chỉ chọn **trang này**. Muốn cả những trang khác, bấm **Chọn tất cả N món khớp bộ lọc** rồi *Duyệt đã chọn* hoặc *Xoá đã chọn* (từ 20 món phải gõ số để xác nhận).
+- **Duyệt tất cả món đã có link** duyệt mọi món theo bộ lọc đã có link và đạt tiêu chí, có hỏi lại kèm số món.
+- Xoá nhiều món chỉ xoá **món bạn thêm**; món của đồng đội được giữ lại.
 
 ## Kho theo chủ Page
 - **Page chỉ nhận sản phẩm trong kho của chủ Page** (người thêm sản phẩm trùng với chủ Page). Page chưa có chủ thì chưa gắn được.

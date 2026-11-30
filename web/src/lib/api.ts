@@ -2021,6 +2021,8 @@ export type AffiliateProduct = {
   /** Approved, with a link, not held by the sheet: new content may be made from it. */
   ready_for_content: boolean;
   status: "draft" | "approved";
+  /** The table's tab it is under. */
+  stage: Exclude<ProductStatusTab, "all">;
   checked_at: string | null;
   checked_by: string | null;
   /** Why it cannot be approved; empty when it can. */
@@ -2030,6 +2032,43 @@ export type AffiliateProduct = {
   /** A pasted link or an imported row the worker is reading from Shopee ("pending"), or could not read ("failed"). */
   lookup: "pending" | "failed" | null;
   lookup_error: string | null;
+};
+
+/** The table's tabs: drafts short on stars, sales or a price; drafts ready to approve; approved. */
+export type ProductStatusTab = "all" | "need_info" | "pending" | "approved";
+
+export type ProductSort =
+  "commission_desc" | "commission_asc" | "sold_desc" | "rating_desc" | "created_desc" | "updated_desc";
+
+/** The table's filters, as the api takes them for a page and for an action on everything that matches. */
+export type AffiliateProductFilter = {
+  topic_id?: number;
+  q?: string;
+  platform?: string;
+  /** "Kho của"; left out for mine once I have a product there, else everyone's. */
+  owner?: number | "all";
+  category?: string;
+  todo?: "video" | "photo";
+  status?: ProductStatusTab;
+  no_link?: boolean;
+  has_link?: boolean;
+};
+
+/** One page of the table; the counts are of everything the filters match, whatever tab is open. */
+export type AffiliateProductPage = {
+  items: AffiliateProduct[];
+  page: number;
+  page_size: number;
+  total: number;
+  counts: Record<ProductStatusTab | "no_link", number>;
+  ready_for_comments: number;
+  waiting_link: number;
+  approvable_with_link: number;
+  owner: number | "all";
+  owners: { id: number; name: string; count: number }[];
+  categories: string[];
+  /** How many the group, platform and search hold, whoever added them. */
+  listed: number;
 };
 
 export type AffiliateOptions = {

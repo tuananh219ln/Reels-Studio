@@ -310,7 +310,7 @@ def test_several_products_are_deleted_at_once_and_one_already_gone_is_passed_ove
     kept = add(an, db, name="Vừng đen")
     an.delete(f"{URL}/{second['id']}")
     response = an.post(f"{URL}/delete", json={"product_ids": [first["id"], second["id"]]})
-    assert response.json() == {"deleted": 1}
+    assert response.json() == {"deleted": 1, "skipped": 0}
     assert [row["id"] for row in an.get(URL).json()] == [kept["id"]]
     assert an.post(f"{URL}/delete", json={"product_ids": []}).status_code == 422
 

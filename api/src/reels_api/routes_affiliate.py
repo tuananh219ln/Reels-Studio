@@ -7,9 +7,10 @@ import csv
 import io
 import unicodedata
 from datetime import UTC, datetime, timedelta, timezone
+from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
 from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.orm import Session as DbSession
@@ -25,6 +26,7 @@ from . import (
     pinned,
     post_comments,
     product_content,
+    product_list,
     product_owners,
     shopee,
 )
@@ -118,8 +120,13 @@ class ChooseBody(BaseModel):
     product_id: int
 
 
-class ProductIdsBody(BaseModel):
-    product_ids: list[int]
+class ProductChoiceBody(BaseModel):
+    """The products of a bulk action: those ticked (`product_ids`), or everything the table's filters match
+    (`filter`, and for a deletion `expected`, how many the member was shown)."""
+
+    product_ids: list[int] = []
+    filter: product_list.Filters | None = None
+    expected: int | None = None
 
 
 class VideoLinksBody(BaseModel):
@@ -331,11 +338,12 @@ def _payload(product: AffiliateProduct, video_count: int | None = None, content:
         "photo_state": content["photo"],
         "ready_for_content": product_content.problem(product) is None,
         "status": product.status,
+        "stage": product_list.stage(product),
         "checked_at": product.checked_at.isoformat() if product.checked_at else None,
         "checked_by": product.checked_by.name if product.checked_by else None,
         "problems": affiliate.problems(product),
         # Its stars or sales are under the rule, so the list offers to fill them in on the row ("Sửa nhanh").
-        "short_on_counts": product.rating < affiliate.MIN_RATING or product.sold < affiliate.MIN_SOLD,
+        "short_on_counts": affiliate.short_on_counts(product),
         "lookup": "pending" if product.lookup_requested_at else ("failed" if product.lookup_error else None),
         "lookup_error": product.lookup_error,
     }
@@ -819,6 +827,61 @@ def list_products(
     return [_payload(product, counts.get(product.id, 0), made[product.id]) for product in products]
 
 
+def _matched(db: DbSession, filters: product_list.Filters, user_id: int) -> tuple[list, product_list.Matched]:
+    ranked = _ranked(db, filters.topic_id, None, filters.q, filters.platform)
+    return ranked, product_list.match(db, ranked, filters, user_id)
+
+
+@router.get("/page")
+def product_page(
+    topic_id: int | None = None,
+    q: str | None = None,
+    platform: str | None = None,
+    owner: int | Literal["all"] | None = None,
+    category: str | None = None,
+    todo: Literal["video", "photo"] | None = None,
+    status: product_list.Status = "all",
+    no_link: bool = False,
+    sort: product_list.Sort = "commission_desc",
+    page: int = Query(1, ge=1),
+    page_size: int = product_list.PAGE_SIZES[0],
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+) -> dict:
+    """One page of the table, with the figures over its tabs counted on everything the filters match. A page past
+    the end reads the last one."""
+    if page_size not in product_list.PAGE_SIZES:
+        raise invalid(f"Số dòng mỗi trang chỉ là {', '.join(map(str, product_list.PAGE_SIZES))}")
+    filters = product_list.Filters(
+        topic_id=topic_id,
+        q=q,
+        platform=platform,
+        owner=owner,
+        category=category,
+        todo=todo,
+        status=status,
+        no_link=no_link,
+    )
+    ranked, matched = _matched(db, filters, me.user_id)
+    rows = product_list.order(product_list.narrow(matched.rows, filters), sort)
+    page = min(page, max(1, -(-len(rows) // page_size)))
+    shown = rows[(page - 1) * page_size : page * page_size]
+    ids = [product.id for product in shown]
+    videos, made = _video_count(db, ids), product_content.states(db, ids)
+    return {
+        "items": [_payload(product, videos.get(product.id, 0), made[product.id]) for product in shown],
+        "page": page,
+        "page_size": page_size,
+        "total": len(rows),
+        **product_list.figures(matched.rows),
+        "owner": matched.owner,
+        "owners": matched.owners,
+        "categories": matched.categories,
+        # How many the group, platform and search hold, whoever added them: none reads "chưa có sản phẩm".
+        "listed": len(ranked),
+    }
+
+
 @router.get("/options")
 def options(me: Session = Depends(current_member), db: DbSession = Depends(get_db)) -> dict:
     mine = my_topic_ids(db, me.user_id)
@@ -920,7 +983,7 @@ def export_products(
                 "" if product.xtra_rate is None else product.xtra_rate,
                 affiliate.expected_commission(product),
                 product.url or product.page_url or "",
-                "Đã duyệt" if product.status == "approved" else "Nháp",
+                "Đã duyệt" if product.status == "approved" else "Chờ duyệt",
                 checked,
                 _csv_cell(product.checked_by.name) if product.checked_by else "",
                 affiliate.PLATFORMS[product.platform],
@@ -1227,24 +1290,33 @@ def unapprove_product(product_id: int, me: Session = Depends(current_member), db
     return _payload(product)
 
 
-@router.post("/approve")
-def approve_products(
-    body: ProductIdsBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
-) -> dict:
-    """ "Duyệt" several products at once, ticked in the list: those meeting the rules are approved, the others (and
-    those Shopee is still being read for) stay drafts and are counted; one already approved is left as it is."""
+def _chosen(db: DbSession, body: ProductChoiceBody, user_id: int, to: str) -> list[AffiliateProduct]:
+    """The products of a bulk action; one ticked and already gone is passed over."""
+    if body.filter is not None:
+        _, matched = _matched(db, body.filter, user_id)
+        return product_list.narrow(matched.rows, body.filter)
     ids = set(body.product_ids)
     if not ids:
-        raise invalid("Chọn ít nhất một sản phẩm để duyệt")
+        raise invalid(f"Chọn ít nhất một sản phẩm để {to}")
     if len(ids) > MAX_IMPORT_ROWS:
-        raise invalid(f"Mỗi lần duyệt tối đa {MAX_IMPORT_ROWS} sản phẩm")
+        raise invalid(f"Mỗi lần {to} tối đa {MAX_IMPORT_ROWS} sản phẩm")
+    return list(db.scalars(select(AffiliateProduct).where(AffiliateProduct.id.in_(ids))))
+
+
+@router.post("/approve")
+def approve_products(
+    body: ProductChoiceBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+) -> dict:
+    """ "Duyệt" several products at once, ticked in the list or all the filters match: those meeting the rules are
+    approved, the others (and those Shopee is still being read for) stay drafts and are counted; one already approved
+    is left as it is."""
     approved = skipped = 0
     at = datetime.now(UTC)
     newly: list[int] = []
-    for product in db.scalars(select(AffiliateProduct).where(AffiliateProduct.id.in_(ids))):
+    for product in _chosen(db, body, me.user_id, "duyệt"):
         if product.status == "approved":
             continue
-        if product.lookup_requested_at is not None or affiliate.problems(product):
+        if not product_list.approvable(product):
             skipped += 1
             continue
         product.status, product.checked_at, product.checked_by_id = "approved", at, me.user_id
@@ -1257,21 +1329,23 @@ def approve_products(
 
 @router.post("/delete")
 def delete_products(
-    body: ProductIdsBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+    body: ProductChoiceBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
 ) -> dict:
-    """ "Xoá" several products at once, ticked in the list; one already gone is passed over."""
-    ids = set(body.product_ids)
-    if not ids:
-        raise invalid("Chọn ít nhất một sản phẩm để xoá")
-    if len(ids) > MAX_IMPORT_ROWS:
-        raise invalid(f"Mỗi lần xoá tối đa {MAX_IMPORT_ROWS} sản phẩm")
-    products = list(db.scalars(select(AffiliateProduct).where(AffiliateProduct.id.in_(ids))))
-    affiliate.ask_comment_refresh(db, [product.id for product in products])
+    """ "Xoá" several products at once, ticked in the list or all the filters match. Only mine are deleted (decision
+    2026-11-09); a teammate's is kept and counted in `skipped`. By filter, the number the member was shown must still
+    be what matches, so nothing added since goes with it."""
+    if body.filter is not None and body.expected is None:
+        raise invalid("Thiếu số sản phẩm sẽ xoá")
+    chosen = _chosen(db, body, me.user_id, "xoá")
+    if body.filter is not None and len(chosen) != body.expected:
+        raise ApiError(409, "list_changed", "Danh sách vừa thay đổi, xem lại số sản phẩm rồi xoá")
+    mine = [product for product in chosen if product.created_by_id == me.user_id]
+    affiliate.ask_comment_refresh(db, [product.id for product in mine])
     db.flush()
-    for product in products:
+    for product in mine:
         db.delete(product)
     db.commit()
-    return {"deleted": len(products)}
+    return {"deleted": len(mine), "skipped": len(chosen) - len(mine)}
 
 
 @router.delete("/{product_id}")

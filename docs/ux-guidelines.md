@@ -1135,9 +1135,11 @@ steps open the status card or the products block on its tab, the QC chip its pop
     sàng". A column shows 5 cards, then "Xem thêm N món"; an empty one says "✓ Đã sạch". A card has the picture (a
     placeholder without one), the name in bold on two lines, commission per order with rating and sales, problems in
     yellow, shop (with who added it when a teammate did, and the group when all groups show) and the row actions
-    ("Sửa" as an icon, "Duyệt" / "Bỏ duyệt", "Xoá" as an icon). **Table** ("Bảng"): tabs "Tất cả", "Cần điền sao, lượt
-    bán", "Chờ duyệt", "Đã duyệt" with counts and a "Chưa có link (N)" tick, products ranked by expected commission per
-    order, each row with its picture, name in bold on two lines, shop and type, its platform tag ("Tìm qua API" for
+    ("Sửa" as an icon, "Duyệt" / "Bỏ duyệt", "Xoá" as an icon). **Table** ("Bảng"): tabs "Tất cả", "Cần điền thông
+    tin", "Chờ duyệt", "Đã duyệt" with counts of everything the filters match, a "Chưa có link (N)" tick, a "Sắp xếp"
+    select (the "Sao / đã bán" and "Hoa hồng ước tính" headers order too) and "Duyệt tất cả món đã có link (N)" with a
+    confirmation; products ranked by expected commission per order, 20 a page (50 or 100 chosen under the table, kept in
+    the browser), a skeleton on the first read and the top of the table in view after a page change. Each row with its picture, name in bold on two lines, shop and type, its platform tag ("Tìm qua API" for
     those Shopee's search found), its group when all groups show, "Người thêm: <tên>" ("bạn" for the member's own; its
     tooltip says that saved link goes in the comment of a Page without its own Shopee account) and how many videos
     carry it; rating and sales, commission per order with its rate and price, status and "Link" ("Có link" with a copy
@@ -1157,9 +1159,11 @@ steps open the status card or the products block on its tab, the QC chip its pop
     a "Lấy lại thông tin" button. A Shopee draft whose stars or sales are under the rule links its Shopee
     page and takes shop type, stars and sales on the row itself ("Lưu"; the same save as "Sửa"), so it can
     be approved without opening "Sửa" for each one: empty for one nobody has read (a row of the file, or
-    a link, with no App ID in the team, which it says), else holding what the product has. "Sửa", "Xoá", "Duyệt", "Bỏ duyệt". Rows ticked in their checkbox (only those the filters show) can be approved together with
-    "Duyệt đã chọn" (those not meeting the rules stay drafts and are counted in the message), deleted
-    together with "Xoá đã chọn", after a confirmation, or cleared with "Bỏ chọn". A row that fails the rules shows why,
+    a link, with no App ID in the team, which it says), else holding what the product has. "Sửa", "Xoá", "Duyệt", "Bỏ duyệt". Rows ticked in their checkbox (on the page shown; another page or filter starts
+    with none) can be approved together with "Duyệt đã chọn" (those not meeting the rules stay drafts and are counted in
+    the message), deleted together with "Xoá đã chọn", after a confirmation (only my own; a teammate's are kept and
+    counted), or cleared with "Bỏ chọn". With the whole page ticked, a banner offers "Chọn tất cả N món khớp bộ lọc";
+    deleting those asks for the number from 20. A row that fails the rules shows why,
     in yellow;
   - "Video đã đăng" also filters by product ("Lọc theo sản phẩm", "Mọi sản phẩm"): the products
     attached to at least one video, each with how many, most used first; picking one shows only the

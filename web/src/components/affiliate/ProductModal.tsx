@@ -80,7 +80,7 @@ export default function ProductModal({
         <Alert
           type="warning"
           showIcon
-          title="Đổi thông tin sẽ đưa sản phẩm về nháp, cần duyệt lại (chỉ đổi Hoa hồng Xtra thì không)."
+          title="Đổi thông tin sẽ đưa sản phẩm về Chờ duyệt, cần duyệt lại (chỉ đổi Hoa hồng Xtra thì không)."
           style={{ marginBottom: 16 }}
         />
       )}
