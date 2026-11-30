@@ -222,30 +222,14 @@ def _header(cell: str) -> str:
     return " ".join(unicodedata.normalize("NFC", cell).lstrip(BOM).lower().split())
 
 
-def _amount(cell: str) -> float | None:
-    """A number as Shopee Affiliate's file writes it: "45,0k", "1,2tr", "₫900", "2,5%", "125.000"."""
-    value = cell.strip().lower().replace("₫", "").replace("đ", "").replace("%", "").replace(" ", "")
-    factor = 1
-    for suffix, times in (("tr", 1_000_000), ("m", 1_000_000), ("k", 1_000)):
-        if value.endswith(suffix):
-            value, factor = value[: -len(suffix)], times
-            break
-    if factor == 1 and "," not in value and "." in value and len(value.rsplit(".", 1)[1]) == 3:
-        value = value.replace(".", "")  # 125.000: dots group the thousands
-    try:
-        return float(value.replace(",", ".")) * factor
-    except ValueError:
-        return None
-
-
 def _imported(row: dict[str, str]) -> dict:
     """One row of the file as the fields of a product; raises ApiError saying what is wrong."""
     try:
         item_id = int(row["item_id"].strip())
     except ValueError:
         raise invalid("Mã sản phẩm không hợp lệ") from None
-    price = _amount(row["price"])
-    rate = _amount(row["commission_rate"])
+    price = affiliate.amount(row["price"])
+    rate = affiliate.amount(row["commission_rate"])
     if price is None or not 0 < price <= MAX_COUNT:
         raise invalid("Giá không đọc được")
     if rate is None or not 0 <= rate <= 100:
@@ -270,7 +254,7 @@ def _imported(row: dict[str, str]) -> dict:
     labels = {"short_name": short, "category": category, "tags": tags or None}
     fields.update({name: value for name, value in labels.items() if value is not None})
     if row.get("xtra_rate", "").strip():
-        xtra = _amount(row["xtra_rate"])
+        xtra = affiliate.amount(row["xtra_rate"])
         if xtra is None or not 0 <= xtra <= rate:
             raise invalid("Hoa hồng Xtra không đọc được hoặc cao hơn tỉ lệ hoa hồng")
         fields["xtra_rate"] = round(xtra, 2)
@@ -321,6 +305,13 @@ def _payload(product: AffiliateProduct, video_count: int | None = None) -> dict:
         "xtra_rate": product.xtra_rate,
         "expected_commission": affiliate.expected_commission(product),
         "commission_capped": affiliate.commission_capped(product),
+        "sub_id1": product.sub_id1,
+        "sub_id2": product.sub_id2,
+        "note": product.note,
+        "hook": product.hook,
+        "benefits": product.benefits,
+        "paused": affiliate.paused(product),
+        "link_change_waiting": bool(product.pending_link) and not product.pending_link.get("dismissed"),
         "status": product.status,
         "checked_at": product.checked_at.isoformat() if product.checked_at else None,
         "checked_by": product.checked_by.name if product.checked_by else None,

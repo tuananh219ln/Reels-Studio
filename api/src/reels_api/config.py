@@ -233,6 +233,17 @@ def google_oauth_url() -> str:
     return (read_env("GOOGLE_OAUTH_URL") or "https://oauth2.googleapis.com").rstrip("/")
 
 
+def google_service_account_json() -> str:
+    # The key file of the team's Google service account, which members share their product sheets with (read only):
+    # the file's JSON, or the same in base64 so it fits on one line. Empty: "Đồng bộ sheet" says it is not set up.
+    return read_env("GOOGLE_SERVICE_ACCOUNT_JSON")
+
+
+def google_sheets_api_url() -> str:
+    # Overridable only so tests and E2E can point at a local fake; production uses the default.
+    return (read_env("GOOGLE_SHEETS_API_URL") or "https://sheets.googleapis.com").rstrip("/")
+
+
 def youtube_upload_url() -> str:
     # YouTube's resumable upload endpoint. Overridable only so tests and E2E can point at a local fake.
     return (read_env("YOUTUBE_UPLOAD_URL") or "https://www.googleapis.com/upload/youtube/v3").rstrip("/")

@@ -20,6 +20,7 @@ import {
   SearchOutlined,
   ShoppingOutlined,
   SwapOutlined,
+  SyncOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
 import {
@@ -48,6 +49,7 @@ import CustomLinkExport from "./CustomLinkExport";
 import CustomLinkImport from "./CustomLinkImport";
 import ProductModal from "./ProductModal";
 import QuickFill, { needsQuickFill } from "./QuickFill";
+import SheetSync from "./SheetSync";
 
 type Filters = { topicId?: number; platform?: string; q: string };
 
@@ -121,6 +123,9 @@ export default function Products() {
   const [platformParam, setPlatformParam] = useUrlChoice<string | null>("platform", null);
   // "Kho của": a member's id or "all"; null until chosen.
   const [ownerParam, setOwnerParam] = useUrlChoice<string | null>("owner", null);
+  // "Hạng mục": the Sub_id1 a Google Sheet gives its products.
+  const [category, setCategory] = useUrlChoice<string | null>("category", null);
+  const [syncing, setSyncing] = useState(false);
   const q = search;
   const topicId = topicParam ?? undefined;
   const platform = platformParam ?? undefined;
@@ -202,6 +207,11 @@ export default function Products() {
 
   useEffect(loadOptions, [loadOptions]);
 
+  const sheetChanged = useCallback(() => {
+    void reload(true);
+    loadOptions();
+  }, [reload, loadOptions]);
+
   // "Kho của": a Page takes only its owner's products (decision 2026-11-30), so the list is read one member's stock at
   // a time. It starts on mine once I have a product here, else on everyone's; the counts follow it.
   const hasMine = products.some((product) => product.created_by_id === me.id);
@@ -215,7 +225,9 @@ export default function Products() {
     ...teammates.map(([id, name]) => ({ value: String(id), label: `Kho của ${name}` })),
     { value: "all", label: "Mọi kho" },
   ];
-  const allRows = owner === undefined ? products : products.filter((product) => product.created_by_id === owner);
+  const owned = owner === undefined ? products : products.filter((product) => product.created_by_id === owner);
+  const categories = [...new Set(products.flatMap((product) => (product.sub_id1 ? [product.sub_id1] : [])))].sort();
+  const allRows = category === null ? owned : owned.filter((product) => product.sub_id1 === category);
   const stageCounts = Object.fromEntries(
     STAGES.map(({ value }) => [
       value,
@@ -323,6 +335,23 @@ export default function Products() {
                   </Tag>
                 )}
                 {topicId === undefined && <Typography.Text type="secondary">{product.topic}</Typography.Text>}
+                {product.sub_id2 && (
+                  <Tag bordered={false} style={{ margin: 0 }}>
+                    {product.sub_id1 ? `${product.sub_id1} · ${product.sub_id2}` : product.sub_id2}
+                  </Tag>
+                )}
+                {product.paused && (
+                  <Tooltip title={product.note}>
+                    <Tag color="warning" style={{ margin: 0 }}>
+                      Không làm bài
+                    </Tag>
+                  </Tooltip>
+                )}
+                {product.link_change_waiting && (
+                  <Tag color="warning" style={{ margin: 0 }}>
+                    Link mới chờ xác nhận
+                  </Tag>
+                )}
               </Space>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 <Tooltip title="Link lưu sẵn của sản phẩm được dùng trong bình luận khi Page đăng bài chưa có tài khoản Shopee dùng được.">
@@ -713,6 +742,9 @@ export default function Products() {
               { value: "table", label: "Bảng", icon: <BarsOutlined /> },
             ]}
           />
+          <Button icon={<SyncOutlined />} onClick={() => setSyncing(true)}>
+            Đồng bộ sheet
+          </Button>
           <Dropdown menu={{ items: importExport }} trigger={["click"]}>
             <Button icon={<SwapOutlined />}>
               Nhập / Xuất <DownOutlined />
@@ -736,6 +768,19 @@ export default function Products() {
           options={ownerOptions}
           style={{ width: 220 }}
         />
+        {(categories.length > 0 || category !== null) && (
+          <FilterSelect
+            aria-label="Lọc theo hạng mục"
+            placeholder="Mọi hạng mục"
+            value={category ?? undefined}
+            onChange={(value) => {
+              setCategory(value ?? null);
+              setTicked([]);
+            }}
+            options={categories.map((one) => ({ value: one, label: one }))}
+            style={{ width: 180 }}
+          />
+        )}
         <Input
           aria-label="Tìm theo sản phẩm hoặc shop"
           prefix={<SearchOutlined />}
@@ -904,6 +949,7 @@ export default function Products() {
           loadOptions();
         }}
       />
+      <SheetSync open={syncing} onClose={() => setSyncing(false)} onChanged={sheetChanged} />
       <ProductModal
         target={target}
         options={options}

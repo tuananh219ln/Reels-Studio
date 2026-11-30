@@ -48,6 +48,9 @@ const BACKEND_ENV = {
   INSTAGRAM_UPLOAD_URL: `${FAKES_URL}/instagram-upload`,
   SHOPEE_AFFILIATE_API_URL: `${FAKES_URL}/shopee/graphql`,
   SHOPEE_SHORT_LINK_URL: `${FAKES_URL}/shopee-short`,
+  // No Google service account: a developer's own key in .env never reaches Google from a test.
+  GOOGLE_SERVICE_ACCOUNT_JSON: "",
+  GOOGLE_SHEETS_API_URL: `${FAKES_URL}/google-sheets`,
   // The fake TikTok's own app; TikTok's authorize page on www.tiktok.com is answered by the test itself.
   TIKTOK_API_URL: `${FAKES_URL}/tiktok`,
   TIKTOK_CLIENT_KEY: "fake-tiktok-client-key",

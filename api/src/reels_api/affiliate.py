@@ -3,6 +3,8 @@ comment a reel gets under it (the script's pinned comment, then one link per usa
 video, made with the Page's own Shopee account when it has one)."""
 
 import logging
+import re
+import unicodedata
 from datetime import UTC, datetime
 
 from sqlalchemy import ColumnElement, case, delete, func, select
@@ -49,6 +51,30 @@ MIN_SOLD = 100
 MAX_COMMENT_LENGTH = 8000
 # Shopee pays its own part of the commission up to this much an order (VND); the shop's Xtra part has no cap.
 SHOPEE_COMMISSION_CAP = 40_000
+
+
+# A sheet note holding one of these words, in capitals, keeps its product out of new content.
+PAUSE_WORDS = re.compile(r"(?<!\w)(TREO|BỎ)(?!\w)")
+
+
+def paused(product: AffiliateProduct) -> bool:
+    return bool(PAUSE_WORDS.search(unicodedata.normalize("NFC", product.note or "")))
+
+
+def amount(cell: str) -> float | None:
+    """A number as Shopee Affiliate's file writes it: "45,0k", "1,2tr", "₫900", "2,5%", "125.000"."""
+    value = cell.strip().lower().replace("₫", "").replace("đ", "").replace("%", "").replace(" ", "")
+    factor = 1
+    for suffix, times in (("tr", 1_000_000), ("m", 1_000_000), ("k", 1_000)):
+        if value.endswith(suffix):
+            value, factor = value[: -len(suffix)], times
+            break
+    if factor == 1 and "," not in value and "." in value and len(value.rsplit(".", 1)[1]) == 3:
+        value = value.replace(".", "")  # 125.000: dots group the thousands
+    try:
+        return float(value.replace(",", ".")) * factor
+    except ValueError:
+        return None
 
 
 def _xtra_rate(product: AffiliateProduct) -> float:

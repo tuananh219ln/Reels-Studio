@@ -157,15 +157,31 @@ when set to an empty string. Containers use real environment variables only.
 | `YOUTUBE_API_KEY` | worker (and api, for a pasted YouTube link's time and length): a YouTube Data API v3 key from Google Cloud, the team's, no OAuth. The worker reads YouTube Shorts' views with it, 50 per call (1 quota unit of the free 10.000 a day). Empty: YouTube posts are recorded but not read |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | api + worker: the team's Google Cloud OAuth client (Web application, YouTube Data API v3 enabled), the app's identity and not a member's; members connect their own YouTube channels with "Kết nối YouTube" on Quản lý kênh and upload videos to them private ([decision](decisions/2026-11-17-youtube-private-upload.md)). Its Authorized redirect URI must be exactly `https://<web domain>/api/youtube/oauth/callback` (fixed in `youtube_upload.REDIRECT_URI`). An unaudited project keeps every upload private; a client in "Testing" ends refresh tokens after 7 days. Empty: "Kết nối YouTube" says they are missing |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | api + worker: the TikTok developer app's Client Key and Secret (Login Kit + Content Posting API), the app's identity and not a member's; members connect their own TikTok accounts on Cấu hình › Tài khoản affiliate. Empty: "Kết nối TikTok" says they are missing. To record the review demo, put the Sandbox's own key and secret here (and add the target TikTok account to the Sandbox), then restart api + worker. The Redirect URI registered on the app must be exactly `https://<web domain>/api/tiktok/oauth/callback` (fixed in `tiktok.REDIRECT_URI`) |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | api and worker, optional: the key file of the team's Google service account, for "Đồng bộ sheet" ([setup](#google-sheet-sync)); the file's JSON in base64 (or the JSON itself on one line). Empty: the screen says it is not set up |
 | `API_URL` | web: target of the `/api/*` rewrite, read by `next dev` and `next build` from the repo-root `.env`; in production the GitHub variable |
 
 Only tests and E2E set these, to reach the local fake Claude, Pixabay, ElevenLabs, Gemini and Cloudflare Workers AI
 ([api/scripts/fake_services.py](../api/scripts/fake_services.py)): `ANTHROPIC_BASE_URL`,
 `PIXABAY_API_URL`, `ELEVENLABS_API_URL`, `VIENEU_API_URL` (default `https://api.vieneu.io/api`; the fakes also empty `VIENEU_API_KEY`), `GOOGLE_TTS_API_URL` (default `https://texttospeech.googleapis.com`; the fakes also empty `GOOGLE_TTS_API_KEY`), `IMAGE_GEN_API_URL` (also where Gemini narration is asked for), `IMAGE_GEN_CF_API_URL`, `FACEBOOK_API_URL`,
-`SHOPEE_AFFILIATE_API_URL`, `TIKTOK_API_URL` (TikTok's Login Kit and Content Posting API; default `https://open.tiktokapis.com`), `YOUTUBE_API_URL` (default `https://www.googleapis.com/youtube/v3`; the fakes also set a fake `YOUTUBE_API_KEY`), `GOOGLE_OAUTH_URL` (Google's token and revoke endpoints; default `https://oauth2.googleapis.com`), `YOUTUBE_UPLOAD_URL` (default `https://www.googleapis.com/upload/youtube/v3`), `INSTAGRAM_UPLOAD_URL` (where an Instagram Reel's file is sent; default `https://rupload.facebook.com/ig-api-upload/<Graph version>`), `TIKTOK_OEMBED_URL` and `YOUTUBE_OEMBED_URL` (what a pasted post link on "Bài đăng" is read with; defaults `https://www.tiktok.com/oembed` and `https://www.youtube.com/oembed`, no key), `SHOPEE_SHORT_LINK_URL` (where a pasted s.shopee.vn link is asked for its redirect; Shopee's keys are each member's, pasted on Cấu hình › Tài khoản affiliate, so there is no
+`GOOGLE_SHEETS_API_URL` (default `https://sheets.googleapis.com`; the fakes also set a made-up `GOOGLE_SERVICE_ACCOUNT_JSON` whose `token_uri` is the fake), `SHOPEE_AFFILIATE_API_URL`, `TIKTOK_API_URL` (TikTok's Login Kit and Content Posting API; default `https://open.tiktokapis.com`), `YOUTUBE_API_URL` (default `https://www.googleapis.com/youtube/v3`; the fakes also set a fake `YOUTUBE_API_KEY`), `GOOGLE_OAUTH_URL` (Google's token and revoke endpoints; default `https://oauth2.googleapis.com`), `YOUTUBE_UPLOAD_URL` (default `https://www.googleapis.com/upload/youtube/v3`), `INSTAGRAM_UPLOAD_URL` (where an Instagram Reel's file is sent; default `https://rupload.facebook.com/ig-api-upload/<Graph version>`), `TIKTOK_OEMBED_URL` and `YOUTUBE_OEMBED_URL` (what a pasted post link on "Bài đăng" is read with; defaults `https://www.tiktok.com/oembed` and `https://www.youtube.com/oembed`, no key), `SHOPEE_SHORT_LINK_URL` (where a pasted s.shopee.vn link is asked for its redirect; Shopee's keys are each member's, pasted on Cấu hình › Tài khoản affiliate, so there is no
 Shopee key in `.env`; the fakes also
 set `IMAGE_GEN_CF_ACCOUNT_ID=test-account` and a fake `IMAGE_GEN_CF_API_KEY`, so with `IMAGE_GEN_PROVIDER` unset Cloudflare is
 the default; Gemini and Cloudflare tests set `IMAGE_GEN_PROVIDER` themselves). The Graph API version (Facebook and Instagram) is `config.GRAPH_VERSION`; change it there when Meta retires it. `JOB_TIMEOUT_SECONDS` (the job time limit) is lowered only in tests.
+
+## Google Sheet sync
+
+"Đồng bộ sheet" reads each member's private Google Sheet with one **service account** of the team
+([decision](decisions/2026-11-30-sheet-sync.md)). The owner sets it up once, by hand:
+
+1. In Google Cloud Console make a project, enable **Google Sheets API**, create a service account (no roles) and a
+   **JSON key** for it.
+2. Turn the key file into one line of base64. In PowerShell:
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("key.json")) | Set-Clipboard`. On macOS or Linux:
+   `base64 < key.json | tr -d '\n'`.
+3. Paste it as `GOOGLE_SERVICE_ACCOUNT_JSON` into **both** the api and the worker in Coolify, then redeploy both. Never
+   send the key in a chat or commit it; a leaked key is deleted on its "Keys" tab and replaced.
+4. Each member shares their sheet with the account's address (shown on the screen) as **Viewer**, and connects it on
+   Affiliate › Sản phẩm › Đồng bộ sheet.
 
 ## Telegram
 

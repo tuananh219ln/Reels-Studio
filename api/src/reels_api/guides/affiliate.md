@@ -38,6 +38,25 @@ Màn **Affiliate** gom việc bán hàng liên kết: danh sách sản phẩm c�
 - Nhập hàng loạt: thêm cột **% Xtra** vào file "Lấy link hàng loạt" rồi **Nhập file**; ô trống giữ nguyên số cũ.
 - Sản phẩm TikTok Shop vẫn tính giá × tỷ lệ.
 
+## Đồng bộ sheet (Google Trang tính)
+Sản phẩm ghi trong Google Trang tính tự vào kho của bạn. App **chỉ đọc**, không sửa gì trong sheet.
+
+**Kết nối một lần:**
+1. Sheet phải là Google Trang tính (file `.xlsx` thì mở rồi chọn *Tệp → Lưu dưới dạng Google Trang tính*).
+2. Tab sản phẩm có dòng đầu là tên cột. **Bắt buộc:** `Sub_id2`, `Tên sản phẩm`, `Link gốc`, `Link affiliate`, `Giá niêm yết`, `% hoa hồng`. **Nên có:** `Sub_id1`, `% Xtra`, `Đã bán`, `Rating`, `Shop`, `Ghi chú`, `Link ảnh`, `Hook`, `Lợi ích 1`, `Lợi ích 2`, `Lợi ích 3`. Cột khác app bỏ qua.
+3. Bấm **Chia sẻ** trong sheet, thêm email hiện trên màn hình, quyền **Người xem**.
+4. Affiliate → Sản phẩm → **Đồng bộ sheet**: dán link, tên tab, chọn nhóm của bạn → **Lưu và đồng bộ**. Sau đó app tự đọc lại mỗi 30 phút, hoặc bấm **Đồng bộ ngay**.
+
+**App hiểu sheet thế nào:**
+- `Sub_id1`, `Sub_id2` chỉ gồm **chữ không dấu và số**. Mỗi sản phẩm một `Sub_id2`; trùng mã thì lấy **dòng dưới cùng**.
+- `Link gốc` là link trang sản phẩm Shopee. Dòng **chưa có Link affiliate** thì chưa nhập.
+- Shop ghi đuôi `(Mall)`, `(Yêu thích+)` hoặc `(Yêu thích)`; không có đuôi là shop thường.
+- `% hoa hồng` là **tổng**, `% Xtra` là phần shop trả nằm trong tổng đó.
+- Sản phẩm mới ở trạng thái **nháp**, duyệt như bình thường. Giá, hoa hồng đổi thì app cập nhật; sản phẩm đã duyệt mà không còn đạt tiêu chí thì về nháp.
+- Ghi chú có chữ **TREO** hoặc **BỎ** (viết hoa): sản phẩm mang nhãn *Không làm bài*.
+- **Đổi link affiliate thì phải xác nhận** trong khung Đồng bộ sheet, vì bình luận đã đăng sẽ sửa theo link mới.
+- Xoá dòng trong sheet **không** xoá sản phẩm trong app.
+
 ## Thêm sản phẩm
 - **Chỉ người tạo nhóm mới thêm được sản phẩm vào nhóm đó.** Nút "Thêm sản phẩm" mờ ở nhóm của người khác; dòng cũ của đồng đội vẫn giữ nguyên.
 - Ba cách: **dán link Shopee** (cần ít nhất một tài khoản Shopee có App ID trong team để app đọc thông tin), **Nhập file** "Lấy link hàng loạt" của Shopee Affiliate (có bước xem trước), hoặc **Nhập tay**.
