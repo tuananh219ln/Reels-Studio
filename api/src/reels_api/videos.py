@@ -5,6 +5,7 @@ import json
 import re
 import secrets
 import unicodedata
+from dataclasses import asdict
 from datetime import date, datetime
 from pathlib import Path
 
@@ -821,12 +822,14 @@ def sound_payload(sound: SceneSound) -> dict:
 
 
 def upload_edits(video: Video) -> dict:
-    """What a member added over an "MP4 tải lên" (upload_mp4.py): its texts with their style, and the music; empty while
-    there is neither."""
+    """What a member added over an "MP4 tải lên" (upload_mp4.py): its texts with the look they are drawn in (the
+    video's title look), and the music; empty while there is neither."""
     source = video.source_mp4 or {}
     edits: dict = {}
     if source.get("texts"):
-        edits |= {"texts": source["texts"], "style": source.get("text_style", "yellow")}
+        options = render_options(video)
+        look = [asdict(options.title_palette()), options.title_text_size, options.title_text_case]
+        edits |= {"texts": source["texts"], "look": [*look, options.text_font, options.layout_profile]}
     if video.music_key:
         edits["music"] = [video.music_key, video.music_volume, float(video.music_start or 0)]
     return edits
@@ -959,6 +962,8 @@ def scene_still(storage: DirectoryStorage, scene: Scene, poster: bool = False) -
 
 def refresh_thumbnail(db: DbSession, storage: DirectoryStorage, video: Video, title: Scene | None) -> None:
     """The thumbnail is the title scene's preview; it follows every change of that photo, clip or text."""
+    if video.mode == "upload":
+        return  # no scenes: its thumbnail is a frame of the file (upload_mp4.py)
     old = video.thumbnail_key
     still = scene_still(storage, title, poster=True) if title is not None else None
     if still is None:
@@ -1655,7 +1660,8 @@ def _upload_payload(db: DbSession, video: Video) -> dict | None:
         "app": video.assistant_app,
         "note": video.upload_note,
         "texts": source.get("texts", []),
-        "text_style": source.get("text_style", "yellow"),
+        # The sent file, which the page plays under the texts it previews.
+        "source_url": f"/api/videos/{video.id}/source.mp4?v={_version(source.get('storage_key'))}",
     }
 
 

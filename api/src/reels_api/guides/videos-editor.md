@@ -36,9 +36,11 @@ Mọi nhóm đều chọn được **Chữ cảnh gọn** (2 tầng) và **Bố 
 
 ## Video "MP4 tải lên": thêm chữ và nhạc
 Video dựng sẵn (Muse tải lên, hoặc **Import MP4**) không có cảnh hay thiết lập; trang chỉ có hai việc:
-- **Chữ trên video:** bấm **Thêm chữ**, gõ chữ, chọn **Trên / Giữa / Dưới** và giây hiện (**Đến** để trống là tới hết video). Tối đa 10 dòng; kiểu chữ chọn chung: hộp vàng, hộp trắng, hoặc chữ viền. Bọc `*từ*` để tô màu nổi.
+- **Chữ trên video:** bấm **Thêm chữ**, gõ chữ, chọn **Trên / Giữa / Dưới**, giây bắt đầu và **Tắt sau** (mặc định 3 giây; để trống là ở tới hết video). Tối đa 10 dòng. Bọc `*từ*` để tô màu nổi.
+- **Xem trước:** chữ hiện ngay trên video đúng như lúc xuất, đúng giây của nó. **Kéo chữ** trên video để đặt chỗ (ô vị trí đổi thành *Đã kéo*; bấm Trên, Giữa hay Dưới để bỏ chỗ đã kéo).
+- **Thiết lập chữ:** kiểu hộp chữ, màu chữ, chữ đánh dấu, nền, độ trong, cỡ, dạng chữ, phông và vùng an toàn, như cảnh tiêu đề. Áp dụng cho mọi chữ của video đó.
 - **Nhạc nền:** chọn từ thư viện hoặc tải MP3, chỉnh âm lượng và giây bắt đầu của bài. Tiếng có sẵn trong video được giữ, nhạc phát bên dưới.
-- Bấm **Xuất video**, đợi xong rồi xem lại và **Duyệt**. Sửa chữ hoặc nhạc sau đó thì phải xuất và duyệt lại.
+- Bấm **Xuất video**, đợi xong rồi xem ở **Bản đã xuất** (nghe được nhạc ở đây) và **Duyệt**. Sửa chữ, kiểu chữ hoặc nhạc sau đó thì phải xuất và duyệt lại.
 - Bỏ hết chữ và nhạc rồi xuất: video trở về đúng file gốc. **Thay MP4** giữ nguyên chữ và nhạc, bạn chỉ cần xuất lại.
 
 ## Đầu trang cố định

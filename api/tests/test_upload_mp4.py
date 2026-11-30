@@ -261,8 +261,8 @@ def export(an, db, video_id: int) -> dict:
     return an.get(f"/api/videos/{video_id}").json()
 
 
-def words(an, video_id: int, *texts: dict, style="yellow"):
-    return an.put(f"/api/videos/{video_id}/mp4-texts", json={"texts": list(texts), "style": style})
+def words(an, video_id: int, *texts: dict):
+    return an.put(f"/api/videos/{video_id}/mp4-texts", json={"texts": list(texts)})
 
 
 def test_texts_and_music_are_exported_over_the_sent_file_which_is_kept(an, db, tmp_path, storage):
@@ -354,3 +354,30 @@ def test_a_text_that_cannot_be_shown_is_refused_with_its_reason(an, db, tmp_path
     assert refused.status_code == 422, refused.text
     assert reason in refused.json()["message"]
     assert db.get(Video, video["id"]).source_mp4.get("texts") is None
+
+
+def test_the_page_previews_a_text_over_the_sent_file_before_it_is_exported(an, db, tmp_path):
+    data = make_mp4(tmp_path, size="540x960", seconds=4)
+    video = send(an, db, data).json()
+    shown = an.post(f"/api/videos/{video['id']}/mp4-text-preview", json={"text": "Mua ngay"})
+    assert shown.status_code == 200, shown.text
+    assert shown.json()["image"].startswith("data:image/png;base64,")
+    assert shown.json()["width"] > 0 and shown.json()["area"]["top"] > 0
+    assert an.post(f"/api/videos/{video['id']}/mp4-text-preview", json={"text": " "}).status_code == 422
+
+    words(an, video["id"], {"text": "Mua ngay", "x": 540, "y": 900})
+    done = export(an, db, video["id"])
+    assert done["upload"]["texts"][0]["x"] == 540
+    assert an.get(done["upload"]["source_url"]).content == data
+    assert an.get(done["mp4"]["url"]).content != data
+
+
+def test_a_new_text_look_needs_another_export(an, db, tmp_path):
+    video = send(an, db, make_mp4(tmp_path, size="540x960", seconds=4)).json()
+    plain = an.patch(f"/api/videos/{video['id']}", json={"options": {"title_text_size": "small"}})
+    assert plain.status_code == 200 and plain.json()["mp4_outdated"] is False, "no text yet: nothing to redraw"
+    assert plain.json()["thumbnail_url"] == video["thumbnail_url"], "the file's own frame stays"
+    words(an, video["id"], {"text": "Mua ngay"})
+    assert export(an, db, video["id"])["mp4_outdated"] is False
+    changed = an.patch(f"/api/videos/{video['id']}", json={"options": {"title_text_size": "medium"}})
+    assert changed.json()["mp4_outdated"] is True

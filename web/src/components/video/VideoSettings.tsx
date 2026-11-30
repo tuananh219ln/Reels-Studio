@@ -123,7 +123,7 @@ function styleOption(option: { value?: string | number | null; label?: ReactNode
     </Flex>
   );
 }
-const TEXT_FONTS = [
+export const TEXT_FONTS = [
   { value: "be_vietnam", label: "Be Vietnam Pro" },
   { value: "bungee", label: "Bungee" },
 ];
@@ -654,7 +654,7 @@ const sceneLook = (values: SettingsValues): Look => ({
 });
 
 /** What the title is drawn with (RenderOptions.title_palette): its own look, the old yellow box, or the scenes'. */
-function titleLook(values: SettingsValues): Look {
+export function titleLook(values: SettingsValues): Look {
   // An api older than the page leaves the title fields out: the title then follows the older choices.
   if (values.title_text_style && values.title_text_style !== "same") {
     return {
@@ -672,13 +672,13 @@ function titleLook(values: SettingsValues): Look {
 }
 
 /** The title's own look as options; the older "Hộp vàng" choice gives way to it. */
-const asTitle = (look: Look): Partial<VideoOptions> => ({
+export const asTitle = (look: Look): Partial<VideoOptions> => ({
   title_style: "same",
   ...Object.fromEntries(Object.entries(look).map(([name, value]) => [TITLE_FIELDS[name as keyof Look], value])),
 });
 
 /** The style cards and colour rows for one look: the content scenes', or the title's own. */
-function LookControls({
+export function LookControls({
   look,
   onChange,
   disabled,
@@ -757,7 +757,7 @@ const TEXT_SIZES = [
 ];
 
 /** "Cỡ chữ": the largest size that fits is used, down to the smallest of the preset; a smaller one fits more words. */
-function SizeField({
+export function SizeField({
   label,
   value,
   disabled,
@@ -787,7 +787,7 @@ const TEXT_CASES = [
 ];
 
 /** "Dạng chữ": the text drawn as typed, or every letter a capital (the original template); marked words keep their colour. */
-function CaseField({
+export function CaseField({
   label,
   hint,
   value,

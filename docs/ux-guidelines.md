@@ -1655,10 +1655,14 @@ an optional idea of the group that has no video yet, title, caption, hashtags, a
 plan idea without a video (the group and idea fixed). The list tags it "MP4 tải lên" and filters by "Kiểu video". Its page
 shows the MP4's player, "1080×1920 · 27,4s · có tiếng", "Tải lên bởi … · dd/mm hh:mm", the sender's note and "Thay MP4"
 (until it is posted) in place of the scenes; it has no "Kiểu video", voice or template and no "Thiết lập" tab, and "Đăng
-bài" is the same as for any video, behind the same "Duyệt". Beside the player
+bài" is the same as for any video, behind the same "Duyệt". The player
+([UploadStage](../web/src/components/video/UploadStage.tsx)) has "Xem trước" (the sent file with each text over it for
+its seconds, dragged into place) and "Bản đã xuất". Beside it
 ([UploadEdit](../web/src/components/video/UploadEdit.tsx), never in view mode): "Chữ trên video" (rows of text, "Trên /
-Giữa / Dưới", "Từ" and "Đến" seconds, one "Kiểu chữ" for all, "Thêm chữ"), "Nhạc nền" (the music panel, plus "Phát bài
-nhạc từ giây") and "Xuất video", enabled only with a change not yet exported; "Đang xuất video…" while its job runs
+Giữa / Dưới" or "Đã kéo", "Từ giây", "Tắt sau" (3s for a new text, empty: to the end), "Thêm chữ"), "Thiết lập chữ" (the
+title scene's box style, colours, size, case, font and "Vùng an toàn"), "Nhạc nền" (the music panel, plus "Phát bài nhạc
+từ giây") and, stuck at the foot, "Xuất video", enabled only with a change not yet exported; "Đang xuất video…" while its
+job runs
 ([decision](decisions/2026-11-30-upload-text-music.md)).
 
 ### Video Modes ("Kiểu video")

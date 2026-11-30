@@ -1014,11 +1014,10 @@ def run_upload_export(db: DbSession, job: Job, storage: DirectoryStorage, video:
                     output,
                     folder,
                     [Overlay(**item) for item in edits.get("texts", [])],
-                    style=edits.get("style", "yellow"),
+                    options=render_options(video),
                     music=music,
                     music_volume=video.music_volume / 100,
                     music_start=video.music_start,
-                    profile=render_options(video).layout_profile,
                 )
             except FFmpegError as err:
                 raise JobFailure("FFmpeg lỗi khi ghép chữ và nhạc", err.stderr_tail) from None

@@ -7,7 +7,8 @@ import subprocess
 import pytest
 
 from reels_render.errors import InputError
-from reels_render.finish import Overlay, finish_mp4, fit_text
+from reels_render.finish import Overlay, corner, draw_text, finish_mp4
+from reels_render.options import RenderOptions
 
 
 def ffmpeg(*args):
@@ -79,7 +80,7 @@ def test_music_goes_under_a_videos_own_sound(tmp_path):
 
 def test_text_is_drawn_only_for_its_seconds_at_the_videos_own_size(tmp_path):
     video = source(tmp_path)
-    box = fit_text("MUA NGAY")
+    box = draw_text("MUA NGAY")
     done = finish_mp4(video, tmp_path / "out.mp4", tmp_path, [Overlay("Mua ngay", "middle", 1.0, 2.0)])
     found = streams(done)
     assert (found["video"]["width"], found["video"]["height"]) == (540, 960)
@@ -91,8 +92,23 @@ def test_text_is_drawn_only_for_its_seconds_at_the_videos_own_size(tmp_path):
     assert outside[2] > 180 and outside[0] < 80, f"the plain blue picture expected, got {outside}"
 
 
+def test_a_dragged_text_goes_where_it_was_put_and_stays_inside_the_safe_edges():
+    options = RenderOptions()
+    size, profile = draw_text("MUA NGAY").size, options.profile
+    left, top = corner(Overlay("Mua ngay", "top", x=540, y=1000), size, profile)
+    assert top == 1000 - size[1] // 2
+    far = corner(Overlay("Mua ngay", "top", x=0, y=1920), size, profile)
+    assert far == (profile.text_left, profile.subtitle_bottom - size[1])
+    assert corner(Overlay("Mua ngay", "top"), size, profile)[1] == profile.text_top_min
+
+
+def test_a_text_takes_the_videos_title_look():
+    box = draw_text("MUA NGAY", RenderOptions(title_text_style="white"))
+    assert box.getpixel((box.width // 2, 5))[:3] == (255, 255, 255)
+
+
 def test_text_that_cannot_be_drawn_is_refused_with_its_reason():
     with pytest.raises(InputError, match="chữ trống"):
-        fit_text("   ")
+        draw_text("   ")
     with pytest.raises(InputError, match="quá dài"):
-        fit_text("rất dài " * 80)
+        draw_text("rất dài " * 80)

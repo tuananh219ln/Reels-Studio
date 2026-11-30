@@ -8,7 +8,9 @@ sent file when both are gone. The fingerprint (`rendered_signature`) covers the 
 the review gate holds for exactly the MP4 it saw.
 """
 
+import base64
 import hashlib
+import io
 import json
 import secrets
 import subprocess
@@ -22,7 +24,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from reels_render.errors import InputError
 from reels_render.ffmpeg import find_tools
-from reels_render.finish import fit_text
+from reels_render.finish import draw_text
 
 from . import knowledge, media_cleanup, review
 from .errors import ApiError
@@ -166,6 +168,34 @@ def clean_text(value: str | None, limit: int) -> str:
     return unicodedata.normalize("NFC", (value or "").strip())[:limit]
 
 
+def text_preview(video: Video, text: str) -> dict:
+    """One text's box as "Xuất video" will draw it, for the page to lay over the sent file: the picture, its size on
+    the 1080×1920 template and the edges it keeps to."""
+    if not is_upload(video):
+        raise ApiError(409, "not_upload", "Chỉ video “MP4 tải lên” mới thêm chữ kiểu này")
+    options = render_options(video)
+    try:
+        box = draw_text(clean_text(text, len(text)), options)
+    except InputError as err:
+        raise ApiError(422, "invalid_value", str(err)) from None
+    data = io.BytesIO()
+    box.save(data, "PNG")
+    profile = options.profile
+    return {
+        "image": f"data:image/png;base64,{base64.b64encode(data.getvalue()).decode()}",
+        "width": box.width,
+        "height": box.height,
+        "area": {
+            "left": profile.text_left,
+            "top": profile.text_top_min,
+            "right": profile.text_right,
+            "bottom": profile.subtitle_bottom,
+            "inset": 0,
+            "home": None,
+        },
+    }
+
+
 def _qc(checks: list[dict]) -> dict:
     return {"status": "warn" if checks else "pass", "checks": checks}
 
@@ -204,7 +234,7 @@ def _store(
         "sha256": sha,
         "uploaded_at": datetime.now(UTC).isoformat(),
         "uploaded_by": me.user_id,
-        **{name: previous[name] for name in ("texts", "text_style") if name in previous},
+        **({"texts": previous["texts"]} if "texts" in previous else {}),
     }
     video.media_info = info
     video.qc = _qc(checks)
@@ -334,15 +364,16 @@ def replace(
     return video
 
 
-def set_texts(db: DbSession, video_id: int, texts: list[dict], style: str) -> Video:
-    """The words to lay over an upload video, each `{text, position, start, end}`; an empty list removes them. Nothing is
-    drawn until "Xuất video". A text that cannot be drawn is refused here, with its number."""
+def set_texts(db: DbSession, video_id: int, texts: list[dict]) -> Video:
+    """The words to lay over an upload video, each `{text, position, start, end, x, y}` (`x`, `y`: where its box was
+    dragged); an empty list removes them. Nothing is drawn until "Xuất video". A text that cannot be drawn is refused
+    here, with its number."""
     video = lock_video(db, video_id)
     if not is_upload(video):
         raise ApiError(409, "not_upload", "Chỉ video “MP4 tải lên” mới thêm chữ kiểu này")
     ensure_unlocked(db, video)
     seconds = (video.media_info or {}).get("duration_s", MAX_SECONDS)
-    profile = render_options(video).layout_profile
+    options = render_options(video)
     saved: list[dict] = []
     for number, item in enumerate(texts, 1):
         words = clean_text(item["text"], len(item["text"]))
@@ -355,11 +386,14 @@ def set_texts(db: DbSession, video_id: int, texts: list[dict], style: str) -> Vi
         if end is not None and end <= start:
             raise ApiError(422, "invalid_value", f"Chữ {number}: giây kết thúc phải sau giây bắt đầu")
         try:
-            fit_text(words, profile)
+            draw_text(words, options)
         except InputError as err:
             raise ApiError(422, "invalid_value", f"Chữ {number}: {err}") from None
-        saved.append({"text": words, "position": item["position"], "start": start, "end": end})
-    video.source_mp4 = {**(video.source_mp4 or {}), "texts": saved, "text_style": style}
+        dragged = {}
+        if item.get("x") is not None and item.get("y") is not None:
+            dragged = {"x": item["x"], "y": item["y"]}
+        saved.append({"text": words, "position": item["position"], "start": start, "end": end, **dragged})
+    video.source_mp4 = {**(video.source_mp4 or {}), "texts": saved}
     db.commit()
     return video
 
