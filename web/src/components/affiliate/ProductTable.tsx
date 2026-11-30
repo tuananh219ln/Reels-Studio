@@ -172,7 +172,9 @@ export default function ProductTable(props: Props) {
               )}
               {product.lookup === "failed" && <Typography.Text type="danger">{product.lookup_error}</Typography.Text>}
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {[product.shop_name, product.shop_type_label].filter(Boolean).join(" · ") || "—"}
+                {[product.shop_name, product.shop_type_label, props.showTopic && product.topic]
+                  .filter(Boolean)
+                  .join(" · ") || "—"}
               </Typography.Text>
               {product.note && (
                 <Typography.Text type="secondary" ellipsis={{ tooltip: product.note }} style={{ fontSize: 12 }}>
@@ -195,7 +197,6 @@ export default function ProductTable(props: Props) {
                     </Tag>
                   </Tooltip>
                 )}
-                {props.showTopic && <Typography.Text type="secondary">{product.topic}</Typography.Text>}
                 {product.sub_id2 && (
                   <Tag bordered={false} style={{ margin: 0 }}>
                     {product.sub_id1 ? `${product.sub_id1} · ${product.sub_id2}` : product.sub_id2}

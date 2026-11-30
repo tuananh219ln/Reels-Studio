@@ -568,6 +568,9 @@ test("Nhập file: a preview first, and a teammate's product is added again with
   await expect(rows.filter({ hasText: "Người thêm: Trần Bình" })).toHaveCount(1);
   await expect(rows.filter({ hasText: "Người thêm: bạn" })).toHaveCount(1);
   await expect(page.getByRole("row", { name: /Nồi của An/ })).toContainText("Người thêm: bạn");
+  // A file's row was not found by Shopee's search, and three drafts are not "ready".
+  await expect(page.getByRole("row", { name: /Nồi của An/ })).not.toContainText("Tìm qua API");
+  await expect(page.getByTestId("product-progress")).toContainText("còn 3 món chưa duyệt");
 });
 
 test("Tất cả hướng dẫn lists every screen's guides and reads one", async ({ page }) => {
