@@ -1492,7 +1492,10 @@ video, a "Kiểu video" filter, and a video page with the player ([UploadedMp4](
 instead of the scenes and no "Thiết lập" tab.
 
 **Words and music.** `PUT /api/videos/{id}/mp4-texts` keeps up to 10 texts (`text`, `position` `top`/`middle`/`bottom`,
-`start`, `end`) and their style (`yellow`, `white`, `none`) in `source_mp4`; the music is the video's own (`music_key`,
+`start`, `end`, and `x`, `y` where a box was dragged) in `source_mp4`. They are drawn as a title scene's: the video's title
+look, size, case and font (`videos.options`, so the signature covers them once there is a text).
+`POST /api/videos/{id}/mp4-text-preview` draws one box for the page, which lays it over the sent file
+(`GET /api/videos/{id}/source.mp4`); the music is the video's own (`music_key`,
 `music_volume`, `music_start`, the same routes as any video). "Xuất video" is the render route: the render job
 (`jobs.run_upload_export`, always on the worker, never a render machine) makes the MP4 from the sent file with
 [reels_render.finish](../worker/src/reels_render/finish.py) (text boxes on the template's places scaled to the video's

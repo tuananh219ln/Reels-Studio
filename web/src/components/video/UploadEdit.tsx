@@ -1,13 +1,19 @@
 "use client";
 
 import { DeleteOutlined, PlusOutlined, VideoCameraOutlined } from "@ant-design/icons";
-import { App, Button, Card, Flex, Input, InputNumber, Segmented, Select, Spin, Typography } from "antd";
+import { App, Button, Card, Flex, Input, InputNumber, Segmented, Spin, Typography } from "antd";
 import { useState } from "react";
-import { api, errorMessage, type UploadText, type UploadTextStyle, type VideoDetail } from "@/lib/api";
+import { COLORS } from "@/app/theme";
+import { api, errorMessage, type UploadText, type VideoDetail } from "@/lib/api";
 import { useEditor } from "./AutoSaveField";
 import MusicCard from "./MusicCard";
+import UploadTextSettings from "./UploadTextSettings";
+import type { TextPreviews } from "./useTextPreviews";
 
 const MAX_TEXTS = 10;
+const MAX_SECONDS = 90;
+// A new text leaves by itself after this long.
+const NEW_TEXT_SECONDS = 3;
 
 const POSITIONS: { value: UploadText["position"]; label: string }[] = [
   { value: "top", label: "Trên" },
@@ -15,39 +21,53 @@ const POSITIONS: { value: UploadText["position"]; label: string }[] = [
   { value: "bottom", label: "Dưới" },
 ];
 
-const STYLES: { value: UploadTextStyle; label: string }[] = [
-  { value: "yellow", label: "Hộp vàng" },
-  { value: "white", label: "Hộp trắng" },
-  { value: "none", label: "Chữ viền, không hộp" },
-];
+const tenth = (value: number) => Math.round(value * 10) / 10;
+/** The second a text shown for `seconds` from `start` leaves at; null: it stays to the end. */
+const endAfter = (start: number, seconds: number | null) =>
+  seconds === null ? null : Math.min(MAX_SECONDS, tenth(start + seconds));
+const lasting = (text: UploadText) => (text.end === null ? null : tenth(text.end - text.start));
 
-type Draft = { texts: UploadText[]; style: UploadTextStyle };
-
-/** All a finished MP4 can have added: words over the picture and background music, put on the file by "Xuất video".
- * The words are kept here until then; the music saves as it is chosen. */
-export default function UploadEdit({ video, onExport }: { video: VideoDetail; onExport: () => Promise<void> }) {
+/** All a finished MP4 can have added: words over the picture, their look and background music, put on the file by
+ * "Xuất video". The words are kept on the page until then; the look and the music save as they are chosen. */
+export default function UploadEdit({
+  video,
+  texts,
+  unsaved,
+  previews,
+  onChange,
+  onFocusText,
+  onExport,
+}: {
+  video: VideoDetail;
+  texts: UploadText[];
+  /** The words differ from the saved ones. */
+  unsaved: boolean;
+  previews: TextPreviews;
+  /** Null: back to the saved words. */
+  onChange: (texts: UploadText[] | null) => void;
+  /** A text is being edited: the player goes to where it shows. */
+  onFocusText: (start: number) => void;
+  onExport: () => Promise<void>;
+}) {
   const { message } = App.useApp();
   const editor = useEditor();
-  const saved: Draft = { texts: video.upload?.texts ?? [], style: video.upload?.text_style ?? "yellow" };
-  // Null until something is typed: the saved words are then shown, a teammate's change included.
-  const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
-  const shown = draft ?? saved;
-  const unsaved = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
   const exporting = video.active_job?.kind === "render";
   const frozen = editor.locked || busy;
+  const pending = unsaved || video.mp4_outdated;
 
-  function change(index: number, part: Partial<UploadText>) {
-    setDraft({ ...shown, texts: shown.texts.map((one, at) => (at === index ? { ...one, ...part } : one)) });
+  function change(index: number, next: UploadText) {
+    onChange(texts.map((one, at) => (at === index ? next : one)));
   }
 
   async function exportVideo() {
     setBusy(true);
     try {
       if (unsaved) {
-        editor.onSaved(await api<VideoDetail>(`/videos/${video.id}/mp4-texts`, "PUT", draft));
+        const kept = texts.filter((one) => one.text.trim());
+        editor.onSaved(await api<VideoDetail>(`/videos/${video.id}/mp4-texts`, "PUT", { texts: kept }));
       }
-      setDraft(null);
+      onChange(null);
       await onExport();
     } catch (err) {
       message.error(errorMessage(err));
@@ -60,8 +80,17 @@ export default function UploadEdit({ video, onExport }: { video: VideoDetail; on
     <Flex vertical gap={16} style={{ flex: "1 1 320px", minWidth: 0 }} data-testid="upload-edit">
       <Card size="small" title="Chữ trên video">
         <Flex vertical gap={12} align="stretch">
-          {shown.texts.map((one, index) => (
-            <Flex vertical gap={6} key={index} data-testid="upload-text">
+          {texts.map((one, index) => (
+            <Flex
+              vertical
+              gap={6}
+              key={index}
+              data-testid="upload-text"
+              onFocus={(event) => {
+                // Only on coming into the row, not on moving between its fields.
+                if (!event.currentTarget.contains(event.relatedTarget)) onFocusText(one.start);
+              }}
+            >
               <Input.TextArea
                 aria-label={`Chữ ${index + 1}`}
                 autoSize={{ minRows: 1, maxRows: 4 }}
@@ -69,40 +98,59 @@ export default function UploadEdit({ video, onExport }: { video: VideoDetail; on
                 placeholder="Ví dụ: Giá chỉ *99k*"
                 value={one.text}
                 disabled={frozen}
-                onChange={(event) => change(index, { text: event.target.value })}
+                onChange={(event) => change(index, { ...one, text: event.target.value })}
               />
+              {previews[one.text]?.error && (
+                <Typography.Text type="danger" style={{ fontSize: 12 }}>
+                  {previews[one.text].error}
+                </Typography.Text>
+              )}
               <Flex wrap gap={8} align="center">
                 <Segmented
                   aria-label={`Vị trí chữ ${index + 1}`}
-                  options={POSITIONS}
-                  value={one.position}
+                  options={
+                    one.x === undefined ? POSITIONS : [...POSITIONS, { value: "dragged" as const, label: "Đã kéo" }]
+                  }
+                  value={one.x === undefined ? one.position : "dragged"}
                   disabled={frozen}
-                  onChange={(position) => change(index, { position })}
+                  onChange={(position) => {
+                    if (position === "dragged") return;
+                    // A place picked here takes over from where the box was dragged.
+                    change(index, {
+                      text: one.text,
+                      start: one.start,
+                      end: one.end,
+                      position: position as UploadText["position"],
+                    });
+                  }}
                 />
                 <InputNumber
                   aria-label={`Chữ ${index + 1} hiện từ giây`}
-                  prefix="Từ"
-                  suffix="s"
+                  prefix="Từ giây"
                   min={0}
-                  max={90}
+                  max={MAX_SECONDS}
                   step={0.5}
                   value={one.start}
                   disabled={frozen}
-                  style={{ width: 110 }}
-                  onChange={(start) => change(index, { start: start ?? 0 })}
+                  style={{ width: 140 }}
+                  onChange={(value) => {
+                    const start = value ?? 0;
+                    change(index, { ...one, start, end: endAfter(start, lasting(one)) });
+                    onFocusText(start);
+                  }}
                 />
                 <InputNumber
-                  aria-label={`Chữ ${index + 1} hiện đến giây`}
-                  prefix="Đến"
+                  aria-label={`Chữ ${index + 1} tự tắt sau`}
+                  prefix="Tắt sau"
                   suffix="s"
-                  placeholder="hết"
+                  placeholder="không"
                   min={0.5}
-                  max={90}
+                  max={MAX_SECONDS}
                   step={0.5}
-                  value={one.end}
+                  value={lasting(one)}
                   disabled={frozen}
-                  style={{ width: 120 }}
-                  onChange={(end) => change(index, { end })}
+                  style={{ width: 150 }}
+                  onChange={(seconds) => change(index, { ...one, end: endAfter(one.start, seconds) })}
                 />
                 <Button
                   type="text"
@@ -110,37 +158,25 @@ export default function UploadEdit({ video, onExport }: { video: VideoDetail; on
                   icon={<DeleteOutlined />}
                   aria-label={`Bỏ chữ ${index + 1}`}
                   disabled={frozen}
-                  onClick={() => setDraft({ ...shown, texts: shown.texts.filter((_, at) => at !== index) })}
+                  onClick={() => onChange(texts.filter((_, at) => at !== index))}
                 />
               </Flex>
             </Flex>
           ))}
-          <Flex wrap gap={8} align="center" justify="space-between">
-            <Button
-              icon={<PlusOutlined />}
-              disabled={frozen || shown.texts.length >= MAX_TEXTS}
-              onClick={() =>
-                setDraft({ ...shown, texts: [...shown.texts, { text: "", position: "top", start: 0, end: null }] })
-              }
-            >
-              Thêm chữ
-            </Button>
-            {shown.texts.length > 0 && (
-              <Select
-                aria-label="Kiểu chữ"
-                options={STYLES}
-                value={shown.style}
-                disabled={frozen}
-                style={{ width: 200 }}
-                onChange={(style) => setDraft({ ...shown, style })}
-              />
-            )}
-          </Flex>
+          <Button
+            icon={<PlusOutlined />}
+            disabled={frozen || texts.length >= MAX_TEXTS}
+            style={{ alignSelf: "flex-start" }}
+            onClick={() => onChange([...texts, { text: "", position: "top", start: 0, end: NEW_TEXT_SECONDS }])}
+          >
+            Thêm chữ
+          </Button>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            Xuống dòng để ngắt dòng; bọc *dấu sao* quanh chữ cần tô màu nổi.
+            Xuống dòng để ngắt dòng; bọc *dấu sao* quanh chữ cần tô màu nổi. Để trống “Tắt sau” thì chữ ở tới hết video.
           </Typography.Text>
         </Flex>
       </Card>
+      <UploadTextSettings video={video} />
       <Card size="small" title="Nhạc nền">
         <Flex vertical gap={8}>
           <MusicCard video={video} />
@@ -168,29 +204,37 @@ export default function UploadEdit({ video, onExport }: { video: VideoDetail; on
           )}
         </Flex>
       </Card>
-      {exporting ? (
-        <Flex gap={8} align="center" data-testid="upload-exporting">
-          <Spin size="small" />
-          <Typography.Text>Đang xuất video…</Typography.Text>
-        </Flex>
-      ) : (
-        <Flex vertical gap={6} align="flex-start">
-          <Button
-            type="primary"
-            icon={<VideoCameraOutlined />}
-            loading={busy}
-            disabled={editor.locked || (!unsaved && !video.mp4_outdated)}
-            onClick={() => void exportVideo()}
-          >
-            Xuất video
-          </Button>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {unsaved || video.mp4_outdated
-              ? "Video bên cạnh chưa có thay đổi mới: bấm “Xuất video”, xem lại rồi duyệt."
-              : "Thêm hoặc sửa chữ, nhạc rồi bấm “Xuất video”."}
-          </Typography.Text>
-        </Flex>
-      )}
+      {/* In view however far the settings are scrolled. */}
+      <Flex
+        vertical
+        gap={6}
+        align="flex-start"
+        style={{ position: "sticky", bottom: 0, zIndex: 2, padding: "8px 0", background: COLORS.layout }}
+      >
+        {exporting ? (
+          <Flex gap={8} align="center" data-testid="upload-exporting">
+            <Spin size="small" />
+            <Typography.Text>Đang xuất video…</Typography.Text>
+          </Flex>
+        ) : (
+          <>
+            <Button
+              type="primary"
+              icon={<VideoCameraOutlined />}
+              loading={busy}
+              disabled={editor.locked || !pending}
+              onClick={() => void exportVideo()}
+            >
+              Xuất video
+            </Button>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {pending
+                ? "Thay đổi chưa được xuất: bấm “Xuất video”, xem “Bản đã xuất” rồi duyệt."
+                : "Thêm hoặc sửa chữ, nhạc rồi bấm “Xuất video”."}
+            </Typography.Text>
+          </>
+        )}
+      </Flex>
     </Flex>
   );
 }

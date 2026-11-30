@@ -2,8 +2,9 @@
 change the app makes to a video built elsewhere. The file's own picture and sound stay; boxes of text are laid over
 the picture for their seconds and a song is mixed under the sound.
 
-Boxes are drawn on the 1080×1920 template and scaled to the video's own size. Without text the picture is copied
-untouched, so adding only music takes seconds and loses nothing.
+A box is drawn as a title scene's is (the video's title look, size, case and font), on the 1080×1920 template, then
+scaled to the video's own size. Without text the picture is copied untouched, so adding only music takes seconds and
+loses nothing.
 """
 
 from dataclasses import dataclass
@@ -14,14 +15,12 @@ from PIL import Image
 from . import ffmpeg
 from .errors import InputError
 from .graph import AUDIO_RATE, MUSIC_FADE_SECONDS
-from .layout import DEFAULT_PROFILE, FRAME_HEIGHT, FRAME_WIDTH, PROFILES
+from .layout import FRAME_HEIGHT, FRAME_WIDTH, Profile, place_box
 from .markup import MarkupError, parse_scene_text
-from .textbox import PALETTES, BoxStyle, TextFitError, TextLayout, layout_text, render_box
+from .options import DEFAULT_OPTIONS, RenderOptions
+from .textbox import TextFitError, layout_sized, render_box
 
 POSITIONS = ("top", "middle", "bottom")
-# The box styles a member may pick (textbox.PALETTES): yellow box, white box, outlined letters without a box.
-STYLES = ("yellow", "white", "none")
-BOX = BoxStyle(max_size=84, min_size=48, max_lines=5)
 
 
 @dataclass(frozen=True)
@@ -30,24 +29,34 @@ class Overlay:
     position: str = "top"
     start: float = 0.0
     end: float | None = None  # None: until the video ends
+    # Where a member dragged the box (its centre on the template); both None: `position` decides.
+    x: int | None = None
+    y: int | None = None
 
 
-def fit_text(text: str, profile: str = DEFAULT_PROFILE) -> TextLayout:
+def draw_text(text: str, options: RenderOptions = DEFAULT_OPTIONS) -> Image.Image:
     """The box a text is drawn in; raises InputError with the reason when it cannot be drawn."""
     try:
-        return layout_text(parse_scene_text(text), BOX, max_width=PROFILES[profile].text_width)
+        lines = parse_scene_text(text, options.title_text_case)
+        width = options.profile.text_width
+        layout = layout_sized(lines, options.title_text_size, True, options.text_font, width)
     except (MarkupError, TextFitError) as err:
         raise InputError(str(err)) from None
+    return render_box(layout, options.title_palette())
 
 
-def _top(position: str, height: int, profile: str) -> int:
-    """Where a box of `height` starts on the template, inside the places the apps leave clear (layout.py)."""
-    places = PROFILES[profile]
-    if position == "top":
-        return places.text_top_min
-    if position == "bottom":
-        return max(places.text_top_min, places.subtitle_bottom - height)
-    return max(places.text_top_min, (FRAME_HEIGHT - height) // 2)
+def corner(overlay: Overlay, size: tuple[int, int], profile: Profile) -> tuple[int, int]:
+    """The box's top-left corner on the template, inside the places the apps leave clear (layout.place_box)."""
+    width, height = size
+    if overlay.x is not None and overlay.y is not None:
+        centre = (overlay.x, overlay.y)
+    elif overlay.position == "middle":
+        centre = (FRAME_WIDTH // 2, FRAME_HEIGHT // 2)
+    elif overlay.position == "bottom":
+        centre = (FRAME_WIDTH // 2, profile.subtitle_bottom - height // 2)
+    else:
+        centre = None
+    return place_box(width, height, centre, False, profile)
 
 
 def _facts(ffprobe: str, source: Path) -> tuple[int, int, float, bool]:
@@ -70,13 +79,12 @@ def _facts(ffprobe: str, source: Path) -> tuple[int, int, float, bool]:
     return width, height, seconds, any(one.get("codec_type") == "audio" for one in streams)
 
 
-def _box_picture(overlay: Overlay, style: str, profile: str, size: tuple[int, int], path: Path) -> tuple[int, int]:
+def _box_picture(overlay: Overlay, options: RenderOptions, size: tuple[int, int], path: Path) -> tuple[int, int]:
     """Draw the overlay's box at the video's scale into `path`; returns its top-left corner on the video."""
     width, height = size
-    box = render_box(fit_text(overlay.text, profile), PALETTES[style])
+    box = draw_text(overlay.text, options)
+    left, top = corner(overlay, box.size, options.profile)
     scale = min(width / FRAME_WIDTH, height / FRAME_HEIGHT)
-    left = (FRAME_WIDTH - box.width) / 2
-    top = _top(overlay.position, box.height, profile)
     scaled = box.resize((max(1, round(box.width * scale)), max(1, round(box.height * scale))), Image.LANCZOS)
     scaled.save(path)
     return (
@@ -90,15 +98,12 @@ def finish_mp4(
     output: Path,
     work_dir: Path,
     overlays: list[Overlay],
-    style: str = "yellow",
+    options: RenderOptions = DEFAULT_OPTIONS,
     music: Path | None = None,
     music_volume: float = 0.25,
     music_start: float = 0.0,
-    profile: str = DEFAULT_PROFILE,
 ) -> Path:
     """`source` with the overlays drawn over it and the music mixed under its sound, written to `output`."""
-    if style not in STYLES:
-        raise InputError(f"Không có kiểu chữ “{style}”")
     if any(one.position not in POSITIONS for one in overlays):
         raise InputError("Vị trí chữ phải là trên, giữa hoặc dưới")
     tools = ffmpeg.find_tools()
@@ -111,7 +116,7 @@ def finish_mp4(
     shown = [one for one in overlays if one.start < seconds]
     for index, overlay in enumerate(shown):
         picture = work_dir / f"text-{index:02d}.png"
-        x, y = _box_picture(overlay, style, profile, (width, height), picture)
+        x, y = _box_picture(overlay, options, (width, height), picture)
         argv += ["-i", str(picture)]
         end = seconds if overlay.end is None else min(overlay.end, seconds)
         chains.append(

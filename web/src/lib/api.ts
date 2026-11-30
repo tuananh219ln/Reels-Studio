@@ -552,12 +552,14 @@ export type VideoUpload = {
   via: string;
   app: string;
   note: string | null;
-  /** The words laid over the file at "Xuất video", and their style. */
+  /** The words laid over the file at "Xuất video", drawn in the video's title look. */
   texts: UploadText[];
-  text_style: UploadTextStyle;
+  /** The file as it was sent, played under the previewed texts. */
+  source_url: string;
 };
 
-export type UploadTextStyle = "yellow" | "white" | "none";
+/** One text's box as it will be drawn: its picture, size on the 1080×1920 frame and the edges it keeps to. */
+export type UploadTextPreview = { image: string; width: number; height: number; area: TextArea };
 
 export type UploadText = {
   text: string;
@@ -565,6 +567,9 @@ export type UploadText = {
   start: number;
   /** Null: until the video ends. */
   end: number | null;
+  /** Where its box was dragged (its centre on the 1080×1920 frame); absent: `position` decides. */
+  x?: number;
+  y?: number;
 };
 
 export type VideoDetail = VideoRow & {

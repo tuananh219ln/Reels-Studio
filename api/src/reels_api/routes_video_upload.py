@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session as DbSession
 
@@ -17,7 +18,7 @@ from .models import Session, Video
 from .sessions import current_member
 from .storage import DirectoryStorage, get_storage
 from .uploads import file_label
-from .videos import video_payload
+from .videos import video_not_found, video_payload
 
 router = APIRouter(prefix="/api/videos")
 
@@ -47,11 +48,17 @@ class OverlayBody(BaseModel):
     position: Literal["top", "middle", "bottom"] = "top"
     start: float = Field(default=0, ge=0, le=upload_mp4.MAX_SECONDS)
     end: float | None = Field(default=None, gt=0, le=upload_mp4.MAX_SECONDS)
+    # Where the box was dragged, its centre on the 1080×1920 template.
+    x: int | None = Field(default=None, ge=0, le=1080)
+    y: int | None = Field(default=None, ge=0, le=1920)
 
 
 class TextsBody(BaseModel):
     texts: list[OverlayBody] = Field(max_length=10)
-    style: Literal["yellow", "white", "none"] = "yellow"
+
+
+class PreviewBody(BaseModel):
+    text: str = Field(max_length=200)
 
 
 class ReplaceUrlBody(BaseModel):
@@ -195,4 +202,32 @@ def set_texts(
 ) -> dict:
     """The words laid over the video at the next "Xuất video"."""
     texts = [item.model_dump() for item in body.texts]
-    return result(db, upload_mp4.set_texts(db, video_id, texts, body.style))
+    return result(db, upload_mp4.set_texts(db, video_id, texts))
+
+
+@router.post("/{video_id}/mp4-text-preview")
+def preview_text(
+    video_id: int, body: PreviewBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+) -> dict:
+    """A text's box as it will be drawn, saved or not."""
+    video = db.get(Video, video_id)
+    if video is None:
+        raise video_not_found()
+    return upload_mp4.text_preview(video, body.text)
+
+
+@router.get("/{video_id}/source.mp4")
+def source_file(
+    video_id: int,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> FileResponse:
+    """The file as it was sent, without the texts and music: what the page previews them over."""
+    video = db.get(Video, video_id)
+    if video is None:
+        raise video_not_found()
+    key = (video.source_mp4 or {}).get("storage_key")
+    if not upload_mp4.is_upload(video) or not key or not storage.exists(key):
+        raise ApiError(404, "no_mp4", "Không thấy file MP4 gốc, hãy bấm “Thay MP4” để tải lên lại")
+    return FileResponse(storage.path(key), media_type="video/mp4")
