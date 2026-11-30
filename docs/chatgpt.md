@@ -57,7 +57,11 @@ service:
    teammates', each row saying `created_by` and `mine`); `video_id` puts the products of the video's topic
    group first. A Page takes only its owner's products
    ([decision](decisions/2026-11-30-product-owner-per-page.md)): attaching, queueing or posting a teammate's on it is
-   refused (`product_owner_mismatch`).
+   refused (`product_owner_mismatch`). "Do the next N": `todo="video"` or `todo="photo"` lists only the member's own
+   ready products with none of that kind yet, highest commission first, each with the sheet's `hook`, `benefits` and
+   `note` ([decision](decisions/2026-11-30-content-from-products.md)). For a photo post, `create_product_article`
+   drafts it from the product (no AI cost; an empty caption is the assistant's to write with `update_article`, then
+   `add_article_composite`), and `set_article_products` changes an article's products.
    Shopee's "Custom Link" by Excel has three tools ([guide](../api/src/reels_api/guides/custom-link.md)):
    `list_custom_link_products` (a group's approved products the member added that still lack an affiliate
    link: the product pages and the `sub_id1` code of the Page the orders are measured to; `fanpage_id` when the
@@ -381,7 +385,7 @@ member one line per result. See [the decision](decisions/2026-11-13-auto-approve
 
 ## Articles ("Bài viết")
 
-Nine tools ([the decision](decisions/2026-11-24-mcp-articles.md)) run an article from draft to post through the web's
+Nine tools ([the decision](decisions/2026-11-24-mcp-articles.md)), and the two product ones above, run an article from draft to post through the web's
 own routes (`routes_articles`), so the same checks, locks and jobs apply: `list_articles`, `get_article`,
 `create_article` (the assistant's own caption, at most 5 hashtags, no AI cost), `update_article`, `add_article_image`
 (a link or a library photo id; up to 10), `add_article_text_card` ("Thẻ chữ"), `add_article_composite` ("Ảnh ghép chữ + ảnh": one 4:5 photo, the hook band over the dish photo), `delete_article` (the creator; a posted

@@ -1343,7 +1343,7 @@ class PageComment(Base):
     publication: Mapped[Publication] = relationship()
 
 
-ARTICLE_KINDS = ("kien_thuc", "meo", "cau_hoi", "canh_bao", "tra_loi_binh_luan", "checklist")
+ARTICLE_KINDS = ("kien_thuc", "meo", "cau_hoi", "canh_bao", "tra_loi_binh_luan", "checklist", "san_pham")
 # Where an article's photo came from (article_images.source).
 ARTICLE_IMAGE_SOURCES = ("upload", "link", "stock", "library", "ai", "text_card", "composite")
 ARTICLE_IMAGE_ASPECTS = ("1:1", "4:5", "1.91:1")

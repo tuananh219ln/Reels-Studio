@@ -24,6 +24,7 @@ from . import (
     knowledge,
     pinned,
     post_comments,
+    product_content,
     product_owners,
     shopee,
 )
@@ -274,7 +275,11 @@ def _video_count(db: DbSession, product_ids: list[int]) -> dict[int, int]:
     )
 
 
-def _payload(product: AffiliateProduct, video_count: int | None = None) -> dict:
+def _payload(product: AffiliateProduct, video_count: int | None = None, content: dict | None = None) -> dict:
+    if content is None:
+        session = object_session(product)
+        found = product_content.states(session, [product.id]) if session and product.id else {}
+        content = found.get(product.id, dict.fromkeys(product_content.KINDS, "none"))
     if video_count is None:
         session = object_session(product)
         video_count = _video_count(session, [product.id]).get(product.id, 0) if session and product.id else 0
@@ -311,7 +316,11 @@ def _payload(product: AffiliateProduct, video_count: int | None = None) -> dict:
         "hook": product.hook,
         "benefits": product.benefits,
         "paused": affiliate.paused(product),
-        "link_change_waiting": bool(product.pending_link) and not product.pending_link.get("dismissed"),
+        "link_change_waiting": product_content.link_waiting(product),
+        # What was made from it (product_content.STATES), and whether new content may be made now.
+        "video_state": content["video"],
+        "photo_state": content["photo"],
+        "ready_for_content": product_content.problem(product) is None,
         "status": product.status,
         "checked_at": product.checked_at.isoformat() if product.checked_at else None,
         "checked_by": product.checked_by.name if product.checked_by else None,
@@ -796,8 +805,9 @@ def list_products(
     db: DbSession = Depends(get_db),
 ) -> list[dict]:
     products = _ranked(db, topic_id, status, q, platform)
-    counts = _video_count(db, [product.id for product in products])
-    return [_payload(product, counts.get(product.id, 0)) for product in products]
+    ids = [product.id for product in products]
+    counts, made = _video_count(db, ids), product_content.states(db, ids)
+    return [_payload(product, counts.get(product.id, 0), made[product.id]) for product in products]
 
 
 @router.get("/options")
