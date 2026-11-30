@@ -240,8 +240,21 @@ export default function Products() {
           all: table.data?.counts.all ?? 0,
           ready: table.data?.ready_for_comments ?? 0,
           waiting: table.data?.waiting_link ?? 0,
+          drafts: (table.data?.counts.need_info ?? 0) + (table.data?.counts.pending ?? 0),
         }
-      : { all: boardRows.length, ready: lanes.ready.length, waiting: lanes.link.length };
+      : {
+          all: boardRows.length,
+          ready: lanes.ready.length,
+          waiting: lanes.link.length,
+          drafts: lanes.fill.length + lanes.waiting.length,
+        };
+  /** What keeps the rest of the list out of comments. */
+  const left = [
+    progress.waiting > 0 && `còn ${progress.waiting} món chưa có link`,
+    progress.drafts > 0 && `còn ${progress.drafts} món chưa duyệt`,
+  ]
+    .filter(Boolean)
+    .join(", ");
   const listed = view === "table" ? (table.data?.listed ?? 0) : all.length;
   // "Xuất danh sách (CSV)" follows the group, platform and search, and the tab as far as the api knows it (draft or approved).
   const exportQuery = [
@@ -456,8 +469,8 @@ export default function Products() {
           <Typography.Text strong>
             {progress.ready} / {progress.all} sẵn sàng dùng trong bình luận
           </Typography.Text>
-          <Typography.Text type={progress.waiting > 0 ? "warning" : "secondary"}>
-            {progress.waiting > 0 ? `còn ${progress.waiting} món chưa có link` : "mọi món đã duyệt đều có link"}
+          <Typography.Text type={left ? "warning" : "secondary"}>
+            {left || (progress.all > 0 && "tất cả đã sẵn sàng")}
           </Typography.Text>
         </Flex>
         <Progress
