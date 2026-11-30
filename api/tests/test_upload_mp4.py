@@ -238,6 +238,10 @@ def make_mp3(folder) -> bytes:
     return path.read_bytes()
 
 
+def silence_warned(video: dict) -> bool:
+    return any("âm thanh" in item["message"] for item in video["review"]["qc"]["items"])
+
+
 def export(an, db, video_id: int) -> dict:
     """Press "Xuất video", run the job as the worker would, and read the video back."""
     asked = an.post(f"/api/videos/{video_id}/render")
@@ -265,6 +269,7 @@ def test_texts_and_music_are_exported_over_the_sent_file_which_is_kept(an, db, t
     data = make_mp4(tmp_path, size="540x960", seconds=4, audio=False)
     video = send(an, db, data).json()
     source_key = db.get(Video, video["id"]).mp4_key
+    assert silence_warned(video)
 
     saved = words(an, video["id"], {"text": "Mua ngay", "position": "bottom", "start": 1, "end": 3})
     assert saved.status_code == 200, saved.text
@@ -275,7 +280,7 @@ def test_texts_and_music_are_exported_over_the_sent_file_which_is_kept(an, db, t
 
     done = export(an, db, video["id"])
     assert done["mp4_outdated"] is False and done["media_info"]["has_audio"] is True
-    assert not any("âm thanh" in warning for warning in done["warnings"])
+    assert not silence_warned(done)
     row = db.get(Video, video["id"])
     assert row.mp4_key != source_key and row.source_mp4["storage_key"] == source_key
     assert storage.path(source_key).read_bytes() == data
