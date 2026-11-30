@@ -1153,9 +1153,6 @@ steps open the status card or the products block on its tab, the QC chip its pop
     tooltip says that saved link goes in the comment of a Page without its own Shopee account) and how many videos
     carry it; rating and sales, commission per order with its rate and price, status and "Link" ("Có link" with a copy
     button, or yellow "Chưa có link"), with the same row actions.
-    A row of mine ready for content also has "Tạo bài ảnh" and "Tạo video nháp" (each opens the draft; a product that
-    has one asks first), and ticked rows have both with their count (one draft each, at most 20, then a list of what
-    came of each) beside "Sao chép lệnh làm video cho Claude" ([decision](decisions/2026-11-30-product-video-draft.md)).
     Only the member who made a group adds products to it ([decision](decisions/2026-11-25-group-owner-adds-products.md)):
     "Thêm sản phẩm" and "Nhập file" are disabled, with the reason on hover, in a group of someone else, and the drawer below
     lists only the groups (and their Pages) the member may add to.
@@ -1656,8 +1653,12 @@ A third kind, outside the two below and never a group's "Kiểu video": a finish
 an optional idea of the group that has no video yet, title, caption, hashtags, a drop zone and a progress bar) and on every
 plan idea without a video (the group and idea fixed). The list tags it "MP4 tải lên" and filters by "Kiểu video". Its page
 shows the MP4's player, "1080×1920 · 27,4s · có tiếng", "Tải lên bởi … · dd/mm hh:mm", the sender's note and "Thay MP4"
-(until it is posted) in place of the scenes; it has no render, "Kiểu video", voice, music, text or template, no "Thiết lập"
-tab, and "Đăng bài" is the same as for any video, behind the same "Duyệt".
+(until it is posted) in place of the scenes; it has no "Kiểu video", voice or template and no "Thiết lập" tab, and "Đăng
+bài" is the same as for any video, behind the same "Duyệt". Beside the player
+([UploadEdit](../web/src/components/video/UploadEdit.tsx), never in view mode): "Chữ trên video" (rows of text, "Trên /
+Giữa / Dưới", "Từ" and "Đến" seconds, one "Kiểu chữ" for all, "Thêm chữ"), "Nhạc nền" (the music panel, plus "Phát bài
+nhạc từ giây") and "Xuất video", enabled only with a change not yet exported; "Đang xuất video…" while its job runs
+([decision](decisions/2026-11-30-upload-text-music.md)).
 
 ### Video Modes ("Kiểu video")
 

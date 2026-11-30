@@ -94,6 +94,8 @@ def qc_report(db: DbSession, video: Video, checks: Checks | None = None) -> dict
 
         if not video.name:
             add("TITLE_EMPTY", "blocker", "Video chưa có tiêu đề")
+        if video.rendered_signature != render_signature(video, None, []):
+            add("RENDER_OUTDATED", "blocker", "Chữ hoặc nhạc đã đổi, hãy bấm “Xuất video” rồi duyệt")
         for text in upload_warnings(db, video):
             add("MP4_QC", "warn", text)
         return {"passed": not items, "items": items}

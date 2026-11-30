@@ -568,7 +568,7 @@ export default function VideoPage() {
   }
 
   const viewing = editing === false;
-  // "MP4 tải lên": a finished MP4 sent in whole. No scenes, no render, no voice, music or text settings.
+  // "MP4 tải lên": a finished MP4 sent in whole. No scenes or settings: only words and music over it.
   const upload = video?.mode === "upload";
   const job = video.active_job;
   const failed = video.failed_job;
@@ -1026,7 +1026,10 @@ export default function VideoPage() {
             />
           }
         >
-          <UploadedMp4 video={video} onReplaced={receive} />
+          {/* Never in view mode: adding words and music is all this page is for. */}
+          <EditorContext.Provider value={postEditor}>
+            <UploadedMp4 video={video} onReplaced={receive} onExport={render} />
+          </EditorContext.Provider>
         </SideLayout>
       ) : !video.has_script ? (
         !job &&

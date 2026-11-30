@@ -61,6 +61,7 @@ from . import (
     stock_clips,
     text_looks,
     tts,
+    upload_mp4,
     video_options,
     voice_format,
     youtube_meta,
@@ -335,8 +336,9 @@ def _enqueue(
 
 
 def _ensure_renderable(db: DbSession, video: Video) -> None:
-    if video.mode == "upload":
-        raise ApiError(409, "upload_video", "Video “MP4 tải lên” đã có MP4 hoàn chỉnh, không render lại")
+    if video.mode == "upload":  # "Xuất video": its texts and music over the sent file
+        upload_mp4.ensure_exportable(db, video)
+        return
     if not video.has_script:
         raise ApiError(409, "no_script", "Video chưa có kịch bản")
     media_cleanup.ensure_media(video, "render")

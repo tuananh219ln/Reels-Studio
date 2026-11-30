@@ -122,7 +122,7 @@ export default function ImportMp4Modal({
         <Typography.Paragraph type="secondary">
           {replacing
             ? "File mới thay file cũ; caption, hashtag và ý tưởng giữ nguyên. Video cần được duyệt lại."
-            : `File MP4 đã dựng xong (tối đa ${MAX_MB} MB) được dùng nguyên để đăng, Studio không dựng lại.`}
+            : `File MP4 đã dựng xong (tối đa ${MAX_MB} MB) được giữ nguyên; cần thì thêm chữ, nhạc ở trang video.`}
         </Typography.Paragraph>
         {failure && (
           <Alert type="error" showIcon message={failure} style={{ marginBottom: 12 }} data-testid="import-mp4-error" />

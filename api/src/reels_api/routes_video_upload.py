@@ -4,6 +4,7 @@ the plan link and the gate live in upload_mp4.py (docs/decisions/2026-11-26-uplo
 import json
 import tempfile
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from pydantic import BaseModel, Field
@@ -39,6 +40,18 @@ class UploadFields(BaseModel):
 
 class FromUrlBody(UploadFields):
     source_url: str = Field(max_length=2000)
+
+
+class OverlayBody(BaseModel):
+    text: str = Field(max_length=200)
+    position: Literal["top", "middle", "bottom"] = "top"
+    start: float = Field(default=0, ge=0, le=upload_mp4.MAX_SECONDS)
+    end: float | None = Field(default=None, gt=0, le=upload_mp4.MAX_SECONDS)
+
+
+class TextsBody(BaseModel):
+    texts: list[OverlayBody] = Field(max_length=10)
+    style: Literal["yellow", "white", "none"] = "yellow"
 
 
 class ReplaceUrlBody(BaseModel):
@@ -174,3 +187,12 @@ def replace_source(
         path = save_upload(file, Path(folder)) if file is not None else download(source_url or "", Path(folder))
         video = upload_mp4.replace(db, storage, me, video_id, path, upload_note)
     return result(db, video)
+
+
+@router.put("/{video_id}/mp4-texts")
+def set_texts(
+    video_id: int, body: TextsBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+) -> dict:
+    """The words laid over the video at the next "Xuất video"."""
+    texts = [item.model_dump() for item in body.texts]
+    return result(db, upload_mp4.set_texts(db, video_id, texts, body.style))
