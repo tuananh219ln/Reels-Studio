@@ -1125,7 +1125,8 @@ steps open the status card or the products block on its tab, the QC chip its pop
     Page", then "Quy trình / Bảng" (the member's choice is kept in the browser; the table is the
     default), "Nhập / Xuất ▾" ("Nhập file (Lấy link hàng loạt)", "Xuất file Custom Link (Excel)" and "Nhập kết quả Shopee",
     both greyed until a group is chosen, then "Xuất danh sách (CSV)") and "Thêm sản phẩm". Under it the search,
-    the platform filter and a progress line ("38 / 50 sẵn sàng dùng trong bình luận", "còn 12 món chưa có link") with a
+    the platform filter and a progress line ("38 / 50 sẵn sàng dùng trong bình luận", then what keeps the rest out:
+    "còn 8 món chưa có link, còn 4 món chưa duyệt", or "tất cả đã sẵn sàng") with a
     bar. **Board:** four columns, each with its count and a hint: "1 · Cần điền" (drafts short on stars or sales, filled
     in on the card itself), "2 · Chờ duyệt" (with "Duyệt tất cả (N)"), "3 · Cần link" (approved Shopee products with no
     affiliate link, outlined in yellow, with "Xuất file Custom Link (N)", the group's approved products I added, and
@@ -1137,8 +1138,10 @@ steps open the status card or the products block on its tab, the QC chip its pop
     yellow, shop (with who added it when a teammate did, and the group when all groups show) and the row actions
     ("Sửa" as an icon, "Duyệt" / "Bỏ duyệt", "Xoá" as an icon). **Table** ("Bảng"): tabs "Tất cả", "Cần điền sao, lượt
     bán", "Chờ duyệt", "Đã duyệt" with counts and a "Chưa có link (N)" tick, products ranked by expected commission per
-    order, each row with its picture, name in bold on two lines, shop and type, its platform tag ("Tìm qua API" for
-    those Shopee's search found), its group when all groups show, "Người thêm: <tên>" ("bạn" for the member's own; its
+    order, each row with its picture, name in bold on two lines, shop and type (and its group when all groups show),
+    its platform tag, "Từ sheet" on a row of the member's Google Sheet or "Tìm qua API" on a Shopee item with no saved
+    link (as Shopee's search lists them; a file's rows have neither), "Kiểm tra loại shop" when the name says Mall and the
+    type does not, the note under the shop, "Người thêm: <tên>" ("bạn" for the member's own; its
     tooltip says that saved link goes in the comment of a Page without its own Shopee account) and how many videos
     carry it; rating and sales, commission per order with its rate and price, status and "Link" ("Có link" with a copy
     button, or yellow "Chưa có link"), with the same row actions.
