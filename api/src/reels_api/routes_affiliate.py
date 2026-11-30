@@ -304,10 +304,8 @@ def _payload(product: AffiliateProduct, video_count: int | None = None, content:
         "shop_type": product.shop_type,
         "shop_type_label": affiliate.SHOP_TYPES[product.platform][product.shop_type],
         "shop_review": affiliate.shop_review(product),
-        # Where the figures come from, for a tag on the row: the member's sheet, or Shopee's API (which saves no link).
-        "source": "sheet"
-        if product.sub_id2
-        else ("api" if product.shopee_item_id and product.offer_checked_at and not product.url else None),
+        # The row's tag: the member's sheet, or Shopee's search (a Shopee item with no saved link; a file saves one).
+        "source": "sheet" if product.sub_id2 else ("api" if product.shopee_item_id and not product.url else None),
         "rating": product.rating,
         "sold": product.sold,
         "price": product.price,

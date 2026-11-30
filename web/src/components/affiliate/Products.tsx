@@ -333,7 +333,9 @@ export default function Products() {
               )}
               {product.lookup === "failed" && <Typography.Text type="danger">{product.lookup_error}</Typography.Text>}
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {[product.shop_name, product.shop_type_label].filter(Boolean).join(" · ") || "—"}
+                {[product.shop_name, product.shop_type_label, topicId === undefined && product.topic]
+                  .filter(Boolean)
+                  .join(" · ") || "—"}
               </Typography.Text>
               {product.note && (
                 <Typography.Text type="secondary" ellipsis={{ tooltip: product.note }} style={{ fontSize: 12 }}>
@@ -356,7 +358,6 @@ export default function Products() {
                     </Tag>
                   </Tooltip>
                 )}
-                {topicId === undefined && <Typography.Text type="secondary">{product.topic}</Typography.Text>}
                 {product.sub_id2 && (
                   <Tag bordered={false} style={{ margin: 0 }}>
                     {product.sub_id1 ? `${product.sub_id1} · ${product.sub_id2}` : product.sub_id2}
@@ -659,6 +660,14 @@ export default function Products() {
   }
 
   const ready = lanes.ready.length;
+  const drafts = lanes.fill.length + lanes.waiting.length;
+  /** What keeps the rest of the list out of comments. */
+  const left = [
+    lanes.link.length > 0 && `còn ${lanes.link.length} món chưa có link`,
+    drafts > 0 && `còn ${drafts} món chưa duyệt`,
+  ]
+    .filter(Boolean)
+    .join(", ");
   const board = (
     <div
       data-testid="product-board"
@@ -849,8 +858,8 @@ export default function Products() {
           <Typography.Text strong>
             {ready} / {allRows.length} sẵn sàng dùng trong bình luận
           </Typography.Text>
-          <Typography.Text type={lanes.link.length > 0 ? "warning" : "secondary"}>
-            {lanes.link.length > 0 ? `còn ${lanes.link.length} món chưa có link` : "mọi món đã duyệt đều có link"}
+          <Typography.Text type={left ? "warning" : "secondary"}>
+            {left || (allRows.length > 0 && "tất cả đã sẵn sàng")}
           </Typography.Text>
         </Flex>
         <Progress
