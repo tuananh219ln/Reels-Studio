@@ -55,7 +55,9 @@ service:
 1. `list_affiliate_products` finds the team's Shopee/TikTok Shop products (name, price, commission,
    photo and links), approved ones by default and only those the member added (`whose="all"` adds
    teammates', each row saying `created_by` and `mine`); `video_id` puts the products of the video's topic
-   group first.
+   group first. A Page takes only its owner's products
+   ([decision](decisions/2026-11-30-product-owner-per-page.md)): attaching, queueing or posting a teammate's on it is
+   refused (`product_owner_mismatch`).
    Shopee's "Custom Link" by Excel has three tools ([guide](../api/src/reels_api/guides/custom-link.md)):
    `list_custom_link_products` (a group's approved products the member added that still lack an affiliate
    link: the product pages and the `sub_id1` code of the Page the orders are measured to; `fanpage_id` when the

@@ -34,6 +34,7 @@ import {
   Popconfirm,
   Progress,
   Segmented,
+  Select,
   Space,
   Table,
   Tag,
@@ -118,6 +119,8 @@ export default function Products() {
   const [search, setSearch] = useUrlChoice<string>("q", "");
   const [topicParam, setTopicParam] = useUrlId("group");
   const [platformParam, setPlatformParam] = useUrlChoice<string | null>("platform", null);
+  // "Kho của": a member's id or "all"; null until chosen.
+  const [ownerParam, setOwnerParam] = useUrlChoice<string | null>("owner", null);
   const q = search;
   const topicId = topicParam ?? undefined;
   const platform = platformParam ?? undefined;
@@ -199,9 +202,20 @@ export default function Products() {
 
   useEffect(loadOptions, [loadOptions]);
 
-  // The whole list of the group: new rows are only the group maker's, so there is no "Tôi thêm / Cả đội" here (decision
-  // 2026-11-25); each row says who added it.
-  const allRows = products;
+  // "Kho của": a Page takes only its owner's products (decision 2026-11-30), so the list is read one member's stock at
+  // a time. It starts on mine once I have a product here, else on everyone's; the counts follow it.
+  const hasMine = products.some((product) => product.created_by_id === me.id);
+  const owner =
+    ownerParam === "all" ? undefined : ownerParam !== null ? Number(ownerParam) : hasMine ? me.id : undefined;
+  const teammates = [...new Map(products.map((product) => [product.created_by_id, product.created_by]))]
+    .filter(([id]) => id !== me.id)
+    .sort(([, a], [, b]) => a.localeCompare(b, "vi"));
+  const ownerOptions = [
+    { value: String(me.id), label: "Kho của tôi" },
+    ...teammates.map(([id, name]) => ({ value: String(id), label: `Kho của ${name}` })),
+    { value: "all", label: "Mọi kho" },
+  ];
+  const allRows = owner === undefined ? products : products.filter((product) => product.created_by_id === owner);
   const stageCounts = Object.fromEntries(
     STAGES.map(({ value }) => [
       value,
@@ -212,7 +226,11 @@ export default function Products() {
   const shown = noLink ? staged.filter((product) => !product.url) : staged;
   const withoutLink = allRows.filter((product) => !product.url).length;
   // "Xuất danh sách (CSV)" follows the group, platform and search, and the stage as far as the api knows it (draft or approved).
-  const exportQuery = [query, stage === "approved" ? "status=approved" : stage === "all" ? "" : "status=draft"]
+  const exportQuery = [
+    query,
+    stage === "approved" ? "status=approved" : stage === "all" ? "" : "status=draft",
+    owner === undefined ? "" : `owner_id=${owner}`,
+  ]
     .filter(Boolean)
     .join("&");
   const open = options.topics.find((topic) => topic.id === topicId);
@@ -708,6 +726,16 @@ export default function Products() {
         </Space>
       </Flex>
       <Flex wrap gap={12} align="center">
+        <Select
+          aria-label="Kho của"
+          value={owner === undefined ? "all" : String(owner)}
+          onChange={(value) => {
+            setOwnerParam(value);
+            setTicked([]);
+          }}
+          options={ownerOptions}
+          style={{ width: 220 }}
+        />
         <Input
           aria-label="Tìm theo sản phẩm hoặc shop"
           prefix={<SearchOutlined />}

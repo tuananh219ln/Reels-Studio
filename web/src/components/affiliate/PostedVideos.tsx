@@ -282,8 +282,14 @@ export default function PostedVideos() {
         `${product.name} (~${product.expected_commission.toLocaleString("vi-VN")}đ)` +
         (product.created_by_id === me.id ? "" : `, người thêm: ${product.created_by}`),
     });
+    // Facebook: only my own stock, as I post to my own Pages and a Page takes its owner's products (decision
+    // 2026-11-30). TikTok Shop products go in no comment, so the team's are offered.
     const free = approved.filter(
-      (product) => !attached.has(product.id) && product.problems.length === 0 && product.platform === wanted,
+      (product) =>
+        !attached.has(product.id) &&
+        product.problems.length === 0 &&
+        product.platform === wanted &&
+        (wanted === "tiktok_shop" || product.created_by_id === me.id),
     );
     // The video's own group first: its products were picked for this kind of video.
     const own = free.filter((product) => product.knowledge_topic_id === video.knowledge_topic_id);
@@ -326,7 +332,11 @@ export default function PostedVideos() {
             disabled={saving === video.id}
             value={null}
             options={choices}
-            notFoundContent="Không còn sản phẩm đã duyệt nào"
+            notFoundContent={
+              wanted === "tiktok_shop"
+                ? "Không còn sản phẩm đã duyệt nào"
+                : "Không còn sản phẩm đã duyệt nào trong kho của bạn"
+            }
             onChange={(id) => void attach(video, [...ids, id])}
             popupMatchSelectWidth={320}
             style={{ width: 160 }}

@@ -26,6 +26,7 @@ from . import (
     articles,
     fanpages,
     image_providers,
+    product_owners,
     remote_media,
     slot_comments,
 )
@@ -967,6 +968,8 @@ def publish(
     if fanpage is None or not fanpage.active:
         raise invalid("Hãy chọn một Fanpage đang dùng")
     ensure_page_owner(fanpage, me.user_id)
+    if wrong := product_owners.refusal(fanpage, article_posts.products_of(db, article.id)):
+        raise ApiError(409, "product_owner_mismatch", wrong)
     same_page, others = article_posts.repeats(db, article, fanpage.id)
     if same_page:
         raise ApiError(409, "already_on_page", "Nội dung này đã đăng hoặc đã hẹn trên Page này, không đăng lại được")
@@ -1070,7 +1073,8 @@ def refresh_metrics(post_id: int, me: Session = Depends(current_member), db: DbS
 
 @router.get("/{article_id}/product-choices")
 def product_choices(article_id: int, me: Session = Depends(current_member), db: DbSession = Depends(get_db)) -> list:
-    """The group's approved Shopee products that still meet the rules: what may be attached."""
+    """The member's own approved Shopee products of the group that still meet the rules: what they may attach, as
+    they post only to their own Pages and a Page takes its owner's products."""
     article = _article(db, article_id)
     rows = db.scalars(
         select(AffiliateProduct)
@@ -1078,6 +1082,7 @@ def product_choices(article_id: int, me: Session = Depends(current_member), db: 
             AffiliateProduct.knowledge_topic_id == article.knowledge_topic_id,
             AffiliateProduct.status == "approved",
             AffiliateProduct.platform == "shopee",
+            AffiliateProduct.created_by_id == me.user_id,
         )
         .order_by(AffiliateProduct.name)
     )
@@ -1099,6 +1104,8 @@ def set_products(
         if product is None or not affiliate.usable(product) or product.platform != "shopee":
             raise invalid("Chỉ gắn được sản phẩm Shopee đã duyệt")
     before = {product.id for product in article_posts.products_of(db, article.id)}
+    added = [db.get(AffiliateProduct, product_id) for product_id in ids if product_id not in before]
+    product_owners.ensure_fit(db, added, article_id=article.id)
     db.execute(ArticleAffiliateProduct.__table__.delete().where(ArticleAffiliateProduct.article_id == article.id))
     for product_id in ids:
         db.add(ArticleAffiliateProduct(article_id=article.id, product_id=product_id))

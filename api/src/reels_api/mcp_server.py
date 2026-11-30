@@ -508,8 +508,8 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             "Video sản phẩm: tìm sản phẩm affiliate, tự viết kịch bản (hook, lợi ích, giá, kêu gọi mua) và tạo video "
             "từ kịch bản tự viết (không tốn phí AI của nhóm), gắn clip TikTok hoặc ảnh từ link người dùng đưa cho "
             "từng cảnh, chọn đoạn clip, gắn sản phẩm, rồi render khi người dùng đồng ý. Ưu tiên sản phẩm chính người "
-            "dùng đã thêm (mặc định của công cụ tìm sản phẩm); dùng sản phẩm của đồng đội thì báo hoa hồng về ai "
-            "(commission_warnings khi gắn). "
+            "dùng đã thêm (mặc định của công cụ tìm sản phẩm): Page chỉ nhận sản phẩm trong kho của chủ Page, sai chủ "
+            "thì gắn, đăng hay vào hàng chờ bị từ chối (product_owner_mismatch); báo commission_warnings khi gắn. "
             'Link affiliate hàng loạt (Shopee Custom Link): "Liệt kê link cần chuyển đổi" cho danh sách link gốc và '
             "sub_id1; người dùng tải lên Shopee Affiliate › Custom Link rồi dán CSV kết quả; gọi "
             '"Xem trước nhập link đã chuyển đổi", đọc kết quả (ok, others, error và lý do), và chỉ gọi "Nhập link đã '
@@ -1953,7 +1953,8 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         """Đặt danh sách sản phẩm affiliate có link trong bình luận của video (thay danh sách cũ; danh sách rỗng
         bỏ hết). Video Facebook nhận sản phẩm Shopee, bản TikTok nhận TikTok Shop. Không đăng bài. Kết quả có, theo
         từng sản phẩm, ai thêm và (video đã đăng) hoa hồng trên từng Page về ai; commission_warnings liệt kê chỗ
-        hoa hồng không về người dùng: báo lại cho họ."""
+        hoa hồng không về người dùng: báo lại cho họ. Video đã hẹn, đã đăng hoặc đang chờ trong hàng chờ của một Page
+        chỉ gắn thêm được sản phẩm trong kho của chủ Page đó (product_owner_mismatch)."""
         body = affiliate_routes.VideoProductsBody(product_ids=product_ids)
 
         def operation(db, me):

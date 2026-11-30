@@ -242,9 +242,14 @@ def choose(candidates: list[Candidate], text: str, settings: dict, at: datetime,
     return [one.id for one in picks]
 
 
-def counts(product: AffiliateProduct) -> bool:
-    """A product a set comment may carry: an approved Shopee product still meeting the rules, with a link to give."""
+def _sendable(product: AffiliateProduct) -> bool:
     return product.platform == "shopee" and bool(product.url or product.page_url) and affiliate.usable(product)
+
+
+def counts(product: AffiliateProduct, page: Fanpage) -> bool:
+    """A product a new set comment of the Page may carry: an approved Shopee product of the Page owner's, still meeting
+    the rules, with a link to give."""
+    return affiliate.of_owner(product, page) and _sendable(product)
 
 
 def label(product: AffiliateProduct) -> str:
@@ -257,8 +262,8 @@ def page_sets(db: DbSession, fanpage_id: int) -> list[AffCommentSet]:
     )
 
 
-def candidate(one: AffCommentSet) -> Candidate:
-    valid = [item.product for item in one.items if counts(item.product)]
+def candidate(one: AffCommentSet, page: Fanpage) -> Candidate:
+    valid = [item.product for item in one.items if counts(item.product, page)]
     tags = list(one.tags or [])
     for product in valid:
         tags.extend(tag for tag in (product.tags or []) if tag not in tags)
@@ -288,7 +293,8 @@ def plan_sets(db: DbSession, video: Video, page: Fanpage, at: datetime | None = 
     own = [by_id[set_id] for set_id in (video.aff_set_ids or []) if set_id in by_id]
     if own:
         return own
-    chosen = choose([candidate(one) for one in sets], video_text(db, video), settings_of(page), at or now(), video.id)
+    candidates = [candidate(one, page) for one in sets]
+    chosen = choose(candidates, video_text(db, video), settings_of(page), at or now(), video.id)
     return [by_id[set_id] for set_id in chosen]
 
 
@@ -310,12 +316,12 @@ def render(intro: str, outro: str, rows: list[tuple[str, str]], line_format: str
         rows.pop()
 
 
-def _rows(products: list[AffiliateProduct], seen: set[int], limit: int, link_of) -> list[tuple[str, str]]:
+def _rows(products: list[AffiliateProduct], seen: set[int], limit: int, carries, link_of) -> list[tuple[str, str]]:
     rows = []
     for product in products:
         if len(rows) >= limit:
             break
-        if product.id in seen or not counts(product):
+        if product.id in seen or not carries(product):
             continue
         link = link_of(product)
         if not link:
@@ -343,12 +349,19 @@ def comments_for(db: DbSession, post: Publication) -> list[tuple[int, str]]:
     account = affiliate.page_account(db, page)
     seen: set[int] = set()
     comments = []
+    # What is already up under the post keeps its links, whoever's they are, as in affiliate.may_carry.
+    written = "\n".join(post.aff_comment_texts or [])
+
+    def carries(product: AffiliateProduct) -> bool:
+        return counts(product, page) or (_sendable(product) and bool(product.url and product.url in written))
+
     for one in sets:
         products = [item.product for item in one.items]
         rows = _rows(
             products,
             seen,
             settings["products_per_comment"],
+            carries,
             lambda product: affiliate.link_for(db, product, post, account),
         )
         if rows:
@@ -356,11 +369,17 @@ def comments_for(db: DbSession, post: Publication) -> list[tuple[int, str]]:
     return comments
 
 
-def preview_rows(one: AffCommentSet, seen: set[int], settings: dict) -> list[tuple[str, str]]:
+def preview_rows(one: AffCommentSet, page: Fanpage, seen: set[int], settings: dict) -> list[tuple[str, str]]:
     """A set's lines before a post exists: the link saved on the product, or its Shopee page (the Page's own account
     makes the real one when the comment is written)."""
     products = [item.product for item in one.items]
-    return _rows(products, seen, settings["products_per_comment"], lambda product: product.url or product.page_url)
+    return _rows(
+        products,
+        seen,
+        settings["products_per_comment"],
+        lambda product: counts(product, page),
+        lambda product: product.url or product.page_url,
+    )
 
 
 def preview(db: DbSession, video: Video, page: Fanpage) -> list[dict]:
@@ -368,7 +387,7 @@ def preview(db: DbSession, video: Video, page: Fanpage) -> list[dict]:
     seen: set[int] = set()
     out = []
     for one in plan_sets(db, video, page):
-        rows = preview_rows(one, seen, settings)
+        rows = preview_rows(one, page, seen, settings)
         out.append(
             {
                 "set_id": one.id,
@@ -384,6 +403,7 @@ def summaries(db: DbSession, pages: list[Fanpage]) -> dict[int, dict]:
     """Each Page's line on "Quản lý kênh": its sets switched on or off, how many it has, how many the worker may
     choose now (on, with at least MIN_VALID usable products), and how many go under a reel."""
     out = {page.id: {"enabled": settings_of(page)["enabled"], "sets": 0, "usable": 0, "per_post": 0} for page in pages}
+    by_id = {page.id: page for page in pages}
     query = (
         select(AffCommentSet)
         .where(AffCommentSet.fanpage_id.in_(list(out) or [0]))
@@ -392,7 +412,7 @@ def summaries(db: DbSession, pages: list[Fanpage]) -> dict[int, dict]:
     for one in db.scalars(query):
         row = out[one.fanpage_id]
         row["sets"] += 1
-        if one.enabled and candidate(one).valid >= MIN_VALID:
+        if one.enabled and candidate(one, by_id[one.fanpage_id]).valid >= MIN_VALID:
             row["usable"] += 1
     for page in pages:
         out[page.id]["per_post"] = settings_of(page)["sets_per_post"]

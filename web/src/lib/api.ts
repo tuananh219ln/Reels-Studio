@@ -2123,6 +2123,17 @@ export type AffiliateImport = {
   lookup: boolean;
 };
 
+/** A post or queued video whose products are not its Page owner's (decision 2026-11-30). */
+export type OwnerMismatch = {
+  kind: "video" | "article";
+  id: number;
+  title: string;
+  fanpage_name: string;
+  owner_name: string | null;
+  state: "waiting" | "published";
+  products: { name: string; created_by: string; in_comment: boolean }[];
+};
+
 /** A posted reel and the products whose links go in its pinned comment. */
 export type AffiliateVideo = {
   id: number;

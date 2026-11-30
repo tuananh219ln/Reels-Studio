@@ -197,11 +197,30 @@ def article_products(db: DbSession, article_id: int) -> list[AffiliateProduct]:
     )
 
 
+def of_owner(product: AffiliateProduct, page: Fanpage) -> bool:
+    """Whether a Shopee product is in the stock of the Page's owner: theirs to add, so its link earns them. A Page
+    nobody owns has no stock (decision 2026-11-30)."""
+    return page.owner_id is not None and product.created_by_id == page.owner_id
+
+
+def may_carry(product: AffiliateProduct, page: Fanpage | None, written: str, own_names: set[str]) -> bool:
+    """Whether the comment under a post on the Page may hold the product's link: a product of the Page owner's, or one
+    already in what the Page wrote there (`written`, by its link, or by its line when the link has changed since), so
+    a comment that is up never loses a link to this rule. A line under a name the owner's product also has
+    (`own_names`: the same item added by both) is the owner's line."""
+    if page is None or of_owner(product, page):
+        return True
+    if product.url and product.url in written:
+        return True
+    return product.name not in own_names and f"\n{product.name}: " in f"\n{written}"
+
+
 def comment_text(db: DbSession, post: Publication) -> str:
     """The comment under the post: the video's pinned comment as it renders now (pinned.py), then "name: link" per
-    usable attached Shopee product that has a link for the post's Page. Raises ShopeeError when a link cannot be
-    made."""
-    account = page_account(db, db.get(Fanpage, post.fanpage_id) if post.fanpage_id else None)
+    usable attached Shopee product of the Page owner's (`may_carry`) that has a link for the post's Page. Raises
+    ShopeeError when a link cannot be made."""
+    page = db.get(Fanpage, post.fanpage_id) if post.fanpage_id else None
+    account = page_account(db, page)
     if post.article_id is not None:
         article = db.get(Article, post.article_id)
         products, opening = article_products(db, article.id), article.pinned_comment.strip()
@@ -209,8 +228,12 @@ def comment_text(db: DbSession, post: Publication) -> str:
         video = db.get(Video, post.video_id)
         products, opening = products_of(db, video.id), pinned.text_of(db, video)
     lines = []
+    own_names = {one.name for one in products if page is not None and of_owner(one, page)}
     for product in products:
         if product.platform != "shopee" or not usable(product):
+            continue
+        if not may_carry(product, page, post.comment_text or "", own_names):
+            log.info("Left product %s off post %s: not the Page owner's", product.id, post.id)
             continue
         link = link_for(db, product, post, account)
         if link:

@@ -577,7 +577,9 @@ export function CommentCard({
           value={article.products.map((product) => product.id)}
           loading={busy}
           disabled={disabled}
-          placeholder={choices.length ? `Chọn tối đa ${max} sản phẩm đã duyệt` : "Nhóm này chưa có sản phẩm đã duyệt"}
+          placeholder={
+            choices.length ? `Chọn tối đa ${max} sản phẩm đã duyệt` : "Bạn chưa có sản phẩm đã duyệt trong nhóm này"
+          }
           options={[...known].map(([value, label]) => ({ value, label }))}
           optionFilterProp="label"
           onChange={(ids) => run(() => api<Article>(`/articles/${article.id}/products`, "PUT", { product_ids: ids }))}

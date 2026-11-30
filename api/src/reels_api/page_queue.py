@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import sessionmaker
 
-from . import brands, plans, review, schedule_tz
+from . import affiliate, brands, plans, product_owners, review, schedule_tz
 from .models import Fanpage, Job, KnowledgeTopic, PageQueueItem, Publication, TopicPlanItem, Video
 from .sessions import now
 from .videos import (
@@ -136,6 +136,9 @@ def problem(db: DbSession, video: Video, page: Fanpage | None = None) -> str | N
     if (reason := review.publish_blocker(video)) is not None:
         return reason
     if page is not None and (wrong := brands.mismatch(db, video, page)):
+        return wrong
+    attached = [] if page is None or video.manual_comment else affiliate.products_of(db, video.id)
+    if attached and (wrong := product_owners.refusal(page, attached)):
         return wrong
     if page is not None and page.id in posted_fanpage_ids(video, publications_of(db, video.id)):
         return f"Bản MP4 này đã có trên Fanpage “{page.name}”, hãy render bản mới"

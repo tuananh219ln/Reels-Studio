@@ -18,6 +18,16 @@ Màn **Affiliate** gom việc bán hàng liên kết: danh sách sản phẩm c�
    - **Cần link:** đã duyệt nhưng chưa có link affiliate. Xem hướng dẫn **Custom Link** để chuyển đổi hàng loạt.
    - **Sẵn sàng:** dùng được trong video và bộ bình luận.
 4. Cột **Link** cho biết sản phẩm có link lưu sẵn chưa. Link lưu sẵn là link của người thêm: hoa hồng về người đó.
+5. Ô **Kho của** chọn xem sản phẩm của ai: *Kho của tôi* (mặc định khi bạn đã có sản phẩm), kho của từng người, hoặc *Mọi kho*. Số đếm và file CSV đi theo ô này.
+
+## Kho theo chủ Page
+- **Page chỉ nhận sản phẩm trong kho của chủ Page** (người thêm sản phẩm trùng với chủ Page). Page chưa có chủ thì chưa gắn được.
+- Đăng video, đăng bài viết, thêm vào hàng chờ, hoặc gắn thêm vào video đã hẹn hay đã đăng mà sai kho sẽ bị từ chối, kèm tên sản phẩm.
+- Ô gắn sản phẩm chỉ hiện sản phẩm **của bạn**.
+- Bài đã hẹn từ trước mà sai kho vẫn đăng, nhưng app **không đưa link sai chủ vào bình luận**. Bình luận đã đăng thì giữ nguyên.
+- Đầu màn Affiliate có khung vàng **liệt kê các bài đang sai kho** để bạn đổi sản phẩm.
+- Muốn dùng món đồng đội đã có: tự thêm món đó vào kho của bạn với link của bạn.
+- Video đánh dấu **Đã dán link tay** không bị kiểm tra, vì app không viết bình luận cho video đó.
 
 ## Hoa hồng ước tính
 - Sản phẩm Shopee: **phần của Shopee, tối đa 40.000đ mỗi đơn**, cộng **phần Hoa hồng Xtra** của shop (không bị trần).
