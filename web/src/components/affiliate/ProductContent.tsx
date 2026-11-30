@@ -1,6 +1,6 @@
 "use client";
 
-import { api, errorMessage, type AffiliateProduct, type Article } from "@/lib/api";
+import { api, errorMessage, type AffiliateProduct } from "@/lib/api";
 import { PictureOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { App, Button, Flex, Popconfirm, Tag, Tooltip, Typography } from "antd";
 import Link from "next/link";
@@ -31,22 +31,45 @@ export function ContentTags({ product }: { product: AffiliateProduct }) {
   );
 }
 
-/** "Tạo bài ảnh": a draft post of the product, opened at once; a product that has one asks first. */
-export function PhotoPostButton({ product }: { product: AffiliateProduct }) {
+/** What a button drafts from a product: where it asks, where the draft opens, and the words it uses. */
+const KINDS = {
+  photo: {
+    label: "Tạo bài ảnh",
+    noun: "bài ảnh",
+    path: "/articles/from-product",
+    page: "/articles",
+    state: "photo_state",
+    icon: <PictureOutlined />,
+    testId: "photo-posts-made",
+  },
+  video: {
+    label: "Tạo video nháp",
+    noun: "video",
+    path: "/product-videos",
+    page: "/videos",
+    state: "video_state",
+    icon: <VideoCameraOutlined />,
+    testId: "product-videos-made",
+  },
+} as const;
+
+type Kind = keyof typeof KINDS;
+type Drafted = { id: number; warnings: string[] };
+
+/** "Tạo bài ảnh" or "Tạo video nháp": a draft of the product, opened at once; a product that has one asks first. */
+export function DraftButton({ product, kind }: { product: AffiliateProduct; kind: Kind }) {
   const { message } = App.useApp();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const again = product.photo_state !== "none";
+  const { label, noun, path, page, state, icon } = KINDS[kind];
+  const again = product[state] !== "none";
 
   async function create() {
     setBusy(true);
     try {
-      const made = await api<Article & { warnings: string[] }>("/articles/from-product", "POST", {
-        product_id: product.id,
-        again,
-      });
+      const made = await api<Drafted>(path, "POST", { product_id: product.id, again });
       made.warnings.forEach((warning) => message.warning(warning, 8));
-      router.push(`/articles/${made.id}`);
+      router.push(`${page}/${made.id}`);
     } catch (err) {
       message.error(errorMessage(err));
       setBusy(false);
@@ -56,17 +79,17 @@ export function PhotoPostButton({ product }: { product: AffiliateProduct }) {
   const button = (
     <Button
       size="small"
-      icon={<PictureOutlined />}
+      icon={icon}
       loading={busy}
-      aria-label={`Tạo bài ảnh từ ${product.name}`}
+      aria-label={`${label} từ ${product.name}`}
       onClick={again ? undefined : () => void create()}
     >
-      Tạo bài ảnh
+      {label}
     </Button>
   );
   return again ? (
     <Popconfirm
-      title="Sản phẩm đã có bài ảnh, tạo thêm?"
+      title={`Sản phẩm đã có ${noun}, tạo thêm?`}
       okText="Tạo thêm"
       cancelText="Huỷ"
       onConfirm={() => void create()}
@@ -78,27 +101,35 @@ export function PhotoPostButton({ product }: { product: AffiliateProduct }) {
   );
 }
 
-/** The most posts one press makes: each downloads its product's photo, one after another. */
+/** The most drafts one press makes: each fetches its product's photo, one after another. */
 const MAX_BATCH = 20;
 
-type Made = { name: string; articleId?: number; notes: string[] };
+type Made = { name: string; draftId?: number; notes: string[] };
 
-/** "Tạo bài ảnh (N)" over the ticked products that are mine, ready and have no photo post: one draft each, made one
- * after another, then what came of each. A product that fails is reported and the rest go on. */
-export function CreatePhotoPosts({ products, onDone }: { products: AffiliateProduct[]; onDone: () => void }) {
+/** "Tạo bài ảnh (N)" or "Tạo video nháp (N)" over the ticked products that are mine, ready and have none of that kind:
+ * one draft each, made one after another, then what came of each. A product that fails is reported and the rest go on. */
+export function CreateDrafts({
+  products,
+  kind,
+  onDone,
+}: {
+  products: AffiliateProduct[];
+  kind: Kind;
+  onDone: () => void;
+}) {
   const { modal } = App.useApp();
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const waiting = products.filter((product) => product.photo_state === "none").slice(0, MAX_BATCH);
+  const { label, noun, path, page, state, icon, testId } = KINDS[kind];
+  const without = products.filter((product) => product[state] === "none");
+  const waiting = without.slice(0, MAX_BATCH);
 
   async function create() {
     const results: Made[] = [];
     setProgress({ done: 0, total: waiting.length });
     for (const product of waiting) {
       try {
-        const made = await api<Article & { warnings: string[] }>("/articles/from-product", "POST", {
-          product_id: product.id,
-        });
-        results.push({ name: product.name, articleId: made.id, notes: made.warnings });
+        const made = await api<Drafted>(path, "POST", { product_id: product.id });
+        results.push({ name: product.name, draftId: made.id, notes: made.warnings });
       } catch (err) {
         results.push({ name: product.name, notes: [errorMessage(err)] });
       }
@@ -106,16 +137,16 @@ export function CreatePhotoPosts({ products, onDone }: { products: AffiliateProd
     }
     setProgress(null);
     modal.info({
-      title: `Đã tạo ${results.filter((one) => one.articleId).length}/${results.length} bài nháp`,
+      title: `Đã tạo ${results.filter((one) => one.draftId).length}/${results.length} bản nháp`,
       width: 560,
       okText: "Đóng",
       content: (
-        <Flex vertical gap={8} style={{ maxHeight: 360, overflow: "auto" }} data-testid="photo-posts-made">
+        <Flex vertical gap={8} style={{ maxHeight: 360, overflow: "auto" }} data-testid={testId}>
           {results.map((one, index) => (
             <Flex vertical key={index}>
               <Typography.Text strong>
-                {one.articleId ? (
-                  <Link href={`/articles/${one.articleId}`} target="_blank">
+                {one.draftId ? (
+                  <Link href={`${page}/${one.draftId}`} target="_blank">
                     {one.name}
                   </Link>
                 ) : (
@@ -137,20 +168,20 @@ export function CreatePhotoPosts({ products, onDone }: { products: AffiliateProd
 
   const why =
     waiting.length === 0
-      ? "Chọn món của bạn đã duyệt, có link, chưa có bài ảnh"
-      : products.filter((product) => product.photo_state === "none").length > MAX_BATCH
-        ? `Mỗi lần tạo tối đa ${MAX_BATCH} bài`
+      ? `Chọn món của bạn đã duyệt, có link, chưa có ${noun}`
+      : without.length > MAX_BATCH
+        ? `Mỗi lần tạo tối đa ${MAX_BATCH} bản nháp`
         : undefined;
   return (
     <Tooltip title={why}>
       <Button
         type="primary"
-        icon={<PictureOutlined />}
+        icon={icon}
         disabled={waiting.length === 0}
         loading={progress !== null}
         onClick={() => void create()}
       >
-        {progress ? `Đang tạo ${progress.done}/${progress.total}` : `Tạo bài ảnh (${waiting.length})`}
+        {progress ? `Đang tạo ${progress.done}/${progress.total}` : `${label} (${waiting.length})`}
       </Button>
     </Tooltip>
   );

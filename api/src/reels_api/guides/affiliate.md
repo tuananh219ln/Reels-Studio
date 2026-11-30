@@ -79,6 +79,11 @@ Sản phẩm ghi trong Google Trang tính tự vào kho của bạn. App **chỉ
 3. Sheet thiếu Hook hoặc lợi ích thì caption để trống: tự viết, hoặc nhờ Claude.
 4. Xem lại rồi **Đăng** hoặc hẹn giờ. Link tự lên bình luận.
 
+**Video nháp (không dùng AI):**
+1. Bấm **Tạo video nháp** trên dòng sản phẩm, hoặc tick nhiều món rồi bấm **Tạo video nháp (N)** (tối đa 20 mỗi lần).
+2. App tạo video đã gắn sản phẩm, ảnh sản phẩm ở các cảnh: *Hook* (chưa có thì tên món), tên món, tối đa ba *Lợi ích*, rồi giá kèm "Link ở bình luận". Sheet chưa đủ Hook và lợi ích thì video chỉ có phần đã có: thêm cảnh, hoặc nhờ Claude.
+3. Mở video, sửa chữ và lời đọc rồi mới **Render**. Tạo nháp không tốn phí; render có giọng đọc có thể tốn phí.
+
 **Video với Claude:** tick vài món (3–5) → **Sao chép lệnh làm video cho Claude** → dán vào Claude đã kết nối Reel Studio. Hoặc nhắn Claude: *"Làm 3 video cho các món nên làm"* hay *"Tạo bài ảnh cho 3 món nên làm"*. Xem kỹ rồi mới cho render hoặc đăng.
 
 Mỗi món một video và một bài ảnh; hai thứ nên đăng cách nhau trên 2 giờ.
