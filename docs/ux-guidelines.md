@@ -1150,6 +1150,9 @@ steps open the status card or the products block on its tab, the QC chip its pop
     tooltip says that saved link goes in the comment of a Page without its own Shopee account) and how many videos
     carry it; rating and sales, commission per order with its rate and price, status and "Link" ("Có link" with a copy
     button, or yellow "Chưa có link"), with the same row actions.
+    A row of mine ready for content also has "Tạo bài ảnh" and "Tạo video nháp" (each opens the draft; a product that
+    has one asks first), and ticked rows have both with their count (one draft each, at most 20, then a list of what
+    came of each) beside "Sao chép lệnh làm video cho Claude" ([decision](decisions/2026-11-30-product-video-draft.md)).
     Only the member who made a group adds products to it ([decision](decisions/2026-11-25-group-owner-adds-products.md)):
     "Thêm sản phẩm" and "Nhập file" are disabled, with the reason on hover, in a group of someone else, and the drawer below
     lists only the groups (and their Pages) the member may add to.

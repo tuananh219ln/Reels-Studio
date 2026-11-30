@@ -1,11 +1,14 @@
 """What has been made from each affiliate product, which products are next ("Nên làm"), and the words a photo post of
 a product starts with (docs/decisions/2026-11-30-content-from-products.md)."""
 
+import re
+
 from sqlalchemy import and_, select
 from sqlalchemy.orm import Session as DbSession
 
 from . import affiliate
 from .models import AffiliateProduct, ArticleAffiliateProduct, PageQueueItem, Publication, VideoAffiliateProduct
+from .script_text import ScriptScene, scene_of
 from .sessions import now
 
 # What was made from a product, furthest last: nothing, a video or post not sent anywhere, one waiting to go out, one
@@ -17,6 +20,12 @@ WAITING_STATUSES = ("pending", "pending_link", "scheduled", "private")
 # The line the comment under a product's photo post opens with; the app adds "name: link" after it.
 PINNED_COMMENT = "🛒 Link sản phẩm:"
 MAX_BENEFITS = 3
+# A product video's scenes: a listing's name is cut to its first words, and a line is no longer than a scene may show.
+SHORT_NAME_WORDS = 8
+MAX_LINE_LENGTH = 500
+# Spoken over the price, which is only shown: no figure is read out.
+PRICE_VOICE = "Xem giá và đặt mua ở link trong bình luận nhé"
+BRACKETS = re.compile(r"\[[^\]]*\]|【[^】]*】|\([^)]*\)")
 
 
 def states(db: DbSession, product_ids: list[int]) -> dict[int, dict[str, str]]:
@@ -92,3 +101,27 @@ def caption(product: AffiliateProduct) -> str:
         facts.append(f"{product.rating:g}".replace(".", ",") + "★")
     price = f"💰 Giá chỉ từ {_grouped(product.price)}đ" + (f" — {', '.join(facts)}" if facts else "")
     return "\n".join([product.hook, "", *(f"✅ {one}" for one in benefits), "", price])
+
+
+def short_name(product: AffiliateProduct) -> str:
+    """The listing's name without its bracketed tags, up to the first separator and a few words."""
+    whole = " ".join(product.name.replace("*", "").split())
+    name = " ".join(BRACKETS.sub(" ", whole).split()) or whole
+    head = re.split(r"\s*[,|]\s*|\s+[-–—]\s+", name)[0] or name
+    return " ".join(head.split()[:SHORT_NAME_WORDS])
+
+
+def video_scenes(product: AffiliateProduct) -> tuple[ScriptScene, list[ScriptScene]]:
+    """The title and the scenes a product's draft video starts with: the sheet's hook (else the name), the name under a
+    hook, up to three benefits, then the price. Only the product's own words and figures: nothing is made up."""
+    name = short_name(product)
+
+    def scene(words: str) -> ScriptScene:
+        words = " ".join(words.replace("*", "").split())[:MAX_LINE_LENGTH]
+        return scene_of(words, words, [name])
+
+    hook = (product.hook or "").strip()
+    benefits = [one for one in product.benefits or [] if one][:MAX_BENEFITS]
+    shown = ([name] if hook else []) + benefits
+    price = scene_of(f"Giá chỉ từ *{_grouped(product.price)}đ*\nLink ở bình luận", PRICE_VOICE, [name])
+    return scene(hook or name), [*(scene(words) for words in shown), price]

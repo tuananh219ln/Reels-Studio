@@ -35,7 +35,7 @@ import {
 import type { ColumnsType } from "antd/es/table";
 import { useRef, useState, type ReactNode } from "react";
 import CommissionCell from "./CommissionCell";
-import { ContentTags, CopyVideoRequest, CreatePhotoPosts, PhotoPostButton } from "./ProductContent";
+import { ContentTags, CopyVideoRequest, CreateDrafts, DraftButton } from "./ProductContent";
 import ProductDeleteAll from "./ProductDeleteAll";
 import ProductThumb from "./ProductThumb";
 import QuickFill, { needsQuickFill } from "./QuickFill";
@@ -302,7 +302,12 @@ export default function ProductTable(props: Props) {
       width: 230,
       render: (_, product) => (
         <Flex vertical gap={6} align="flex-start">
-          {mineReady(product) && <PhotoPostButton product={product} />}
+          {mineReady(product) && (
+            <>
+              <DraftButton product={product} kind="photo" />
+              <DraftButton product={product} kind="video" />
+            </>
+          )}
           <ProductActions product={product} onEdit={props.onEdit} onChanged={onChanged} compact />
         </Flex>
       ),
@@ -353,13 +358,17 @@ export default function ProductTable(props: Props) {
           </Typography.Text>
           {!allMatching && (
             <>
-              <CreatePhotoPosts
-                products={ticked.filter(mineReady)}
-                onDone={() => {
-                  clear();
-                  void onChanged();
-                }}
-              />
+              {(["photo", "video"] as const).map((kind) => (
+                <CreateDrafts
+                  key={kind}
+                  kind={kind}
+                  products={ticked.filter(mineReady)}
+                  onDone={() => {
+                    clear();
+                    void onChanged();
+                  }}
+                />
+              ))}
               <CopyVideoRequest products={ticked.filter(mineReady)} />
             </>
           )}
