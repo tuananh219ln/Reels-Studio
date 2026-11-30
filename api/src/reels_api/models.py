@@ -1716,6 +1716,17 @@ class AffiliateProduct(Base):
     # The part of commission_rate the shop pays as "Xtra" (percent); None: nobody said. It only changes the estimate
     # (affiliate.expected_commission), so editing it keeps the approval.
     xtra_rate: Mapped[float | None] = mapped_column(Float)
+    # From the member's Google Sheet (sheet_sync.py, migration 0146): the category and the product's code (the sheet's
+    # key, unique in a member's stock; both go in the affiliate link as sub ids), the sheet's note ("TREO" or "BỎ" in
+    # it: make no content), and the words a post is written from.
+    sub_id1: Mapped[str | None] = mapped_column(String(50))
+    sub_id2: Mapped[str | None] = mapped_column(String(50))
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    hook: Mapped[str] = mapped_column(Text, default="", server_default="")
+    benefits: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    # A new link the sheet gives where the product already has another, waiting for its owner: {url, page_url,
+    # shopee_item_id, fields (the rest of the row, when it is another item), dismissed}.
+    pending_link: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     # What a "Bộ bình luận" comment calls it, its group and the words matching it to a video (aff_sets.py); editing
     # them keeps the approval.
     short_name: Mapped[str | None] = mapped_column(String(60))
@@ -1730,6 +1741,30 @@ class AffiliateProduct(Base):
     topic: Mapped[KnowledgeTopic] = relationship()
     checked_by: Mapped[User | None] = relationship(foreign_keys=[checked_by_id])
     created_by: Mapped[User] = relationship(foreign_keys=[created_by_id])
+
+
+class SheetConnection(Base):
+    """A member's Google Sheet of products, read into their own stock (sheet_sync.py): one per member, and a sheet is
+    one member's, so nobody pulls a teammate's sheet into their own stock."""
+
+    __tablename__ = "sheet_connections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
+    spreadsheet_id: Mapped[str] = mapped_column(String(120), unique=True)
+    tab: Mapped[str] = mapped_column(String(100), default="TONG_HOP")
+    # The group new products go into.
+    knowledge_topic_id: Mapped[int] = mapped_column(ForeignKey("knowledge_topics.id", ondelete="CASCADE"))
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # "Đồng bộ ngay", for the worker
+    tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the last reading that worked
+    error: Mapped[str | None] = mapped_column(Text)
+    # What the last reading that worked did (sheet_sync.sync).
+    result: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    topic: Mapped[KnowledgeTopic] = relationship()
 
 
 class VideoAffiliateProduct(Base):

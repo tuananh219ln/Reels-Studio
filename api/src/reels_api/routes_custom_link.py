@@ -112,10 +112,22 @@ def export_file(
 ) -> Response:
     """The group's approved products I added, with a product page, as Shopee's Custom Link file."""
     page, links = export_links(db, me.user_id, topic_id, include_linked, fanpage_id)
+    # A product of a Google Sheet carries its category and code first; the Page then goes in Sub_id3, where the orders'
+    # reading finds it too (docs/decisions/2026-11-30-sheet-sync.md).
+    coded = db.execute(
+        select(AffiliateProduct.page_url, AffiliateProduct.sub_id1, AffiliateProduct.sub_id2).where(
+            AffiliateProduct.knowledge_topic_id == topic_id,
+            AffiliateProduct.created_by_id == me.user_id,
+            AffiliateProduct.sub_id1.is_not(None),
+            AffiliateProduct.sub_id2.is_not(None),
+        )
+    )
+    codes = {url: (category, code) for url, category, code in coded}
     workbook = load_workbook(TEMPLATE)
     sheet = workbook.worksheets[0]
     for link in links:
-        sheet.append([link, f"p{page.id}", None, None, None, None])
+        marks = [*codes[link], f"p{page.id}"] if link in codes else [f"p{page.id}", None, None]
+        sheet.append([link, *marks, None, None])
     out = io.BytesIO()
     workbook.save(out)
     headers = {"Content-Disposition": f'attachment; filename="custom-link-nhom-{topic_id}.xlsx"'}

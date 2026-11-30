@@ -1996,6 +1996,16 @@ export type AffiliateProduct = {
   expected_commission: number;
   /** Shopee's cap holds the estimate down. */
   commission_capped: boolean;
+  /** From the member's Google Sheet: the category and the product's code. */
+  sub_id1: string | null;
+  sub_id2: string | null;
+  note: string;
+  hook: string;
+  benefits: string[];
+  /** The sheet's note says "TREO" or "BỎ": make no content for it. */
+  paused: boolean;
+  /** The sheet gives another link, waiting for the owner in "Đồng bộ sheet". */
+  link_change_waiting: boolean;
   status: "draft" | "approved";
   checked_at: string | null;
   checked_by: string | null;
@@ -2121,6 +2131,43 @@ export type AffiliateImport = {
   errors: { row: number; message: string }[];
   /** The worker will read stars, sales and the shop's type from Shopee. */
   lookup: boolean;
+};
+
+/** "Đồng bộ sheet": the server's Google account, my connected sheet and the links waiting for me. */
+export type SheetSyncStatus = {
+  configured: boolean;
+  email: string | null;
+  problem: string | null;
+  every_minutes: number;
+  default_tab: string;
+  connection: {
+    link: string;
+    tab: string;
+    knowledge_topic_id: number;
+    topic: string;
+    busy: boolean;
+    synced_at: string | null;
+    error: string | null;
+    result: {
+      added: number;
+      updated: number;
+      unchanged: number;
+      unapproved: number;
+      no_link: number;
+      replaced: number;
+      errors: { row: number; message: string }[];
+      error_count: number;
+    } | null;
+  } | null;
+  topics: { id: number; name: string }[];
+  waiting: {
+    product_id: number;
+    name: string;
+    sub_id2: string | null;
+    current_url: string | null;
+    new_url: string;
+    new_name: string | null;
+  }[];
 };
 
 /** A post or queued video whose products are not its Page owner's (decision 2026-11-30). */
