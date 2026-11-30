@@ -5,7 +5,7 @@ video, made with the Page's own Shopee account when it has one)."""
 import logging
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, case, delete, func, select
 from sqlalchemy.orm import Session as DbSession
 
 from . import crypto, pinned, shopee
@@ -47,6 +47,41 @@ MIN_RATING = 4.7
 MIN_SOLD = 100
 # Facebook's limit for a comment is 8000 characters; a comment is cut well before it.
 MAX_COMMENT_LENGTH = 8000
+# Shopee pays its own part of the commission up to this much an order (VND); the shop's Xtra part has no cap.
+SHOPEE_COMMISSION_CAP = 40_000
+
+
+def _xtra_rate(product: AffiliateProduct) -> float:
+    # Never more than the total: Shopee's daily check may lower the total after a member filled in the Xtra.
+    return min(product.xtra_rate or 0, product.commission_rate)
+
+
+def commission_capped(product: AffiliateProduct) -> bool:
+    """Whether the estimate is held down by Shopee's cap."""
+    if product.platform != "shopee":
+        return False
+    return product.price * (product.commission_rate - _xtra_rate(product)) / 100 > SHOPEE_COMMISSION_CAP
+
+
+def expected_commission(product: AffiliateProduct) -> int:
+    """The estimated money of one order (VND). For Shopee: its own part (the total less the Xtra) up to the cap, plus
+    the whole Xtra part; an Xtra nobody filled in counts as none. TikTok Shop: price times the rate."""
+    if product.platform != "shopee":
+        return round(product.price * product.commission_rate / 100)
+    xtra = _xtra_rate(product)
+    own = product.price * (product.commission_rate - xtra) / 100
+    return round(min(own, SHOPEE_COMMISSION_CAP) + product.price * xtra / 100)
+
+
+def expected_commission_sql() -> ColumnElement:
+    """`expected_commission` for ordering a query, rounded like the amount on the page, so two products showing the
+    same money reach the tie-break. Keep the two in step."""
+    product = AffiliateProduct
+    xtra = func.least(func.coalesce(product.xtra_rate, 0), product.commission_rate)
+    own = product.price * (product.commission_rate - xtra) / 100
+    shopee_money = func.least(own, SHOPEE_COMMISSION_CAP) + product.price * xtra / 100
+    other_money = product.price * product.commission_rate / 100
+    return func.round(case((product.platform == "shopee", shopee_money), else_=other_money))
 
 
 def problems(product: AffiliateProduct) -> list[str]:

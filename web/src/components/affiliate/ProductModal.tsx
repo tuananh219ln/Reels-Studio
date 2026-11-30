@@ -17,9 +17,11 @@ type Fields = Pick<
   | "sold"
   | "price"
   | "commission_rate"
+  | "xtra_rate"
 >;
 
-/** Adds a product, or edits one; saving a change to an approved product sends it back to draft. */
+/** Adds a product, or edits one; saving a change to an approved product sends it back to draft, except a change to the
+ * Xtra rate alone. */
 export default function ProductModal({
   target,
   options,
@@ -78,7 +80,7 @@ export default function ProductModal({
         <Alert
           type="warning"
           showIcon
-          title="Đổi thông tin sẽ đưa sản phẩm về nháp, cần duyệt lại."
+          title="Đổi thông tin sẽ đưa sản phẩm về nháp, cần duyệt lại (chỉ đổi Hoa hồng Xtra thì không)."
           style={{ marginBottom: 16 }}
         />
       )}
@@ -160,6 +162,15 @@ export default function ProductModal({
         >
           <InputNumber min={0} max={100} step={0.1} style={{ width: "100%" }} />
         </Form.Item>
+        {platform === "shopee" && (
+          <Form.Item
+            label="Trong đó Hoa hồng Xtra (%)"
+            name="xtra_rate"
+            extra="Phần shop trả thêm, không bị trần. Phần còn lại là của Shopee, tối đa 40.000đ mỗi đơn. Để trống nếu chưa biết (tính như không có Xtra)."
+          >
+            <InputNumber min={0} max={100} step={0.1} style={{ width: "100%" }} />
+          </Form.Item>
+        )}
       </Form>
     </FormDrawer>
   );

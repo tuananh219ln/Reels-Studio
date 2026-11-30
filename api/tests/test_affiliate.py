@@ -102,6 +102,58 @@ def test_the_same_money_on_the_page_is_a_tie_despite_float_rounding(an, db):
     assert [row["id"] for row in an.get(URL).json()] == [below["id"], exact["id"]]
 
 
+@pytest.mark.parametrize(
+    "fields, money, capped",
+    [
+        # No Xtra said: the whole rate is Shopee's own part, held at 40.000đ.
+        ({"price": 2_500_000, "commission_rate": 12.5}, 40_000, True),
+        # The shop's Xtra is not capped: 40.000đ of Shopee's 3,68% plus the whole 8,82%.
+        ({"price": 2_500_000, "commission_rate": 12.5, "xtra_rate": 8.82}, 260_500, True),
+        ({"price": 2_000_000, "commission_rate": 10, "xtra_rate": 10}, 200_000, False),
+        ({"price": 100_000, "commission_rate": 10, "xtra_rate": 5}, 10_000, False),
+        # Shopee Affiliate's own detail page for a Facebook reel: 40.000 (of 59.300) plus the 2% Xtra.
+        ({"price": 1_186_000, "commission_rate": 7, "xtra_rate": 2}, 63_720, True),
+        # The cap is Shopee's: TikTok Shop is price times the rate.
+        ({"platform": "tiktok_shop", "price": 2_500_000, "commission_rate": 12.5}, 312_500, False),
+    ],
+)
+def test_the_estimate_caps_shopees_own_part_and_not_the_xtra(an, db, fields, money, capped):
+    product = add(an, db, **fields)
+    assert (product["expected_commission"], product["commission_capped"]) == (money, capped)
+    assert product["xtra_rate"] == fields.get("xtra_rate")
+
+
+def test_list_ranks_by_the_capped_estimate(an, db):
+    dear = add(an, db, name="Nồi", price=2_500_000, commission_rate=12.5)  # 40.000, not 312.500
+    xtra = add(an, db, name="Có Xtra", price=600_000, commission_rate=10, xtra_rate=8)  # 12.000 + 48.000
+    tiktok = add(an, db, name="TikTok", platform="tiktok_shop", price=150_000, commission_rate=35)  # 52.500
+    assert [row["id"] for row in an.get(URL).json()] == [xtra["id"], tiktok["id"], dear["id"]]
+
+
+def test_filling_in_the_xtra_keeps_the_approval_and_the_comments(an, db, me, storage):
+    product = add_approved(an, db, price=2_500_000, commission_rate=12.5)
+    video = posted_video(db, storage, me)
+    an.put(f"{URL}/videos/{video.id}", json={"product_ids": [product["id"]]})
+    post = db.query(Publication).filter_by(video_id=video.id).one()
+    post.comment_id = "comment-1"
+    db.commit()
+    saved = an.put(f"{URL}/{product['id']}", json=body(db, price=2_500_000, commission_rate=12.5, xtra_rate=8.82))
+    assert saved.status_code == 200, saved.text
+    assert (saved.json()["status"], saved.json()["expected_commission"]) == ("approved", 260_500)
+    db.refresh(post)
+    assert post.comment_requested_at is None
+
+
+def test_an_edit_without_the_xtra_keeps_it_and_null_clears_it(an, db):
+    product = add(an, db, price=400_000, commission_rate=10, xtra_rate=8)
+    url = f"{URL}/{product['id']}"
+    # The total falls under the kept Xtra: the estimate counts no more than the total.
+    kept = an.put(url, json=body(db, price=400_000, commission_rate=5)).json()
+    assert (kept["xtra_rate"], kept["expected_commission"]) == (8, 20_000)
+    cleared = an.put(url, json=body(db, price=400_000, commission_rate=5, xtra_rate=None)).json()
+    assert cleared["xtra_rate"] is None
+
+
 def test_list_filters_by_topic_status_and_text(an, db):
     other = an.post("/api/knowledge/topics", json={"name": "Khác"}).json()["topics"][-1]
     sesame = add_approved(an, db, name="100% vừng")
@@ -133,6 +185,8 @@ def test_list_filters_by_topic_status_and_text(an, db):
         ({"rating": -0.1}, "Số sao"),
         ({"commission_rate": 101}, "Hoa hồng"),
         ({"commission_rate": -1}, "Hoa hồng"),
+        ({"xtra_rate": 10.5}, "Hoa hồng Xtra"),
+        ({"xtra_rate": -1}, "Hoa hồng Xtra"),
         ({"price": 0}, "Giá"),
         ({"price": 3_000_000_000}, "Giá"),
         ({"sold": -1}, "Lượt bán"),
@@ -281,7 +335,8 @@ def test_csv_opens_in_excel_with_every_column(an, db, me):
         "Đã bán": "500",
         "Giá (đ)": "500000",
         "Hoa hồng (%)": "10.0",
-        "Hoa hồng ước tính (đ)": "50000",
+        "% Xtra": "",
+        "Hoa hồng ước tính (đ)": "40000",
         "Link": approved["url"],
         "Trạng thái": "Đã duyệt",
         "Ngày kiểm tra": (checked + timedelta(hours=7)).strftime("%d/%m/%Y %H:%M"),

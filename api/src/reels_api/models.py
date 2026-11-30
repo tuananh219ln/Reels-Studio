@@ -1712,7 +1712,10 @@ class AffiliateProduct(Base):
     rating: Mapped[float] = mapped_column(Float)
     sold: Mapped[int] = mapped_column(Integer)
     price: Mapped[int] = mapped_column(Integer)  # VND
-    commission_rate: Mapped[float] = mapped_column(Float)  # percent
+    commission_rate: Mapped[float] = mapped_column(Float)  # percent, the total Shopee Affiliate shows
+    # The part of commission_rate the shop pays as "Xtra" (percent); None: nobody said. It only changes the estimate
+    # (affiliate.expected_commission), so editing it keeps the approval.
+    xtra_rate: Mapped[float | None] = mapped_column(Float)
     # What a "Bộ bình luận" comment calls it, its group and the words matching it to a video (aff_sets.py); editing
     # them keeps the approval.
     short_name: Mapped[str | None] = mapped_column(String(60))

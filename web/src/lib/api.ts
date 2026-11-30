@@ -1991,7 +1991,11 @@ export type AffiliateProduct = {
   sold: number;
   price: number;
   commission_rate: number;
+  /** The shop's "Xtra" part of commission_rate; null: nobody said, so the estimate counts none. */
+  xtra_rate: number | null;
   expected_commission: number;
+  /** Shopee's cap holds the estimate down. */
+  commission_capped: boolean;
   status: "draft" | "approved";
   checked_at: string | null;
   checked_by: string | null;

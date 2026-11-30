@@ -334,6 +334,12 @@ export default function Products() {
           <Typography.Text type="secondary">
             {product.commission_rate}%{product.price > 0 ? ` của ${product.price.toLocaleString("vi-VN")}đ` : ""}
           </Typography.Text>
+          {product.platform === "shopee" && (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {product.xtra_rate === null ? "Chưa tách Xtra" : `Xtra ${product.xtra_rate}%`}
+              {product.commission_capped && " · phần Shopee chạm trần 40.000đ"}
+            </Typography.Text>
+          )}
         </Flex>
       ),
     },

@@ -1936,7 +1936,8 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
                 # Stable: the commission order stays within each half.
                 rows.sort(key=lambda row: row["knowledge_topic_id"] != video.knowledge_topic_id)
             keep = ("id", "topic", "platform_label", "name", "url", "page_url", "image_url", "shop_name", "rating")
-            keep += ("sold", "price", "commission_rate", "expected_commission", "status", "problems", "created_by")
+            keep += ("sold", "price", "commission_rate", "xtra_rate", "expected_commission", "status", "problems")
+            keep += ("created_by",)
             return {
                 "products": [
                     {**{key: row[key] for key in keep}, "mine": row["created_by_id"] == me.user_id}
