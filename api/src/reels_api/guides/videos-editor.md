@@ -34,6 +34,13 @@ Mọi nhóm đều chọn được **Chữ cảnh gọn** (2 tầng) và **Bố 
 - Mở ô chọn kiểu chữ, 4 kiểu mới có ảnh mẫu bên dưới tên. Dòng quá dài tự xuống dòng thay vì thu nhỏ quá mức.
 - Đổi kiểu thì bấm **Dựng lại tiêu đề** để video dùng kiểu mới.
 
+## Video "MP4 tải lên": thêm chữ và nhạc
+Video dựng sẵn (Muse tải lên, hoặc **Import MP4**) không có cảnh hay thiết lập; trang chỉ có hai việc:
+- **Chữ trên video:** bấm **Thêm chữ**, gõ chữ, chọn **Trên / Giữa / Dưới** và giây hiện (**Đến** để trống là tới hết video). Tối đa 10 dòng; kiểu chữ chọn chung: hộp vàng, hộp trắng, hoặc chữ viền. Bọc `*từ*` để tô màu nổi.
+- **Nhạc nền:** chọn từ thư viện hoặc tải MP3, chỉnh âm lượng và giây bắt đầu của bài. Tiếng có sẵn trong video được giữ, nhạc phát bên dưới.
+- Bấm **Xuất video**, đợi xong rồi xem lại và **Duyệt**. Sửa chữ hoặc nhạc sau đó thì phải xuất và duyệt lại.
+- Bỏ hết chữ và nhạc rồi xuất: video trở về đúng file gốc. **Thay MP4** giữ nguyên chữ và nhạc, bạn chỉ cần xuất lại.
+
 ## Đầu trang cố định
 - Hàng trên: nút **←** (về danh sách video), tiêu đề, trạng thái, ai đang chỉnh sửa; các nút **Chỉnh sửa / Xong**, **⋯**, **Xem trước**, **Render** (nút chính).
 - Hàng dưới là **thanh tiến độ**: Kịch bản → Ảnh (số cảnh đã có ảnh hoặc clip) → Render → Đăng → Affiliate → 48 giờ. Dấu xanh là xong, dấu cam là cần xem, đồng hồ xám là chưa tới. Bấm một bước để nhảy tới tab liên quan.

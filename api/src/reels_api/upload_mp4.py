@@ -1,9 +1,11 @@
-"""A video made from a finished MP4 ("MP4 tải lên", mode "upload"): the file is the video's MP4 as it is, never
-rendered. A member sends it on the web, Muse through MCP; both come here, so the checks, the plan link and the gate
-are one (docs/decisions/2026-11-26-upload-mp4.md).
+"""A video made from a finished MP4 ("MP4 tải lên", mode "upload"): the file is the video's MP4 as it is until a
+member adds words or music over it. A member sends it on the web, Muse through MCP; both come here, so the checks, the
+plan link and the gate are one (docs/decisions/2026-11-26-upload-mp4.md, 2026-11-30-upload-text-music.md).
 
-The video has no scenes. Its MP4 is `mp4_key`, so every posting route reads it like any other; its fingerprint
-(`rendered_signature`) is the file's own hash, so the review gate holds for exactly this file.
+The video has no scenes. Its MP4 is `mp4_key`, so every posting route reads it like any other; the sent file is kept in
+`source_mp4`. "Xuất video" (a render job) makes the MP4 from the sent file with the texts and music, or goes back to the
+sent file when both are gone. The fingerprint (`rendered_signature`) covers the sent file's hash and what was added, so
+the review gate holds for exactly the MP4 it saw.
 """
 
 import hashlib
@@ -18,14 +20,17 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
+from reels_render.errors import InputError
 from reels_render.ffmpeg import find_tools
+from reels_render.finish import fit_text
 
-from . import knowledge, review
+from . import knowledge, media_cleanup, review
 from .errors import ApiError
 from .models import KnowledgeTopic, Publication, Session, TopicPlanItem, Video
 from .script_rules import banned_hits
 from .storage import DirectoryStorage
-from .videos import active_job, lock_video, new_key, render_signature
+from .video_options import render_options
+from .videos import active_job, ensure_unlocked, lock_video, new_key, render_signature, upload_signature
 
 UPLOAD = "upload"
 MAX_BYTES = 200 * 1024 * 1024
@@ -161,6 +166,19 @@ def clean_text(value: str | None, limit: int) -> str:
     return unicodedata.normalize("NFC", (value or "").strip())[:limit]
 
 
+def _qc(checks: list[dict]) -> dict:
+    return {"status": "warn" if checks else "pass", "checks": checks}
+
+
+def _set_thumbnail(storage: DirectoryStorage, video: Video, path: Path, at: float, duration: float) -> None:
+    frame = _thumbnail(path, at, duration)
+    if frame is None:
+        video.thumbnail_key = None
+        return
+    video.thumbnail_key = new_key(video.id, "thumb", "jpg")
+    storage.save_bytes(video.thumbnail_key, frame)
+
+
 def _store(
     db: DbSession,
     storage: DirectoryStorage,
@@ -170,11 +188,12 @@ def _store(
     note: str | None,
     thumbnail_at: float,
 ) -> list[str]:
-    """Put the file on the video: its MP4, its facts and its thumbnail. Returns the keys the video had, for the
-    caller to delete after the commit."""
+    """Put the sent file on the video: its MP4, its facts and its thumbnail. Texts and music already chosen stay, to be
+    put over the new file by "Xuất video". Returns the keys the video had, for the caller to delete after the commit."""
     info, checks = inspect(path)
     sha = _sha256(path)
-    old = [key for key in (video.mp4_key, video.thumbnail_key) if key]
+    previous = video.source_mp4 or {}
+    old = list({key for key in (video.mp4_key, video.thumbnail_key, previous.get("storage_key")) if key})
     key = new_key(video.id, "upload", "mp4")
     storage.save_file(key, path)
     video.mp4_key, video.mp4_seconds = key, info["duration_s"]
@@ -185,20 +204,16 @@ def _store(
         "sha256": sha,
         "uploaded_at": datetime.now(UTC).isoformat(),
         "uploaded_by": me.user_id,
+        **{name: previous[name] for name in ("texts", "text_style") if name in previous},
     }
     video.media_info = info
-    video.qc = {"status": "warn" if checks else "pass", "checks": checks}
-    video.rendered_signature = render_signature(video, None, [])  # the file's own hash
+    video.qc = _qc(checks)
+    video.rendered_signature = upload_signature(video, {})  # the file alone: anything added is still to be exported
     video.rendered_at = datetime.now(UTC)
     video.render_seconds = None
     if note is not None:
         video.upload_note = clean_text(note, 1000) or None
-    frame = _thumbnail(path, thumbnail_at, info["duration_s"])
-    if frame is not None:
-        video.thumbnail_key = new_key(video.id, "thumb", "jpg")
-        storage.save_bytes(video.thumbnail_key, frame)
-    else:
-        video.thumbnail_key = None
+    _set_thumbnail(storage, video, path, thumbnail_at, info["duration_s"])
     return old
 
 
@@ -317,6 +332,74 @@ def replace(
         storage.delete(key)
     review.after_render(db, video.id)
     return video
+
+
+def set_texts(db: DbSession, video_id: int, texts: list[dict], style: str) -> Video:
+    """The words to lay over an upload video, each `{text, position, start, end}`; an empty list removes them. Nothing is
+    drawn until "Xuất video". A text that cannot be drawn is refused here, with its number."""
+    video = lock_video(db, video_id)
+    if not is_upload(video):
+        raise ApiError(409, "not_upload", "Chỉ video “MP4 tải lên” mới thêm chữ kiểu này")
+    ensure_unlocked(db, video)
+    seconds = (video.media_info or {}).get("duration_s", MAX_SECONDS)
+    profile = render_options(video).layout_profile
+    saved: list[dict] = []
+    for number, item in enumerate(texts, 1):
+        words = clean_text(item["text"], len(item["text"]))
+        if not words:
+            raise ApiError(422, "invalid_value", f"Chữ {number}: hãy nhập chữ hoặc bỏ dòng này")
+        start = round(float(item["start"]), 1)
+        end = None if item["end"] is None else round(float(item["end"]), 1)
+        if start >= seconds:
+            raise ApiError(422, "invalid_value", f"Chữ {number}: giây bắt đầu phải nhỏ hơn độ dài video ({seconds}s)")
+        if end is not None and end <= start:
+            raise ApiError(422, "invalid_value", f"Chữ {number}: giây kết thúc phải sau giây bắt đầu")
+        try:
+            fit_text(words, profile)
+        except InputError as err:
+            raise ApiError(422, "invalid_value", f"Chữ {number}: {err}") from None
+        saved.append({"text": words, "position": item["position"], "start": start, "end": end})
+    video.source_mp4 = {**(video.source_mp4 or {}), "texts": saved, "text_style": style}
+    db.commit()
+    return video
+
+
+def ensure_exportable(db: DbSession, video: Video) -> None:
+    """ "Xuất video" needs something to change: texts or music added, changed or removed since the MP4 was made."""
+    if video.rendered_signature == render_signature(video, None, []):
+        raise ApiError(409, "upload_video", "Chưa có thay đổi để xuất: hãy thêm chữ hoặc nhạc cho video")
+    media_cleanup.ensure_media(video, "render")
+
+
+def save_export(
+    db: DbSession,
+    storage: DirectoryStorage,
+    video: Video,
+    output: Path | None,
+    source: Path,
+    elapsed: float,
+    signature: str,
+) -> None:
+    """The exported file becomes the video's MP4; with no `output` (texts and music removed) the sent file does."""
+    path = output or source
+    info, checks = inspect(path)
+    source_key = video.source_mp4["storage_key"]
+    old_mp4, old_thumbnail = video.mp4_key, video.thumbnail_key
+    if output is None:
+        key = source_key
+    else:
+        key = new_key(video.id, "video", "mp4")
+        storage.save_file(key, output)
+    video.mp4_key, video.mp4_seconds, video.render_seconds = key, info["duration_s"], round(elapsed, 1)
+    video.media_info, video.qc = info, _qc(checks)
+    video.rendered_signature, video.rendered_at = signature, datetime.now(UTC)
+    _set_thumbnail(storage, video, path, 1, info["duration_s"])
+    db.commit()
+    # The old MP4 stays playable until the new one is committed; the sent file always stays.
+    if old_mp4 and old_mp4 not in (key, source_key):
+        storage.delete(old_mp4)
+    if old_thumbnail and old_thumbnail != video.thumbnail_key:
+        storage.delete(old_thumbnail)
 
 
 def _posted(db: DbSession, video: Video) -> bool:

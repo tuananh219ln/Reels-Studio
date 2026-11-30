@@ -4,13 +4,16 @@ goes through the same review gate (docs/decisions/2026-11-26-upload-mp4.md)."""
 import base64
 import hashlib
 import subprocess
+from contextlib import contextmanager
 
 import pytest
 from conftest import first_topic, login, make_user
 from sqlalchemy import select
 from test_mcp import call, grant, mcp_client, payload  # noqa: F401  (mcp_client is a fixture)
 
+from reels_api import auto_approve, jobs
 from reels_api.models import Job, Publication, TopicPlanItem, Video
+from reels_api.storage import get_storage
 
 
 def make_mp4(folder, name="clip.mp4", size="1080x1920", seconds=16, audio=True, codec="libx264") -> bytes:
@@ -223,3 +226,126 @@ def test_muse_uploads_through_mcp_and_errors_come_back_with_a_code(mcp_client, d
         )
     )
     assert replaced["video_id"] == made["video_id"] and replaced["media_info"]["duration_s"] > 4
+
+
+# --- Texts and music over the sent file ("Xuất video") ---
+
+
+def make_mp3(folder) -> bytes:
+    path = folder / "song.mp3"
+    command = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=880:duration=3", str(path)]
+    subprocess.run(command, check=True)
+    return path.read_bytes()
+
+
+def export(an, db, video_id: int) -> dict:
+    """Press "Xuất video", run the job as the worker would, and read the video back."""
+    asked = an.post(f"/api/videos/{video_id}/render")
+    assert asked.status_code == 200, asked.text
+    job = db.scalar(select(Job).where(Job.video_id == video_id, Job.kind == "render", Job.status == "queued"))
+    job.status = "running"
+    db.commit()
+
+    @contextmanager
+    def same():
+        yield db
+
+    jobs.run_job(job.id, same, get_storage())
+    db.refresh(job)
+    assert job.status == "done", (job.error, job.error_detail)
+    db.expire_all()
+    return an.get(f"/api/videos/{video_id}").json()
+
+
+def words(an, video_id: int, *texts: dict, style="yellow"):
+    return an.put(f"/api/videos/{video_id}/mp4-texts", json={"texts": list(texts), "style": style})
+
+
+def test_texts_and_music_are_exported_over_the_sent_file_which_is_kept(an, db, tmp_path, storage):
+    data = make_mp4(tmp_path, size="540x960", seconds=4, audio=False)
+    video = send(an, db, data).json()
+    source_key = db.get(Video, video["id"]).mp4_key
+
+    saved = words(an, video["id"], {"text": "Mua ngay", "position": "bottom", "start": 1, "end": 3})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["upload"]["texts"] == [{"text": "Mua ngay", "position": "bottom", "start": 1.0, "end": 3.0}]
+    assert saved.json()["mp4_outdated"] is True
+    music = an.post(f"/api/videos/{video['id']}/music", files={"file": ("a.mp3", make_mp3(tmp_path), "audio/mpeg")})
+    assert music.status_code == 200, music.text
+
+    done = export(an, db, video["id"])
+    assert done["mp4_outdated"] is False and done["media_info"]["has_audio"] is True
+    assert not any("âm thanh" in warning for warning in done["warnings"])
+    row = db.get(Video, video["id"])
+    assert row.mp4_key != source_key and row.source_mp4["storage_key"] == source_key
+    assert storage.path(source_key).read_bytes() == data
+    assert storage.exists(row.thumbnail_key)
+
+
+def test_removing_everything_goes_back_to_the_sent_file(an, db, tmp_path, storage):
+    video = send(an, db, make_mp4(tmp_path, size="540x960", seconds=4)).json()
+    source_key = db.get(Video, video["id"]).mp4_key
+    words(an, video["id"], {"text": "Xin chào"})
+    export(an, db, video["id"])
+    exported_key = db.get(Video, video["id"]).mp4_key
+
+    assert words(an, video["id"]).json()["mp4_outdated"] is True
+    back = export(an, db, video["id"])
+    assert back["mp4_outdated"] is False
+    assert db.get(Video, video["id"]).mp4_key == source_key
+    assert storage.exists(source_key) and not storage.exists(exported_key)
+
+
+def test_a_change_not_yet_exported_cannot_be_approved_and_an_export_needs_a_new_approval(an, db, tmp_path):
+    video = send(an, db, make_mp4(tmp_path, size="540x960", seconds=4)).json()
+    assert an.post(f"/api/review/{video['id']}/approve", json={"acknowledge_qc": True}).status_code == 200
+    changed = words(an, video["id"], {"text": "Giá tốt"}).json()
+    assert changed["review"]["can_post"] is True and changed["mp4_outdated"] is True, "the old MP4 is still approved"
+    done = export(an, db, video["id"])
+    assert done["review"]["status"] == "pending_review" and done["review"]["can_post"] is False
+
+    words(an, video["id"], {"text": "Giá rất tốt"})
+    refused = an.post(f"/api/review/{video['id']}/approve", json={"acknowledge_qc": True})
+    assert (refused.status_code, refused.json()["code"]) == (409, "qc_blocker")
+    assert "Xuất video" in refused.json()["message"]
+
+
+def test_an_export_never_approves_by_itself(an, db, me, tmp_path):
+    me.auto_approve = True
+    db.commit()
+    video = send(an, db, make_mp4(tmp_path, size="540x960", seconds=4)).json()
+    words(an, video["id"], {"text": "Xin chào"})
+    export(an, db, video["id"])
+    auto_approve.settle(db, video["id"])
+    assert db.get(Video, video["id"]).review_status == "pending_review"
+
+
+def test_a_new_file_keeps_the_texts_and_waits_for_another_export(an, db, tmp_path, storage):
+    video = send(an, db, make_mp4(tmp_path, size="540x960", seconds=4)).json()
+    first_source = db.get(Video, video["id"]).mp4_key
+    words(an, video["id"], {"text": "Xin chào"})
+    export(an, db, video["id"])
+    exported = db.get(Video, video["id"]).mp4_key
+    replaced = an.put(
+        f"/api/videos/{video['id']}/source-mp4",
+        files={"file": ("v2.mp4", make_mp4(tmp_path, "v2.mp4", size="540x960", seconds=5), "video/mp4")},
+    ).json()
+    assert replaced["upload"]["texts"][0]["text"] == "Xin chào" and replaced["mp4_outdated"] is True
+    assert not storage.exists(first_source) and not storage.exists(exported)
+
+
+@pytest.mark.parametrize(
+    ("item", "reason"),
+    [
+        ({"text": "   "}, "hãy nhập chữ"),
+        ({"text": "Xin chào", "start": 3, "end": 2}, "giây kết thúc"),
+        ({"text": "Xin chào", "start": 20}, "giây bắt đầu"),
+        ({"text": "rất dài " * 20 + "*"}, "Chữ 1"),
+    ],
+)
+def test_a_text_that_cannot_be_shown_is_refused_with_its_reason(an, db, tmp_path, item, reason):
+    video = send(an, db, make_mp4(tmp_path, size="540x960", seconds=4)).json()
+    refused = words(an, video["id"], item)
+    assert refused.status_code == 422, refused.text
+    assert reason in refused.json()["message"]
+    assert db.get(Video, video["id"]).source_mp4.get("texts") is None

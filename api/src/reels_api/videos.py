@@ -820,11 +820,31 @@ def sound_payload(sound: SceneSound) -> dict:
     }
 
 
+def upload_edits(video: Video) -> dict:
+    """What a member added over an "MP4 tải lên" (upload_mp4.py): its texts with their style, and the music; empty while
+    there is neither."""
+    source = video.source_mp4 or {}
+    edits: dict = {}
+    if source.get("texts"):
+        edits |= {"texts": source["texts"], "style": source.get("text_style", "yellow")}
+    if video.music_key:
+        edits["music"] = [video.music_key, video.music_volume, float(video.music_start or 0)]
+    return edits
+
+
+def upload_signature(video: Video, edits: dict) -> str:
+    """The fingerprint of an upload: the sent file's own hash, with what was added over it once there is any."""
+    plain = f"upload:{(video.source_mp4 or {}).get('sha256', '')}"
+    if edits:
+        plain += json.dumps(edits, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(plain.encode()).hexdigest()
+
+
 def render_signature(video: Video, title: Scene | None, scenes: list[Scene]) -> str:
     """Fingerprint of what changes the MP4 (text, seconds, photo, order, music, volume, narration); captions and
     keywords are left out."""
-    if video.mode == "upload":  # a finished MP4 sent in whole: the fingerprint is the file's own (upload_mp4.py)
-        return hashlib.sha256(f"upload:{(video.source_mp4 or {}).get('sha256', '')}".encode()).hexdigest()
+    if video.mode == "upload":  # a finished MP4 sent in whole, with the texts and music added over it
+        return upload_signature(video, upload_edits(video))
     every = ([title] if title else []) + scenes
     # A clip joins its scene's part only when there is one, so MP4s rendered before clips existed stay current.
     # So does a clip speed other than 1×, and a moved text box, so a box in the template's place keeps the fingerprint from before.
@@ -1634,6 +1654,8 @@ def _upload_payload(db: DbSession, video: Video) -> dict | None:
         "via": video.written_via,
         "app": video.assistant_app,
         "note": video.upload_note,
+        "texts": source.get("texts", []),
+        "text_style": source.get("text_style", "yellow"),
     }
 
 

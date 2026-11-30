@@ -856,7 +856,9 @@ function Platforms({
       )}
       {video.mp4_outdated && (
         <Typography.Text type="warning" style={{ fontSize: 12.5 }}>
-          MP4 cũ hơn bản sửa: hãy render lại trước khi đăng.
+          {video.mode === "upload"
+            ? "Chữ hoặc nhạc đã đổi: hãy bấm “Xuất video” trước khi đăng."
+            : "MP4 cũ hơn bản sửa: hãy render lại trước khi đăng."}
         </Typography.Text>
       )}
       <Button

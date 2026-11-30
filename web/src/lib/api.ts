@@ -552,6 +552,19 @@ export type VideoUpload = {
   via: string;
   app: string;
   note: string | null;
+  /** The words laid over the file at "Xuất video", and their style. */
+  texts: UploadText[];
+  text_style: UploadTextStyle;
+};
+
+export type UploadTextStyle = "yellow" | "white" | "none";
+
+export type UploadText = {
+  text: string;
+  position: "top" | "middle" | "bottom";
+  start: number;
+  /** Null: until the video ends. */
+  end: number | null;
 };
 
 export type VideoDetail = VideoRow & {

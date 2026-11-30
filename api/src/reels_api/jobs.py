@@ -19,6 +19,7 @@ from sqlalchemy.orm import sessionmaker
 from reels_render import RenderError, render_video
 from reels_render.errors import FFmpegError
 from reels_render.ffmpeg import audio_seconds, find_tools, probe
+from reels_render.finish import Overlay, finish_mp4
 from reels_render.script import parse_script
 
 from . import (
@@ -61,6 +62,7 @@ from . import (
     text_looks,
     tiktok,
     tiktok_publish,
+    upload_mp4,
     youtube_connections,
     youtube_publish,
 )
@@ -73,6 +75,7 @@ from .claude import (
     generate_script,
 )
 from .clips import ClipError, frame_at
+from .errors import ApiError
 from .facebook import FacebookError
 from .frames import jpeg_bytes
 from .imagegen import ImageGenError, generate_image
@@ -126,6 +129,7 @@ from .videos import (
     text_position,
     title_of,
     title_poster_second,
+    upload_edits,
 )
 from .videos import content_types as team_content_types
 
@@ -836,6 +840,9 @@ def run_voice_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
 
 def run_render_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
     video = db.get(Video, job.video_id)
+    if upload_mp4.is_upload(video):
+        run_upload_export(db, job, storage, video)
+        return
     title, scenes = split_scenes(db, video)
     if title is None or not scenes:
         raise JobFailure("Video chưa có kịch bản đủ để render")
@@ -980,6 +987,47 @@ def run_render_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
         measured = qc.measure(output, expect_sound=expects_sound(video, [title, *scenes]))
         save_render(db, storage, video, output, seconds, elapsed, measured, signature)
         log.info("Job %s rendered %.1fs of video in %.1fs", job.id, seconds, elapsed)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def run_upload_export(db: DbSession, job: Job, storage: DirectoryStorage, video: Video) -> None:
+    """ "Xuất video" of an "MP4 tải lên": the sent file with its texts and music, or the sent file itself once both are
+    removed. It runs here, never on a render machine: one pass over one short file."""
+    source_key = (video.source_mp4 or {}).get("storage_key")
+    if not source_key or not storage.exists(source_key):
+        raise JobFailure("Không thấy file MP4 gốc trong storage, hãy bấm “Thay MP4” để tải lên lại")
+    folder = work_dir(job.id)
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    try:
+        signature = render_signature(video, None, [])
+        edits = upload_edits(video)
+        source = storage.copy_to(source_key, folder / "source.mp4")
+        output = folder / "video.mp4" if edits else None
+        started = time.monotonic()
+        if output is not None:
+            music = _checked_music(video, storage, folder)
+            try:
+                finish_mp4(
+                    source,
+                    output,
+                    folder,
+                    [Overlay(**item) for item in edits.get("texts", [])],
+                    style=edits.get("style", "yellow"),
+                    music=music,
+                    music_volume=video.music_volume / 100,
+                    music_start=video.music_start,
+                    profile=render_options(video).layout_profile,
+                )
+            except FFmpegError as err:
+                raise JobFailure("FFmpeg lỗi khi ghép chữ và nhạc", err.stderr_tail) from None
+            except RenderError as err:
+                raise JobFailure(str(err)) from None
+        try:
+            upload_mp4.save_export(db, storage, video, output, source, time.monotonic() - started, signature)
+        except ApiError as err:
+            raise JobFailure(err.message) from None
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
