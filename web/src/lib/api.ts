@@ -2000,6 +2000,11 @@ export type AffiliateProduct = {
   expected_commission: number;
   /** Shopee's cap holds the estimate down. */
   commission_capped: boolean;
+  /** The estimate's two parts (VND): Shopee's own and the shop's Xtra. */
+  commission_base: number;
+  commission_xtra: number;
+  /** When the price or a rate was last written, or confirmed by Shopee. */
+  commission_updated_at: string | null;
   /** From the member's Google Sheet: the category and the product's code. */
   sub_id1: string | null;
   sub_id2: string | null;

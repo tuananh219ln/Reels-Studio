@@ -120,6 +120,17 @@ def expected_commission(product: AffiliateProduct) -> int:
     return round(min(own, SHOPEE_COMMISSION_CAP) + product.price * xtra / 100)
 
 
+def commission_parts(product: AffiliateProduct) -> tuple[int, int]:
+    """The estimate in two parts adding up to it (VND): Shopee's own, and the shop's Xtra (none on TikTok Shop)."""
+    total = expected_commission(product)
+    if product.platform != "shopee":
+        return total, 0
+    if commission_capped(product):
+        return SHOPEE_COMMISSION_CAP, total - SHOPEE_COMMISSION_CAP
+    xtra = round(product.price * _xtra_rate(product) / 100)
+    return total - xtra, xtra
+
+
 def expected_commission_sql() -> ColumnElement:
     """`expected_commission` for ordering a query, rounded like the amount on the page, so two products showing the
     same money reach the tie-break. Keep the two in step."""

@@ -37,6 +37,8 @@ Màn **Affiliate** gom việc bán hàng liên kết: danh sách sản phẩm c�
 - Điền hay đổi riêng Xtra **không làm mất trạng thái đã duyệt**.
 - Nhập hàng loạt: thêm cột **% Xtra** vào file "Lấy link hàng loạt" rồi **Nhập file**; ô trống giữ nguyên số cũ.
 - Sản phẩm TikTok Shop vẫn tính giá × tỷ lệ.
+- Cột hoa hồng trong *Bảng* tách **Cơ bản** và **Xtra** bằng số tiền, ghi giá đang dùng để tính và **cập nhật** từ bao giờ. Quá 7 ngày không đổi giá hay tỉ lệ thì hiện **Nên kiểm tra lại**: mở trang Shopee của món, nếu khác thì sửa trong sheet hoặc nút **Sửa**.
+- Đây là ước tính theo giá niêm yết; hoa hồng thật tính trên số tiền khách trả sau giảm giá, voucher.
 
 ## Đồng bộ sheet (Google Trang tính)
 Sản phẩm ghi trong Google Trang tính tự vào kho của bạn. App **chỉ đọc**, không sửa gì trong sheet.

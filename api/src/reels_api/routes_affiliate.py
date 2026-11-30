@@ -283,6 +283,7 @@ def _payload(product: AffiliateProduct, video_count: int | None = None, content:
     if video_count is None:
         session = object_session(product)
         video_count = _video_count(session, [product.id]).get(product.id, 0) if session and product.id else 0
+    base, xtra = affiliate.commission_parts(product)
     return {
         "id": product.id,
         "created_by_id": product.created_by_id,  # only they delete it
@@ -315,6 +316,9 @@ def _payload(product: AffiliateProduct, video_count: int | None = None, content:
         "xtra_rate": product.xtra_rate,
         "expected_commission": affiliate.expected_commission(product),
         "commission_capped": affiliate.commission_capped(product),
+        "commission_base": base,
+        "commission_xtra": xtra,
+        "commission_updated_at": product.commission_updated_at.isoformat() if product.commission_updated_at else None,
         "sub_id1": product.sub_id1,
         "sub_id2": product.sub_id2,
         "note": product.note,

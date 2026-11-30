@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import (
     BigInteger,
@@ -17,8 +17,10 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    event,
     false,
     func,
+    inspect,
     text,
     true,
 )
@@ -1716,6 +1718,8 @@ class AffiliateProduct(Base):
     # The part of commission_rate the shop pays as "Xtra" (percent); None: nobody said. It only changes the estimate
     # (affiliate.expected_commission), so editing it keeps the approval.
     xtra_rate: Mapped[float | None] = mapped_column(Float)
+    # When price, commission_rate or xtra_rate was last written, or Shopee's API last confirmed them (migration 0148).
+    commission_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # From the member's Google Sheet (sheet_sync.py, migration 0146): the category and the product's code (the sheet's
     # key, unique in a member's stock; both go in the affiliate link as sub ids), the sheet's note ("TREO" or "BỎ" in
     # it: make no content), and the words a post is written from.
@@ -1741,6 +1745,14 @@ class AffiliateProduct(Base):
     topic: Mapped[KnowledgeTopic] = relationship()
     checked_by: Mapped[User | None] = relationship(foreign_keys=[checked_by_id])
     created_by: Mapped[User] = relationship(foreign_keys=[created_by_id])
+
+
+@event.listens_for(AffiliateProduct, "before_update")
+def _stamp_commission_figures(mapper, connection, product: AffiliateProduct) -> None:
+    """Every writer of a product's figures (the form, a file, the sheet, Shopee) goes through here."""
+    attributes = inspect(product).attrs
+    if any(attributes[name].history.has_changes() for name in ("price", "commission_rate", "xtra_rate")):
+        product.commission_updated_at = datetime.now(UTC)
 
 
 class SheetConnection(Base):

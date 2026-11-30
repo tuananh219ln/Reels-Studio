@@ -45,6 +45,7 @@ import {
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import AddProductDrawer, { type AddMode } from "./AddProductDrawer";
+import CommissionCell from "./CommissionCell";
 import CustomLinkExport from "./CustomLinkExport";
 import CustomLinkImport from "./CustomLinkImport";
 import { ContentTags, CopyVideoRequest, CreatePhotoPosts, PhotoPostButton } from "./ProductContent";
@@ -397,21 +398,8 @@ export default function Products() {
     {
       title: "Hoa hồng ước tính",
       key: "commission",
-      width: 150,
-      render: (_, product) => (
-        <Flex vertical gap={2}>
-          <Typography.Text strong>{product.expected_commission.toLocaleString("vi-VN")}đ/đơn</Typography.Text>
-          <Typography.Text type="secondary">
-            {product.commission_rate}%{product.price > 0 ? ` của ${product.price.toLocaleString("vi-VN")}đ` : ""}
-          </Typography.Text>
-          {product.platform === "shopee" && (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {product.xtra_rate === null ? "Chưa tách Xtra" : `Xtra ${product.xtra_rate}%`}
-              {product.commission_capped && " · phần Shopee chạm trần 40.000đ"}
-            </Typography.Text>
-          )}
-        </Flex>
-      ),
+      width: 190,
+      render: (_, product) => <CommissionCell product={product} />,
     },
     {
       title: "Trạng thái",
@@ -938,7 +926,7 @@ export default function Products() {
               dataSource={shown}
               loading={loading}
               pagination={{ pageSize: 50, hideOnSinglePage: true, showSizeChanger: false, ...tablePage }}
-              scroll={{ x: 1150 }}
+              scroll={{ x: 1190 }}
               locale={{
                 emptyText: (
                   <EmptyState
