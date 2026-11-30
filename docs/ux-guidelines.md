@@ -1140,7 +1140,10 @@ steps open the status card or the products block on its tab, the QC chip its pop
     tin", "Chờ duyệt", "Đã duyệt" with counts of everything the filters match, a "Chưa có link (N)" tick, a "Sắp xếp"
     select (the "Sao / đã bán" and "Hoa hồng ước tính" headers order too) and "Duyệt tất cả món đã có link (N)" with a
     confirmation; products ranked by expected commission per order, 20 a page (5, 10, 50 or 100 chosen under the table once more than 5 match, kept in
-    the browser), a skeleton on the first read and the top of the table in view after a page change. A product's picture
+    the browser), a skeleton on the first read and the top of the table in view after a page change. A header's right edge
+    drags its column's width (an orange line; not the checkboxes or the row actions), kept in the browser, with "Đặt lại
+    độ rộng cột" once changed; the defaults fit a 1366px window and a wider one leaves its spare width before the actions
+    ([decision](decisions/2026-11-30-product-column-widths.md)). A product's picture
     is 56px, rounded, loaded lazily, opening large on a press (the bag icon when it has none or does not show);
     "Sửa" uploads one or takes a link. Each row with its
     picture, name in bold on two lines, shop and type (and its group when all groups show), its platform tag, "Từ sheet"
