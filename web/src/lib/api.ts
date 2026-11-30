@@ -1977,6 +1977,14 @@ export type PageComments = {
 
 export type ProductPlatform = "shopee" | "tiktok_shop";
 
+/** A video or a photo post a product is attached to, as its row opens it. */
+export type ProductContentItem = {
+  id: number;
+  name: string;
+  state: "draft" | "scheduled" | "published";
+  created_at: string;
+};
+
 export type AffiliateProduct = {
   id: number;
   /** Only they delete it. */
@@ -2038,6 +2046,9 @@ export type AffiliateProduct = {
   /** The furthest state of the videos and of the photo posts made from it. */
   video_state: ContentState;
   photo_state: ContentState;
+  /** Newest first. */
+  videos: ProductContentItem[];
+  photo_posts: ProductContentItem[];
   /** Approved, with a link, not held by the sheet: new content may be made from it. */
   ready_for_content: boolean;
   status: "draft" | "approved";

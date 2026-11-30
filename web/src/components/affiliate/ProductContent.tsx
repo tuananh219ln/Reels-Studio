@@ -1,8 +1,15 @@
 "use client";
 
-import { api, errorMessage, type AffiliateProduct, type Article } from "@/lib/api";
-import { PictureOutlined, VideoCameraOutlined } from "@ant-design/icons";
-import { App, Button, Flex, Popconfirm, Tag, Tooltip, Typography } from "antd";
+import {
+  api,
+  errorMessage,
+  formatDateTime,
+  type AffiliateProduct,
+  type Article,
+  type ProductContentItem,
+} from "@/lib/api";
+import { DownOutlined, PictureOutlined, RightOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { App, Button, Dropdown, Flex, Popconfirm, Tag, Tooltip, Typography } from "antd";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -14,20 +21,69 @@ const STATE_COLORS = { draft: "default", scheduled: "processing", published: "su
 export function ContentTags({ product }: { product: AffiliateProduct }) {
   return (
     <>
-      {(
-        [
-          ["Video", product.video_state],
-          ["Bài ảnh", product.photo_state],
-        ] as const
-      ).map(
-        ([kind, state]) =>
-          state !== "none" && (
-            <Tag key={kind} color={STATE_COLORS[state]} style={{ margin: 0 }}>
-              {kind}: {STATE_WORDS[state]}
-            </Tag>
-          ),
-      )}
+      <ContentTag label="Video" page="/videos" state={product.video_state} items={product.videos} of={product.name} />
+      <ContentTag
+        label="Bài ảnh"
+        page="/articles"
+        state={product.photo_state}
+        items={product.photo_posts}
+        of={product.name}
+      />
     </>
+  );
+}
+
+/** "Video: nháp" opens what was made: the one there is, or a list to pick from when there are more. */
+function ContentTag({
+  label,
+  page,
+  state,
+  items,
+  of,
+}: {
+  label: string;
+  page: string;
+  state: AffiliateProduct["video_state"];
+  items: ProductContentItem[];
+  of: string;
+}) {
+  if (state === "none" || items.length === 0) return null;
+  const name = `Mở ${label.toLowerCase()} của ${of}`;
+  const tag = (
+    <Tag color={STATE_COLORS[state]} style={{ margin: 0, cursor: "pointer" }}>
+      {label}: {STATE_WORDS[state]} {items.length > 1 ? <DownOutlined aria-hidden /> : <RightOutlined aria-hidden />}
+    </Tag>
+  );
+  if (items.length === 1) {
+    return (
+      <Link prefetch={false} href={`${page}/${items[0].id}`} aria-label={name}>
+        {tag}
+      </Link>
+    );
+  }
+  return (
+    <Dropdown
+      trigger={["click"]}
+      menu={{
+        items: items.map((item) => ({
+          key: item.id,
+          label: (
+            <Link prefetch={false} href={`${page}/${item.id}`}>
+              <Flex vertical style={{ maxWidth: 360 }}>
+                <Typography.Text ellipsis>{item.name}</Typography.Text>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {STATE_WORDS[item.state]} · tạo {formatDateTime(item.created_at)}
+                </Typography.Text>
+              </Flex>
+            </Link>
+          ),
+        })),
+      }}
+    >
+      <button type="button" aria-label={name} style={{ border: 0, padding: 0, background: "none" }}>
+        {tag}
+      </button>
+    </Dropdown>
   );
 }
 

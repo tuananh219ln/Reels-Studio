@@ -72,7 +72,7 @@ Sản phẩm ghi trong Google Trang tính tự vào kho của bạn. App **chỉ
 - Xoá dòng trong sheet **không** xoá sản phẩm trong app.
 
 ## Làm nội dung từ sản phẩm
-**Chọn món nào:** ô **Việc cần làm** → *Nên làm video* hoặc *Nên làm bài ảnh*: món **của bạn**, đã duyệt, có link, không bị TREO/BỎ, chưa có loại nội dung đó, hoa hồng cao đứng đầu. Mỗi dòng ghi món đã có *Video* hay *Bài ảnh* (nháp, đã hẹn, đã đăng).
+**Chọn món nào:** ô **Việc cần làm** → *Nên làm video* hoặc *Nên làm bài ảnh*: món **của bạn**, đã duyệt, có link, không bị TREO/BỎ, chưa có loại nội dung đó, hoa hồng cao đứng đầu. Mỗi dòng ghi món đã có *Video* hay *Bài ảnh* (nháp, đã hẹn, đã đăng); **bấm nhãn đó để mở**, món có nhiều video hay bài thì chọn trong danh sách (mới nhất đứng đầu).
 
 **Bài ảnh:**
 1. Bấm **Tạo bài ảnh** trên dòng sản phẩm, hoặc tick nhiều món rồi bấm **Tạo bài ảnh (N)**: mỗi món một bài nháp (tối đa 20 mỗi lần), xong app liệt kê từng bài để mở.

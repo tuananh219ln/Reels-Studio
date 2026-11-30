@@ -301,8 +301,8 @@ def _picture(product: AffiliateProduct, size: str) -> str | None:
 def _payload(product: AffiliateProduct, video_count: int | None = None, content: dict | None = None) -> dict:
     if content is None:
         session = object_session(product)
-        found = product_content.states(session, [product.id]) if session and product.id else {}
-        content = found.get(product.id, dict.fromkeys(product_content.KINDS, "none"))
+        found = product_content.made(session, [product.id]) if session and product.id else {}
+        content = found.get(product.id, {kind: [] for kind in product_content.KINDS})
     if video_count is None:
         session = object_session(product)
         video_count = _video_count(session, [product.id]).get(product.id, 0) if session and product.id else 0
@@ -352,8 +352,10 @@ def _payload(product: AffiliateProduct, video_count: int | None = None, content:
         "paused": affiliate.paused(product),
         "link_change_waiting": product_content.link_waiting(product),
         # What was made from it (product_content.STATES), and whether new content may be made now.
-        "video_state": content["video"],
-        "photo_state": content["photo"],
+        "video_state": product_content.state_of(content["video"]),
+        "photo_state": product_content.state_of(content["photo"]),
+        "videos": content["video"],
+        "photo_posts": content["photo"],
         "ready_for_content": product_content.problem(product) is None,
         "status": product.status,
         "stage": product_list.stage(product),
@@ -841,7 +843,7 @@ def list_products(
 ) -> list[dict]:
     products = _ranked(db, topic_id, status, q, platform)
     ids = [product.id for product in products]
-    counts, made = _video_count(db, ids), product_content.states(db, ids)
+    counts, made = _video_count(db, ids), product_content.made(db, ids)
     return [_payload(product, counts.get(product.id, 0), made[product.id]) for product in products]
 
 
@@ -885,7 +887,7 @@ def product_page(
     page = min(page, max(1, -(-len(rows) // page_size)))
     shown = rows[(page - 1) * page_size : page * page_size]
     ids = [product.id for product in shown]
-    videos, made = _video_count(db, ids), product_content.states(db, ids)
+    videos, made = _video_count(db, ids), product_content.made(db, ids)
     return {
         "items": [_payload(product, videos.get(product.id, 0), made[product.id]) for product in shown],
         "page": page,

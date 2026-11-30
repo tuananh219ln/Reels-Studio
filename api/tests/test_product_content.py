@@ -85,6 +85,22 @@ def test_each_product_says_how_far_its_video_and_its_photo_post_are(an, db, me, 
         "published",
     ]
     assert {row["photo_state"] for row in rows.values()} == {"none"}
+    assert rows[nothing.id]["videos"] == []
+    assert [(item["id"], item["state"]) for item in rows[queued.id]["videos"]] == [(videos[1].id, "scheduled")]
+
+
+def test_each_product_lists_its_videos_newest_first_to_open_them(an, db, me, storage):
+    row = product(db, me)
+    old, new = (make_video(db, storage, me, scene_count=1) for _ in range(2))
+    new.name = "Bản *Muse*"
+    db.add_all(VideoAffiliateProduct(video_id=video.id, product_id=row.id) for video in (old, new))
+    db.commit()
+    post(db, me, "published", video_id=old.id)
+
+    found = listed(an)[row.id]
+    assert [(item["id"], item["state"]) for item in found["videos"]] == [(new.id, "draft"), (old.id, "published")]
+    assert found["videos"][0]["name"] == "Bản Muse" and found["videos"][0]["created_at"]
+    assert found["video_state"] == "published" and found["photo_posts"] == []
 
 
 @pytest.mark.parametrize(
