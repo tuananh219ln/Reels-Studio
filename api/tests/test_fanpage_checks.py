@@ -345,7 +345,9 @@ def test_the_day_is_vietnam_time(db, me, fakes, monkeypatch):
 # The Page's daily numbers (Page Insights)
 
 
-def test_a_check_keeps_the_pages_daily_numbers(an, db, me, fakes):
+def test_a_check_keeps_the_pages_daily_numbers(an, db, me, fakes, monkeypatch):
+    # The route keeps the last 30 days: the fake's numbers are of early November 2026.
+    monkeypatch.setattr(fanpages, "now", lambda: datetime(2026, 11, 3, 12, tzinfo=UTC))
     page = add_page(db, me)
     fanpages.check(db, page)
     rows = an.get(f"{URL}/{page.id}/insights").json()
