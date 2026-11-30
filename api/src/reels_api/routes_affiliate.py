@@ -15,7 +15,18 @@ from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import object_session
 
-from . import aff_sets, affiliate, affiliate_rounds, article_posts, facebook, knowledge, pinned, post_comments, shopee
+from . import (
+    aff_sets,
+    affiliate,
+    affiliate_rounds,
+    article_posts,
+    facebook,
+    knowledge,
+    pinned,
+    post_comments,
+    product_owners,
+    shopee,
+)
 from .db import get_db
 from .errors import ApiError
 from .models import (
@@ -525,6 +536,8 @@ def set_video_products(
     # A product that stopped qualifying stays until a member removes it, so saving another change is not refused.
     if any(not affiliate.usable(product) and product.id not in attached for product in products):
         raise ApiError(409, "product_not_approved", "Chỉ gắn được sản phẩm đã duyệt và còn đạt tiêu chí")
+    if not video.manual_comment:  # pasted by hand: the app writes nothing, the products are only a record
+        product_owners.ensure_fit(db, [one for one in products if one.id not in attached], video_id=video_id)
     db.execute(
         delete(VideoAffiliateProduct).where(
             VideoAffiliateProduct.video_id == video_id, VideoAffiliateProduct.product_id.not_in(chosen)
@@ -622,6 +635,8 @@ def choose_suggestion(
     product = _get(db, body.product_id)
     if product.platform != affiliate.PRODUCT_PLATFORM[video.platform]:
         raise ApiError(409, "wrong_platform", "Sản phẩm không cùng nền tảng với video")
+    if not video.manual_comment and db.get(VideoAffiliateProduct, (video.id, product.id)) is None:
+        product_owners.ensure_fit(db, [product], video_id=video.id)
     if product.status != "approved":
         problems = affiliate.problems(product)
         if problems:
@@ -732,6 +747,8 @@ def choose_for_article(
     attached = {row.id for row in affiliate.article_products(db, article.id)}
     if product.id not in attached and len(attached) >= article_posts.MAX_PRODUCTS:
         raise ApiError(409, "too_many_products", f"Bài viết gắn tối đa {article_posts.MAX_PRODUCTS} sản phẩm")
+    if product.id not in attached:
+        product_owners.ensure_fit(db, [product], article_id=article.id)
     if product.status != "approved":
         problems = affiliate.problems(product)
         if problems:
@@ -834,12 +851,20 @@ def options(me: Session = Depends(current_member), db: DbSession = Depends(get_d
     }
 
 
+@router.get("/owner-mismatches")
+def owner_mismatches(me: Session = Depends(current_member), db: DbSession = Depends(get_db)) -> list:
+    """The posts and queued videos whose products are not their Page owner's (product_owners.mismatches), the whole
+    team's: whoever they belong to fixes them."""
+    return product_owners.mismatches(db)
+
+
 @router.get("/export.csv")
 def export_products(
     topic_id: int | None = None,
     status: str | None = None,
     q: str | None = None,
     platform: str | None = None,
+    owner_id: int | None = None,
     me: Session = Depends(current_member),
     db: DbSession = Depends(get_db),
 ) -> Response:
@@ -869,6 +894,8 @@ def export_products(
         ]
     )
     for product in _ranked(db, topic_id, status, q, platform):
+        if owner_id is not None and product.created_by_id != owner_id:
+            continue  # "Kho của"
         checked = product.checked_at.astimezone(VIETNAM_TIME).strftime("%d/%m/%Y %H:%M") if product.checked_at else ""
         writer.writerow(
             [

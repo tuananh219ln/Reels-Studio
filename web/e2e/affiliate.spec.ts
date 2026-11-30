@@ -561,6 +561,9 @@ test("Nhập file: a preview first, and a teammate's product is added again with
   await dialog.getByRole("button", { name: "Huỷ" }).click();
   await expect(dialog).toBeHidden();
   const rows = page.getByRole("row", { name: /Gối của Bình/ });
+  // The list starts on my own stock; the teammate's row shows under "Mọi kho".
+  await expect(rows).toHaveCount(1);
+  await chooseOption(page, page.getByLabel("Kho của", { exact: true }), "Mọi kho");
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: "Người thêm: Trần Bình" })).toHaveCount(1);
   await expect(rows.filter({ hasText: "Người thêm: bạn" })).toHaveCount(1);

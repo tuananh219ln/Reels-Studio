@@ -27,6 +27,7 @@ from reels_render.sounds import MUSIC_LEVELS
 from reels_render.textbox import FRAME_HEIGHT, FRAME_WIDTH
 
 from . import (
+    affiliate,
     affiliate_rounds,
     article_posts,
     articles,
@@ -49,6 +50,7 @@ from . import (
     pinned,
     plans,
     post_comments,
+    product_owners,
     qc_config,
     remote_media,
     review,
@@ -950,6 +952,9 @@ def publish(
     ensure_page_owner(fanpage, me.user_id)
     if wrong := brands.mismatch(db, video, fanpage):
         raise ApiError(409, "brand_mismatch", wrong)
+    attached = [] if video.manual_comment else affiliate.products_of(db, video.id)
+    if wrong := product_owners.refusal(fanpage, attached):
+        raise ApiError(409, "product_owner_mismatch", wrong)
     if fanpage.id in posted_fanpage_ids(video, publications_of(db, video.id)):
         raise ApiError(
             409, "already_published", "Bản MP4 này đang có trên Fanpage đó, hãy render bản mới hoặc xóa bài cũ"
