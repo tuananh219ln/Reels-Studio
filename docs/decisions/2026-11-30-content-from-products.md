@@ -17,6 +17,8 @@ The member works with Claude; Muse still builds videos outside the Studio and up
   three benefits plus the product's own price, sales and stars, and its photo as an "Ảnh ghép" (plain when the words do
   not fit). **No caption without a hook and a benefit**: nothing is made up, the member or their assistant writes it. No
   AI cost. The SOP's "Link mua ở bình luận đầu tiên" line is left out: the app adds its own.
+- **Ticked products make one post each** ("Tạo bài ảnh (N)", at most 20 a press, one request after another); never one
+  post of several products.
 - **MCP `set_article_products`** attaches products to an article, through the web's own route.
 - **The web cannot call an assistant**, so ticked products give a copied request for Claude ("Sao chép lệnh làm video
   cho Claude"). The assistant builds the video in the Studio as before; a video built outside is uploaded and gets the

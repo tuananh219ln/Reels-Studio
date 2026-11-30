@@ -61,7 +61,7 @@ Sản phẩm ghi trong Google Trang tính tự vào kho của bạn. App **chỉ
 **Chọn món nào:** ô **Việc cần làm** → *Nên làm video* hoặc *Nên làm bài ảnh*: món **của bạn**, đã duyệt, có link, không bị TREO/BỎ, chưa có loại nội dung đó, hoa hồng cao đứng đầu. Mỗi dòng ghi món đã có *Video* hay *Bài ảnh* (nháp, đã hẹn, đã đăng).
 
 **Bài ảnh:**
-1. Bấm **Tạo bài ảnh** trên dòng sản phẩm.
+1. Bấm **Tạo bài ảnh** trên dòng sản phẩm, hoặc tick nhiều món rồi bấm **Tạo bài ảnh (N)**: mỗi món một bài nháp (tối đa 20 mỗi lần), xong app liệt kê từng bài để mở.
 2. App tạo bài nháp: đã gắn sản phẩm, bình luận mở đầu "🛒 Link sản phẩm:", caption từ *Hook*, *Lợi ích* trong sheet cùng giá, lượt bán, sao, và ảnh ghép từ *Link ảnh*.
 3. Sheet thiếu Hook hoặc lợi ích thì caption để trống: tự viết, hoặc nhờ Claude.
 4. Xem lại rồi **Đăng** hoặc hẹn giờ. Link tự lên bình luận.

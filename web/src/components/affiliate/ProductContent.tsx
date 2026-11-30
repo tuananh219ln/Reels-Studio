@@ -2,7 +2,8 @@
 
 import { api, errorMessage, type AffiliateProduct, type Article } from "@/lib/api";
 import { PictureOutlined, VideoCameraOutlined } from "@ant-design/icons";
-import { App, Button, Popconfirm, Tag, Tooltip } from "antd";
+import { App, Button, Flex, Popconfirm, Tag, Tooltip, Typography } from "antd";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -74,6 +75,84 @@ export function PhotoPostButton({ product }: { product: AffiliateProduct }) {
     </Popconfirm>
   ) : (
     button
+  );
+}
+
+/** The most posts one press makes: each downloads its product's photo, one after another. */
+const MAX_BATCH = 20;
+
+type Made = { name: string; articleId?: number; notes: string[] };
+
+/** "Tạo bài ảnh (N)" over the ticked products that are mine, ready and have no photo post: one draft each, made one
+ * after another, then what came of each. A product that fails is reported and the rest go on. */
+export function CreatePhotoPosts({ products, onDone }: { products: AffiliateProduct[]; onDone: () => void }) {
+  const { modal } = App.useApp();
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const waiting = products.filter((product) => product.photo_state === "none").slice(0, MAX_BATCH);
+
+  async function create() {
+    const results: Made[] = [];
+    setProgress({ done: 0, total: waiting.length });
+    for (const product of waiting) {
+      try {
+        const made = await api<Article & { warnings: string[] }>("/articles/from-product", "POST", {
+          product_id: product.id,
+        });
+        results.push({ name: product.name, articleId: made.id, notes: made.warnings });
+      } catch (err) {
+        results.push({ name: product.name, notes: [errorMessage(err)] });
+      }
+      setProgress({ done: results.length, total: waiting.length });
+    }
+    setProgress(null);
+    modal.info({
+      title: `Đã tạo ${results.filter((one) => one.articleId).length}/${results.length} bài nháp`,
+      width: 560,
+      okText: "Đóng",
+      content: (
+        <Flex vertical gap={8} style={{ maxHeight: 360, overflow: "auto" }} data-testid="photo-posts-made">
+          {results.map((one, index) => (
+            <Flex vertical key={index}>
+              <Typography.Text strong>
+                {one.articleId ? (
+                  <Link href={`/articles/${one.articleId}`} target="_blank">
+                    {one.name}
+                  </Link>
+                ) : (
+                  `${one.name}: chưa tạo được`
+                )}
+              </Typography.Text>
+              {one.notes.map((note) => (
+                <Typography.Text key={note} type="warning" style={{ fontSize: 12 }}>
+                  {note}
+                </Typography.Text>
+              ))}
+            </Flex>
+          ))}
+        </Flex>
+      ),
+    });
+    onDone();
+  }
+
+  const why =
+    waiting.length === 0
+      ? "Chọn món của bạn đã duyệt, có link, chưa có bài ảnh"
+      : products.filter((product) => product.photo_state === "none").length > MAX_BATCH
+        ? `Mỗi lần tạo tối đa ${MAX_BATCH} bài`
+        : undefined;
+  return (
+    <Tooltip title={why}>
+      <Button
+        type="primary"
+        icon={<PictureOutlined />}
+        disabled={waiting.length === 0}
+        loading={progress !== null}
+        onClick={() => void create()}
+      >
+        {progress ? `Đang tạo ${progress.done}/${progress.total}` : `Tạo bài ảnh (${waiting.length})`}
+      </Button>
+    </Tooltip>
   );
 }
 

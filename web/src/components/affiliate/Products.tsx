@@ -47,7 +47,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import AddProductDrawer, { type AddMode } from "./AddProductDrawer";
 import CustomLinkExport from "./CustomLinkExport";
 import CustomLinkImport from "./CustomLinkImport";
-import { ContentTags, CopyVideoRequest, PhotoPostButton } from "./ProductContent";
+import { ContentTags, CopyVideoRequest, CreatePhotoPosts, PhotoPostButton } from "./ProductContent";
 import ProductModal from "./ProductModal";
 import QuickFill, { needsQuickFill } from "./QuickFill";
 import SheetSync from "./SheetSync";
@@ -884,6 +884,13 @@ export default function Products() {
           {selected.length > 0 && (
             <Flex gap={12} align="center" wrap data-testid="product-selection">
               <Typography.Text>Đã chọn {selected.length} sản phẩm</Typography.Text>
+              <CreatePhotoPosts
+                products={shown.filter((product) => selected.includes(product.id) && mineReady(product))}
+                onDone={() => {
+                  setTicked([]);
+                  void reload(true);
+                }}
+              />
               <CopyVideoRequest
                 products={shown.filter((product) => selected.includes(product.id) && mineReady(product))}
               />
