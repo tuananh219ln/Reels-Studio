@@ -19,6 +19,15 @@ Màn **Affiliate** gom việc bán hàng liên kết: danh sách sản phẩm c�
    - **Sẵn sàng:** dùng được trong video và bộ bình luận.
 4. Cột **Link** cho biết sản phẩm có link lưu sẵn chưa. Link lưu sẵn là link của người thêm: hoa hồng về người đó.
 
+## Hoa hồng ước tính
+- Sản phẩm Shopee: **phần của Shopee, tối đa 30.000đ mỗi đơn**, cộng **phần Hoa hồng Xtra** của shop (không bị trần).
+- Mở **Sửa** sản phẩm và điền ô *Trong đó Hoa hồng Xtra (%)*. Ô *Hoa hồng (%)* vẫn là tổng, gồm cả Xtra.
+- Ví dụ giá 2.500.000đ, tổng 12,5%, Xtra 8,82%: 30.000đ + 220.500đ = **250.500đ**.
+- Dòng ghi **Chưa tách Xtra** được tính như không có Xtra, nên món đắt có thể thấp hơn thực tế.
+- Điền hay đổi riêng Xtra **không làm mất trạng thái đã duyệt**.
+- Nhập hàng loạt: thêm cột **% Xtra** vào file "Lấy link hàng loạt" rồi **Nhập file**; ô trống giữ nguyên số cũ.
+- Sản phẩm TikTok Shop vẫn tính giá × tỷ lệ.
+
 ## Thêm sản phẩm
 - **Chỉ người tạo nhóm mới thêm được sản phẩm vào nhóm đó.** Nút "Thêm sản phẩm" mờ ở nhóm của người khác; dòng cũ của đồng đội vẫn giữ nguyên.
 - Ba cách: **dán link Shopee** (cần ít nhất một tài khoản Shopee có App ID trong team để app đọc thông tin), **Nhập file** "Lấy link hàng loạt" của Shopee Affiliate (có bước xem trước), hoặc **Nhập tay**.

@@ -65,9 +65,11 @@ IMPORT_COLUMNS = {
     "short_name": ("tên ngắn", "short name"),
     "category": ("nhóm", "nhóm sản phẩm"),
     "tags": ("tags", "tag"),
+    # The shop's part of the rate, which the estimate does not cap; a member adds the column, an empty cell keeps it.
+    "xtra_rate": ("% xtra", "hoa hồng xtra", "xtra"),
 }
 # The columns a file may leave out.
-OPTIONAL_COLUMNS = {"url", "short_name", "category", "tags"}
+OPTIONAL_COLUMNS = {"url", "short_name", "category", "tags", "xtra_rate"}
 BOM = "\ufeff"
 
 
@@ -82,6 +84,8 @@ class ProductBody(BaseModel):
     sold: int
     price: int
     commission_rate: float
+    # Left out of the body, a product keeps the one it has; null clears it.
+    xtra_rate: float | None = None
 
 
 class LinksBody(BaseModel):
@@ -150,7 +154,11 @@ def _fields(db: DbSession, body: ProductBody) -> dict:
         raise invalid("Giá phải lớn hơn 0 và không quá 1 tỷ đồng")
     if not 0 <= body.sold <= MAX_COUNT:
         raise invalid("Lượt bán không hợp lệ")
+    if body.xtra_rate is not None and not 0 <= body.xtra_rate <= body.commission_rate:
+        raise invalid("Hoa hồng Xtra phải từ 0 đến mức hoa hồng tổng")
+    xtra = {"xtra_rate": body.xtra_rate} if "xtra_rate" in body.model_fields_set else {}
     return {
+        **xtra,
         "knowledge_topic_id": body.knowledge_topic_id,
         "platform": body.platform,
         "name": _text(body.name, "Tên sản phẩm", MAX_NAME_LENGTH),
@@ -250,11 +258,12 @@ def _imported(row: dict[str, str]) -> dict:
     # Only what the row gives: an empty cell keeps the label a member set on the "Bộ bình luận" tab.
     labels = {"short_name": short, "category": category, "tags": tags or None}
     fields.update({name: value for name, value in labels.items() if value is not None})
+    if row.get("xtra_rate", "").strip():
+        xtra = _amount(row["xtra_rate"])
+        if xtra is None or not 0 <= xtra <= rate:
+            raise invalid("Hoa hồng Xtra không đọc được hoặc cao hơn tỉ lệ hoa hồng")
+        fields["xtra_rate"] = round(xtra, 2)
     return fields
-
-
-def _expected_commission(product: AffiliateProduct) -> int:
-    return round(product.price * product.commission_rate / 100)
 
 
 def _video_count(db: DbSession, product_ids: list[int]) -> dict[int, int]:
@@ -298,7 +307,9 @@ def _payload(product: AffiliateProduct, video_count: int | None = None) -> dict:
         "sold": product.sold,
         "price": product.price,
         "commission_rate": product.commission_rate,
-        "expected_commission": _expected_commission(product),
+        "xtra_rate": product.xtra_rate,
+        "expected_commission": affiliate.expected_commission(product),
+        "commission_capped": affiliate.commission_capped(product),
         "status": product.status,
         "checked_at": product.checked_at.isoformat() if product.checked_at else None,
         "checked_by": product.checked_by.name if product.checked_by else None,
@@ -325,8 +336,7 @@ def _ranked(
     db: DbSession, topic_id: int | None, status: str | None, q: str | None, platform: str | None = None
 ) -> list[AffiliateProduct]:
     query = select(AffiliateProduct).order_by(
-        # Rounded like the amount on the page: two products showing the same money must reach the tie-break.
-        func.round(AffiliateProduct.price * AffiliateProduct.commission_rate / 100).desc(),
+        affiliate.expected_commission_sql().desc(),
         case((AffiliateProduct.shop_type == "mall", 0), else_=1),
         AffiliateProduct.sold.desc(),
         AffiliateProduct.id.desc(),
@@ -845,6 +855,7 @@ def export_products(
             "Đã bán",
             "Giá (đ)",
             "Hoa hồng (%)",
+            "% Xtra",
             "Hoa hồng ước tính (đ)",
             "Link",
             "Trạng thái",
@@ -869,7 +880,8 @@ def export_products(
                 product.sold,
                 product.price,
                 product.commission_rate,
-                _expected_commission(product),
+                "" if product.xtra_rate is None else product.xtra_rate,
+                affiliate.expected_commission(product),
                 product.url or product.page_url or "",
                 "Đã duyệt" if product.status == "approved" else "Nháp",
                 checked,
@@ -1138,7 +1150,8 @@ def update_product(
         if target is not None:
             ensure_can_add_products(target, me.user_id)
     fields = _fields(db, body)
-    changed = {name for name, value in fields.items() if getattr(product, name) != value}
+    # The Xtra only changes the estimate: filling it in keeps the approval, so no link leaves a comment.
+    changed = {name for name, value in fields.items() if getattr(product, name) != value} - {"xtra_rate"}
     if changed:
         _clear_approval(product)
     for name, value in fields.items():
