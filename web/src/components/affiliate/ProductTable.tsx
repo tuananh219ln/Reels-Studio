@@ -40,7 +40,8 @@ import ProductDeleteAll from "./ProductDeleteAll";
 import ProductThumb from "./ProductThumb";
 import QuickFill, { needsQuickFill } from "./QuickFill";
 
-export const PRODUCT_PAGE_SIZES = [20, 50, 100] as const;
+export const PRODUCT_PAGE_SIZES = [5, 10, 20, 50, 100] as const;
+export const PRODUCT_DEFAULT_PAGE_SIZE = 20;
 
 const STAGES: { value: ProductStatusTab; label: string }[] = [
   { value: "all", label: "Tất cả" },

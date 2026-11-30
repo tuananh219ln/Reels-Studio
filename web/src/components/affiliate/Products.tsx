@@ -34,7 +34,7 @@ import CustomLinkExport from "./CustomLinkExport";
 import CustomLinkImport from "./CustomLinkImport";
 import ProductBoard, { lanesOf } from "./ProductBoard";
 import ProductModal from "./ProductModal";
-import ProductTable, { PRODUCT_PAGE_SIZES } from "./ProductTable";
+import ProductTable, { PRODUCT_DEFAULT_PAGE_SIZE, PRODUCT_PAGE_SIZES } from "./ProductTable";
 import SheetSync from "./SheetSync";
 
 type Filters = { topicId?: number; platform?: string; q: string };
@@ -128,8 +128,8 @@ export default function Products() {
   const [noLinkParam, setNoLinkParam] = useUrlChoice<string | null>("no_link", null, ["1"]);
   const [sort, setSort] = useUrlChoice<ProductSort>("sort", "commission_desc", SORTS);
   const { current: page, onChange: setPage } = useUrlPage();
-  const [storedSize, storeSize] = useStoredChoice("affiliate-products-page-size", String(PRODUCT_PAGE_SIZES[0]));
-  const pageSize = PRODUCT_PAGE_SIZES.find((size) => String(size) === storedSize) ?? PRODUCT_PAGE_SIZES[0];
+  const [storedSize, storeSize] = useStoredChoice("affiliate-products-page-size", String(PRODUCT_DEFAULT_PAGE_SIZE));
+  const pageSize = PRODUCT_PAGE_SIZES.find((size) => String(size) === storedSize) ?? PRODUCT_DEFAULT_PAGE_SIZE;
   const topicId = topicParam ?? undefined;
   const platform = platformParam ?? undefined;
   const filters: Filters = { q, topicId, platform };

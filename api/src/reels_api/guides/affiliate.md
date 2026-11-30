@@ -21,7 +21,7 @@ Màn **Affiliate** gom việc bán hàng liên kết: danh sách sản phẩm c�
 5. Ô **Kho của** chọn xem sản phẩm của ai: *Kho của tôi* (mặc định khi bạn đã có sản phẩm), kho của từng người, hoặc *Mọi kho*. Số đếm và file CSV đi theo ô này.
 
 ## Bảng nhiều sản phẩm
-- Bảng chia trang: mặc định **20 dòng**, chọn 50 hoặc 100 ở cuối bảng (trình duyệt nhớ lựa chọn). Số trên các tab và dòng "sẵn sàng dùng trong bình luận" đếm **cả kho theo bộ lọc**, không chỉ trang đang xem.
+- Bảng chia trang: mặc định **20 dòng**, chọn 5, 10, 50 hoặc 100 ở cuối bảng khi có hơn 5 món (trình duyệt nhớ lựa chọn). Số trên các tab và dòng "sẵn sàng dùng trong bình luận" đếm **cả kho theo bộ lọc**, không chỉ trang đang xem.
 - **Sắp xếp** bằng ô cạnh bảng, hoặc bấm tiêu đề cột *Hoa hồng ước tính* (cao ↔ thấp) và *Sao / đã bán* (bán nhiều ↔ sao cao).
 - Bộ lọc, tab, cách sắp xếp và số trang nằm trên địa chỉ: tải lại trang không mất.
 - Ô tick đầu bảng chỉ chọn **trang này**. Muốn cả những trang khác, bấm **Chọn tất cả N món khớp bộ lọc** rồi *Duyệt đã chọn* hoặc *Xoá đã chọn* (từ 20 món phải gõ số để xác nhận).

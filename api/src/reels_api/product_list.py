@@ -19,7 +19,8 @@ from .models import AffiliateProduct
 Stage = Literal["need_info", "pending", "approved"]
 Status = Literal["all", "need_info", "pending", "approved"]
 Sort = Literal["commission_desc", "commission_asc", "sold_desc", "rating_desc", "created_desc", "updated_desc"]
-PAGE_SIZES = (20, 50, 100)
+PAGE_SIZES = (5, 10, 20, 50, 100)
+DEFAULT_PAGE_SIZE = 20
 
 
 class Filters(BaseModel):

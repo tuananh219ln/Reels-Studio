@@ -862,7 +862,7 @@ def product_page(
     no_link: bool = False,
     sort: product_list.Sort = "commission_desc",
     page: int = Query(1, ge=1),
-    page_size: int = product_list.PAGE_SIZES[0],
+    page_size: int = product_list.DEFAULT_PAGE_SIZE,
     me: Session = Depends(current_member),
     db: DbSession = Depends(get_db),
 ) -> dict:
