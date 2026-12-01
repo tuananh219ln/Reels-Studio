@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
-from . import clone, competitors
+from . import clone, competitor_done, competitors
 from .db import get_db
 from .errors import ApiError
 from .models import Scene, Session, Video
@@ -226,11 +226,36 @@ def videos(
     sort: Literal["views", "posted"] = "views",
     q: str | None = Query(None, max_length=200),
     min_views: int = Query(0, ge=0, le=1_000_000_000),
+    todo: bool = False,
     me: Session = Depends(current_member),
     db: DbSession = Depends(get_db),
 ) -> dict:
-    """A page of the videos of the competitor's latest scan, for the expanded row."""
-    return competitors.videos_page(db, competitors.team_competitor(db, competitor_id), page, limit, sort, q, min_views)
+    """A page of the videos of the competitor's latest scan, for the expanded row; `todo` leaves out those the team
+    has made already."""
+    competitor = competitors.team_competitor(db, competitor_id)
+    return competitors.videos_page(db, competitor, page, limit, sort, q, min_views, todo)
+
+
+@router.put("/{competitor_id}/videos/{fb_video_id}/mark")
+def mark_video(
+    competitor_id: int, fb_video_id: str, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+) -> dict:
+    """ "Đánh dấu đã làm": for any member, on any of the team's competitors' videos."""
+    competitor = competitors.team_competitor(db, competitor_id)
+    competitors.listed_video(db, competitor, fb_video_id)
+    competitor_done.mark(db, competitor.id, fb_video_id, me.user_id)
+    db.commit()
+    return {"done": competitor_done.done_videos(db, competitor.id, [fb_video_id]).get(fb_video_id)}
+
+
+@router.delete("/{competitor_id}/videos/{fb_video_id}/mark")
+def unmark_video(
+    competitor_id: int, fb_video_id: str, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+) -> dict:
+    competitor = competitors.team_competitor(db, competitor_id)
+    competitor_done.unmark(db, competitor.id, fb_video_id)
+    db.commit()
+    return {"done": competitor_done.done_videos(db, competitor.id, [fb_video_id]).get(fb_video_id)}
 
 
 @router.get("/{competitor_id}/videos.csv")
