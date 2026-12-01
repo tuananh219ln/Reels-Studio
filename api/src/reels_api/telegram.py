@@ -33,6 +33,7 @@ from .analytics import VIETNAM
 from .errors import ApiError
 from .models import (
     Article,
+    CommentReplyLog,
     Fanpage,
     Job,
     KnowledgeTopic,
@@ -414,7 +415,7 @@ def collect(db: DbSession, at: datetime | None = None) -> int:
     if not users:
         return 0
     added = _reviews(db, users, at) + _failures(db, users, at) + _connections(db, users)
-    added += _reminders(db, users, at)
+    added += _spam_blocks(db, users, at) + _reminders(db, users, at)
     return added
 
 
@@ -487,6 +488,31 @@ def _subject(db: DbSession, job: Job) -> tuple[str, str]:
         link = "/videos" if job.kind == "script_split" else "/knowledge"
         return f"Nhóm chủ đề: {topic.name}", link
     return f"Việc #{job.id}", "/jobs"
+
+
+def _spam_blocks(db: DbSession, users: dict[int, User], at: datetime) -> int:
+    """Facebook stopped a Page's replies as spam (#368, comment_replies.py): its owner hears of it."""
+    rows = db.execute(
+        select(CommentReplyLog, Fanpage)
+        .join(Fanpage, Fanpage.id == CommentReplyLog.fanpage_id)
+        .where(
+            CommentReplyLog.facebook_code == 368,
+            CommentReplyLog.created_at >= at - WINDOW,
+            Fanpage.owner_id.in_(users),
+        )
+        .order_by(CommentReplyLog.id)
+    ).all()
+    added = 0
+    for call, page in rows:
+        user = users[page.owner_id]
+        if call.created_at < user.telegram_linked_at:
+            continue
+        text = (
+            f"🚫 <b>Facebook chặn trả lời bình luận trên {html.escape(page.name)}</b>\n"
+            "Facebook nghi spam nên app dừng trả lời trên Page này trong 24 giờ."
+        )
+        added += _add(db, user, f"reply_block:{call.id}", "connection", text, "/fanpages")
+    return added
 
 
 def _connections(db: DbSession, users: dict[int, User]) -> int:
