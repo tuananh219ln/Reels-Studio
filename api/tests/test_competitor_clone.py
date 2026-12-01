@@ -445,9 +445,9 @@ def test_a_source_note_names_the_competitors_video_by_its_link_or_file(note, fou
 def test_facebooks_own_controls_never_become_a_scene():
     built = clone_script(
         "Những món ăn đơn giản giúp bạn dễ chịu khi mệt. Nhớ ẩn bớt dầu mỡ trong bữa tối nhé mọi người.\n"
-        "#healthtips Ẩn bớt\nẨn bớt Ẩn bản dịch\n… See less · Rate this translation"
+        "#healthtips Ẩn bớt\nẨn bớt Ẩn bản dịch\n… See less · Rate this translation\n... Xem thêm Ẩn bản dịch"
     )
-    for control in ("Ẩn bản dịch", "Ẩn bớt Ẩn", "See less", "Rate this"):
+    for control in ("Ẩn bản dịch", "Ẩn bớt Ẩn", "See less", "Rate this", "Xem thêm", "..."):
         assert control not in built.script
     assert "Nhớ ẩn bớt dầu mỡ" in built.script
 

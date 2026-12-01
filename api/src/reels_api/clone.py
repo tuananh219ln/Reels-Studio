@@ -29,9 +29,9 @@ CLOSING = "Lưu lại và theo dõi để xem thêm nhé"
 HASHTAG = re.compile(r"#\S+")
 SEE_MORE = re.compile(r"(?:…|\.\.\.)?\s*\b(?:xem thêm|see more)\s*$", re.IGNORECASE)
 # Facebook's own controls an older scan read at the end of a caption ("Ẩn bớt Ẩn bản dịch"). Only as Facebook writes
-# them, capital first: "ẩn bớt" inside a sentence is the caption's.
+# them, capital first: "ẩn bớt" inside a sentence is the caption's. "Xem thêm" is SEE_MORE's, with its dots.
 CONTROLS = re.compile(
-    r"(?:[\s·…]*(?:Xem thêm|Ẩn bớt|Xem bản dịch|Ẩn bản dịch|Xem bản gốc|Đánh giá bản dịch|See more|See less"
+    r"(?:[\s·…]*(?:Ẩn bớt|Xem bản dịch|Ẩn bản dịch|Xem bản gốc|Đánh giá bản dịch|See less"
     r"|See translation|Hide translation|See original|Rate this translation))+[\s·]*$"
 )
 NUMBERED = re.compile(r"^\d{1,2}\s*[.)/:]\s+")
