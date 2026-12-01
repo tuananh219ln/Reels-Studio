@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session as DbSession
 from . import clone, competitor_done, competitor_draft, competitors
 from .db import get_db
 from .errors import ApiError
-from .models import Scene, Session, Video
+from .models import KnowledgeTopic, Scene, Session, Video
 from .routes_videos import NewVideoBody, start_video
 from .sessions import current_member, now
 from .storage import get_storage
@@ -227,13 +227,14 @@ def videos(
     q: str | None = Query(None, max_length=200),
     min_views: int = Query(0, ge=0, le=1_000_000_000),
     todo: bool = False,
+    waiting: bool = False,
     me: Session = Depends(current_member),
     db: DbSession = Depends(get_db),
 ) -> dict:
     """A page of the videos of the competitor's latest scan, for the expanded row; `todo` leaves out those the team
     has made already."""
     competitor = competitors.team_competitor(db, competitor_id)
-    return competitors.videos_page(db, competitor, page, limit, sort, q, min_views, todo)
+    return competitors.videos_page(db, competitor, page, limit, sort, q, min_views, todo, waiting)
 
 
 @router.put("/{competitor_id}/videos/{fb_video_id}/mark")
@@ -348,7 +349,6 @@ def finish_scan(
 # "Clone" (decision 2026-11-18-competitor-clone-video): a "Tự viết" video built in code from a competitor's caption,
 # with no AI call and no job; its photos and clips are added by hand on its page.
 CLONES_PER_MINUTE = 20
-FACEBOOK_PREFIX = "https://www.facebook.com/"
 NO_CAPTION = "Video chưa có caption để clone"
 
 
@@ -372,6 +372,9 @@ class DraftBody(BaseModel):
     script: str = Field(max_length=20_000)
     # Whisper's result as text; left out, the saved one stays.
     transcript: str | None = Field(None, max_length=100_000)
+    knowledge_topic_id: int | None = None
+    build: Literal["studio", "muse"] | None = None
+    muse_prompt: str | None = Field(None, max_length=20_000)
 
 
 def _captioned(db: DbSession, competitor_id: int, fb_video_id: str):
@@ -404,6 +407,8 @@ def clone_preview(
         "can_scan_comments": competitor.owner_id == me.user_id,
         "comments_scan": _comments_scan(db, video),
         "draft": competitor_draft.draft_of(db, competitor.id, fb_video_id),
+        # The groups whose clones Muse builds: the dialog starts on that way for them.
+        "muse_groups": competitor_draft.muse_groups(db),
     }
 
 
@@ -418,7 +423,20 @@ def save_draft(
     """ "Lưu nháp": the dialog's title and script, kept for the whole team until saved again."""
     competitor = competitors.team_competitor(db, competitor_id)
     competitors.listed_video(db, competitor, fb_video_id)
-    competitor_draft.save(db, competitor.id, fb_video_id, me.user_id, body.topic, body.script, body.transcript)
+    if body.knowledge_topic_id is not None and db.get(KnowledgeTopic, body.knowledge_topic_id) is None:
+        raise ApiError(422, "invalid_value", "Hãy chọn nhóm chủ đề")
+    competitor_draft.save(
+        db,
+        competitor.id,
+        fb_video_id,
+        me.user_id,
+        title=body.topic,
+        script=body.script,
+        transcript=body.transcript,
+        knowledge_topic_id=body.knowledge_topic_id,
+        build=body.build,
+        muse_prompt=body.muse_prompt,
+    )
     db.commit()
     return {"draft": competitor_draft.draft_of(db, competitor.id, fb_video_id)}
 
@@ -472,9 +490,7 @@ def clone_video(
         me,
         db,
     )
-    video.competitor_source_url = source.url if source.url.startswith(FACEBOOK_PREFIX) else None
-    video.competitor_source_name = competitors.display_name(competitor)[:200]
-    video.competitor_source_video_id = source.id
+    competitors.set_source(video, competitor, source)
     db.flush()
     scenes = db.scalar(select(func.count()).where(Scene.video_id == video.id))
     db.commit()

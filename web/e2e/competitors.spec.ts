@@ -522,6 +522,38 @@ test("Whisper in the clone dialog puts what the video says in place of the capti
   await expect(dialog.getByLabel("Tiêu đề")).toHaveValue("Caption của 1000001: 3 món giúp xương chắc");
 });
 
+test("a video for Muse keeps its transcript and prompt, waits in the list, and its group remembers", async ({
+  page,
+}) => {
+  await standIn(page, { userId: "100099999999999", incognito: true, features: ["whisper"] });
+  await loginAsSeed(page);
+  await page.goto("/competitors");
+  await page.getByLabel("Link Facebook của đối thủ").fill("https://www.facebook.com/linhdoan");
+  await page.getByRole("button", { name: /^(search )?Quét$/ }).click();
+  const row = page.getByRole("row", { name: /Linh Đoàn/ });
+  await expect(row.getByText("Xong", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await row.getByRole("button", { name: "Mở rộng Linh Đoàn" }).click();
+  const videos = page.getByTestId("competitor-videos");
+  await videos.getByRole("button", { name: "Clone video …000001" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Clone video" });
+  await chooseOption(page, dialog.getByLabel("Nhóm chủ đề"), "Sức khỏe");
+  await dialog.getByText("Dựng bằng Muse", { exact: true }).click();
+  // Only what Muse needs.
+  await expect(dialog.getByLabel("Kịch bản")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Whisper" }).click();
+  await expect(dialog.getByLabel("Bản Whisper")).toHaveValue(/===== CAPTION =====/);
+  await dialog.getByLabel("Prompt Muse").fill("Dựng video bảng đen");
+  await dialog.getByRole("button", { name: "Lưu", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(videos.getByText("Chờ Muse", { exact: true }).first()).toBeVisible();
+
+  // The group remembers: another video opens the same way.
+  await videos.getByRole("button", { name: "Clone video …000002" }).click();
+  await chooseOption(page, dialog.getByLabel("Nhóm chủ đề"), "Sức khỏe");
+  await expect(dialog.getByLabel("Prompt Muse")).toBeVisible();
+});
+
 test("without a second account saved the page asks for one and claims nothing", async ({ page }) => {
   await standIn(page, { userId: null, incognito: false });
   await loginAsSeed(page);

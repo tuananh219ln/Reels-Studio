@@ -11,7 +11,7 @@ from reels_api import competitors, duplicate
 from reels_api.clone import MAX_SCENES, MAX_SCRIPT_LENGTH, clone_script, cut_words, transcript_script
 from reels_api.competitor_done import source_ids
 from reels_api.errors import ApiError
-from reels_api.models import CompetitorComment, CompetitorScan, CompetitorVideo, Job, Scene, Video
+from reels_api.models import CompetitorComment, CompetitorScan, CompetitorVideo, Job, Scene, User, Video
 from reels_api.routes_videos import hand_written_scenes
 
 LONG_CAPTION = """3 món ăn sáng giúp xương chắc khỏe sau tuổi 50 🦴 Bác sĩ khuyên nên ăn mỗi ngày.
@@ -482,3 +482,37 @@ def test_a_draft_is_saved_for_the_team_and_shown_again(client, db):
     assert db.scalar(select(func.count()).select_from(Video)) == 0
     missing = client.put(base.replace("4000001", "4999999") + "/draft", json={"topic": "x", "script": "y"})
     assert missing.status_code == 404
+
+
+def test_a_draft_for_muse_waits_until_a_video_is_made_and_its_group_remembers_the_way(client, db):
+    make_user(db)
+    login(client)
+    scan = _scan_with_caption(client, {"4000001": LONG_CAPTION, "4000002": "Hai món tốt cho tim mạch"})
+    videos = f"/api/competitors/{scan['competitor']['id']}/videos"
+    group = first_topic(db)
+
+    first = {"topic": "", "script": "", "build": "muse", "knowledge_topic_id": group.id, "transcript": "Link: x"}
+    saved = client.put(f"{videos}/4000001/draft", json=first)
+    assert saved.status_code == 200, saved.text
+    # Saving the prompt alone keeps the rest.
+    client.put(f"{videos}/4000001/draft", json={"topic": "", "script": "", "muse_prompt": "Dựng bảng đen"})
+    preview = client.get(f"{videos}/4000001/clone-preview").json()
+    draft = preview["draft"]
+    assert (draft["build"], draft["muse_prompt"], draft["transcript"]) == ("muse", "Dựng bảng đen", "Link: x")
+    assert preview["muse_groups"] == [group.id]
+    waiting = client.get(videos, params={"waiting": True}).json()["videos"]
+    assert [video["fb_video_id"] for video in waiting] == ["4000001"] and waiting[0]["waiting"]
+
+    me = db.scalar(select(User.id))
+    (queued,) = competitors.muse_queue(db, me)
+    assert (queued["fb_video_id"], queued["topic_id"], queued["mine"]) == ("4000001", group.id, True)
+    assert queued["url"] == "https://www.facebook.com/reel/4000001/"
+
+    # A video made from it leaves the queue and carries Whisper's result.
+    made = client.post(f"{videos}/4000001/clone", json={"knowledge_topic_id": group.id}).json()["video_id"]
+    db.expire_all()
+    assert competitors.muse_queue(db, me) == []
+    assert client.get(videos, params={"waiting": True}).json()["videos"] == []
+    assert client.get(f"/api/videos/{made}").json()["competitor_source"]["transcript"] == "Link: x"
+    unknown = client.put(f"{videos}/4000001/draft", json={"topic": "", "script": "", "knowledge_topic_id": 999999})
+    assert unknown.status_code == 422

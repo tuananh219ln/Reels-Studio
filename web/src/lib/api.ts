@@ -690,6 +690,8 @@ export type VideoDetail = VideoRow & {
     name: string | null;
     has_comments: boolean;
     comments: { text: string; like_count: number | null }[];
+    /** Whisper's result for the source video, when one was kept. */
+    transcript?: string;
   } | null;
   /** A "Nhân bản xáo cảnh" copy: its source, whether a new title is still asked for, and the videos with the same
    * title among its source and the source's other copies. Null for any other video. */

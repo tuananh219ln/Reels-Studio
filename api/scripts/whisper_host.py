@@ -11,6 +11,7 @@ It runs with that folder's Python (openai-whisper, torch and yt-dlp installed th
 """
 
 import json
+import re
 import struct
 import subprocess
 import sys
@@ -27,6 +28,8 @@ MAX_SEGMENTS = 500
 MAX_SEGMENT_LENGTH = 2000
 MAX_CAPTION_LENGTH = 5000
 MAX_REPORT_LENGTH = 100_000  # routes_competitors.DraftBody.transcript
+# A list number as it is said: "1," "2." "10)".
+SPOKEN_NUMBER = re.compile(r"\d{1,2}[.,)]")
 LANGUAGES = {
     "vi": "Tiếng Việt",
     "en": "Tiếng Anh",
@@ -101,6 +104,7 @@ def transcribe(sound: Path, whisper_folder: Path, model: str) -> dict:
         "--model_dir", str(whisper_folder / "models"),
         "--device", "cuda" if torch.cuda.is_available() else "cpu",
         "--output_format", "json",
+        "--word_timestamps", "True",
         "--output_dir", str(sound.parent),
     ]  # fmt: skip
     try:
@@ -129,6 +133,49 @@ def clock(seconds: float) -> str:
     return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes:02}:{seconds:02}"
 
 
+def moment(seconds: float) -> str:
+    """A time to a tenth of a second, as the timed lines write it."""
+    whole, tenth = divmod(round(float(seconds) * 10), 10)
+    return f"{clock(whole)}.{tenth}"
+
+
+def sentences(segments: list[dict]) -> list[dict]:
+    """{"text", "start", "end"} a sentence, or an item of a list said aloud ("…, 1, giảm viêm, 2, …"), each timed from
+    its first word to its last, so that no silence is counted in. Whisper's own segments may run for many sentences; one
+    without its words' times is kept whole."""
+    lines: list[dict] = []
+    words: list[dict] = []
+    item = 1  # the list number that would start the next item
+
+    def close() -> None:
+        text = "".join(str(word["word"]) for word in words).strip()
+        if text:
+            lines.append({"text": text, "start": words[0]["start"], "end": words[-1]["end"]})
+        words.clear()
+
+    for segment in segments:
+        timed = segment.get("words")
+        if not timed:
+            close()
+            text = str(segment.get("text") or "").strip()
+            if text:
+                lines.append({"text": text, "start": segment.get("start") or 0, "end": segment.get("end") or 0})
+            continue
+        for word in timed:
+            said = str(word.get("word") or "").strip()
+            if SPOKEN_NUMBER.fullmatch(said) and int(said[:-1]) == item:
+                close()
+                item += 1
+                words.append(word)
+                continue
+            words.append(word)
+            # A number's own comma or stop does not end its item.
+            if said.endswith((".", "!", "?", "…")) and not SPOKEN_NUMBER.fullmatch(said):
+                close()
+    close()
+    return lines
+
+
 def report(url: str, info: dict, language: str, segments: list[dict]) -> str:
     """The transcript as one text, laid out as the team's own Whisper tool writes its result file, to read or to hand
     to an assistant: the video's details, its caption, the words, and the words with their times."""
@@ -144,7 +191,7 @@ def report(url: str, info: dict, language: str, segments: list[dict]) -> str:
         lines.append(f"Ngôn ngữ: {LANGUAGES.get(language, language)}")
     caption = str(info.get("description") or info.get("title") or "").strip()
     spoken = [segment["text"] for segment in segments] or ["(Không nghe thấy lời nói)"]
-    timed = [f"[{clock(one['start'])} - {clock(one['end'])}] {one['text']}" for one in segments] or spoken
+    timed = [f"[{moment(one['start'])} - {moment(one['end'])}] {one['text']}" for one in segments] or spoken
     lines += ["", "===== CAPTION =====", caption or "(Không đọc được caption)"]
     lines += ["", "===== LỜI ĐỌC =====", *spoken]
     lines += ["", "===== LỜI ĐỌC THEO MỐC THỜI GIAN =====", *timed]
@@ -167,13 +214,7 @@ def answer(message: object, whisper_folder: Path, model: str) -> dict:
         return {"error": "transcribe", "detail": str(err)[-500:]}
     language = str(written.get("language") or "")
     segments = [
-        {
-            "text": str(segment.get("text") or "").strip()[:MAX_SEGMENT_LENGTH],
-            "start": segment.get("start") or 0,
-            "end": segment.get("end") or 0,
-        }
-        for segment in written.get("segments") or []
-        if str(segment.get("text") or "").strip()
+        {**line, "text": line["text"][:MAX_SEGMENT_LENGTH]} for line in sentences(written.get("segments") or [])
     ][:MAX_SEGMENTS]
     return {
         "language": language,
