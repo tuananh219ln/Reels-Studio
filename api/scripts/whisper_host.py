@@ -2,8 +2,8 @@
 
 Chrome starts it through Native Messaging for one video (install-whisper-host.ps1 registers it, for the team's
 extension only): it reads {"url"} from stdin, downloads the sound of that Facebook video into a temporary folder, has
-the Whisper installed there write the words down, answers {"language", "segments"} or {"error", "detail"} on stdout
-and exits. The folder, with the sound in it, is deleted before the answer is sent.
+the Whisper installed there write the words down, answers {"language", "caption", "segments", "report"} or
+{"error", "detail"} on stdout and exits. The folder, with the sound in it, is deleted before the answer is sent.
 
     python whisper_host.py <Whisper folder> <model>
 
@@ -25,6 +25,23 @@ TRANSCRIBE_TIMEOUT_SECONDS = 15 * 60
 # The api's limits (routes_competitors.TranscriptBody).
 MAX_SEGMENTS = 500
 MAX_SEGMENT_LENGTH = 2000
+MAX_CAPTION_LENGTH = 5000
+MAX_REPORT_LENGTH = 100_000  # routes_competitors.DraftBody.transcript
+LANGUAGES = {
+    "vi": "Tiếng Việt",
+    "en": "Tiếng Anh",
+    "zh": "Tiếng Trung",
+    "ja": "Tiếng Nhật",
+    "ko": "Tiếng Hàn",
+    "th": "Tiếng Thái",
+    "id": "Tiếng Indonesia",
+    "es": "Tiếng Tây Ban Nha",
+    "pt": "Tiếng Bồ Đào Nha",
+    "fr": "Tiếng Pháp",
+    "de": "Tiếng Đức",
+    "ru": "Tiếng Nga",
+    "hi": "Tiếng Hindi",
+}
 
 
 class Failed(Exception):
@@ -46,7 +63,8 @@ def is_facebook_link(url: object) -> bool:
     return parts.scheme == "https" and parts.netloc == "www.facebook.com"
 
 
-def download_sound(url: str, folder: Path) -> Path:
+def download_sound(url: str, folder: Path) -> tuple[Path, dict]:
+    """The video's sound as a file in `folder`, and what its page says of it (title, caption as posted, views…)."""
     import yt_dlp  # the Whisper folder's, imported late so the protocol can be tested without it
 
     options = {
@@ -70,7 +88,7 @@ def download_sound(url: str, folder: Path) -> Path:
     files = [path for path in folder.glob("sound.*") if path.suffix not in (".part", ".ytdl")]
     if not files:
         raise Failed("download", "no file")
-    return files[0]
+    return files[0], info
 
 
 def transcribe(sound: Path, whisper_folder: Path, model: str) -> dict:
@@ -105,6 +123,34 @@ def transcribe(sound: Path, whisper_folder: Path, model: str) -> dict:
     return json.loads(result.read_text(encoding="utf-8"))
 
 
+def clock(seconds: float) -> str:
+    minutes, seconds = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes:02}:{seconds:02}"
+
+
+def report(url: str, info: dict, language: str, segments: list[dict]) -> str:
+    """The transcript as one text, laid out as the team's own Whisper tool writes its result file, to read or to hand
+    to an assistant: the video's details, its caption, the words, and the words with their times."""
+    lines = [f"Link: {url}", f"Tiêu đề: {info.get('title') or '(Không đọc được tiêu đề)'}"]
+    channel = info.get("channel") or info.get("uploader")
+    if channel:
+        lines.append(f"Kênh: {channel}")
+    if info.get("duration"):
+        lines.append(f"Thời lượng: {clock(info['duration'])}")
+    if info.get("view_count") is not None:
+        lines.append("Lượt xem: " + f"{info['view_count']:,}".replace(",", "."))
+    if language:
+        lines.append(f"Ngôn ngữ: {LANGUAGES.get(language, language)}")
+    caption = str(info.get("description") or info.get("title") or "").strip()
+    spoken = [segment["text"] for segment in segments] or ["(Không nghe thấy lời nói)"]
+    timed = [f"[{clock(one['start'])} - {clock(one['end'])}] {one['text']}" for one in segments] or spoken
+    lines += ["", "===== CAPTION =====", caption or "(Không đọc được caption)"]
+    lines += ["", "===== LỜI ĐỌC =====", *spoken]
+    lines += ["", "===== LỜI ĐỌC THEO MỐC THỜI GIAN =====", *timed]
+    return "\n".join(lines) + "\n"
+
+
 def answer(message: object, whisper_folder: Path, model: str) -> dict:
     url = message.get("url") if isinstance(message, dict) else None
     if not is_facebook_link(url):
@@ -113,15 +159,27 @@ def answer(message: object, whisper_folder: Path, model: str) -> dict:
     temporary.mkdir(exist_ok=True)
     try:
         with tempfile.TemporaryDirectory(dir=temporary, ignore_cleanup_errors=True) as folder:
-            written = transcribe(download_sound(url, Path(folder)), whisper_folder, model)
+            sound, info = download_sound(url, Path(folder))
+            written = transcribe(sound, whisper_folder, model)
     except Failed as err:
         return {"error": err.code, "detail": err.detail[-500:]}
     except Exception as err:  # the page must get an answer, whatever broke
         return {"error": "transcribe", "detail": str(err)[-500:]}
-    texts = [str(segment.get("text") or "").strip() for segment in written.get("segments") or []]
+    language = str(written.get("language") or "")
+    segments = [
+        {
+            "text": str(segment.get("text") or "").strip()[:MAX_SEGMENT_LENGTH],
+            "start": segment.get("start") or 0,
+            "end": segment.get("end") or 0,
+        }
+        for segment in written.get("segments") or []
+        if str(segment.get("text") or "").strip()
+    ][:MAX_SEGMENTS]
     return {
-        "language": str(written.get("language") or ""),
-        "segments": [text[:MAX_SEGMENT_LENGTH] for text in texts if text][:MAX_SEGMENTS],
+        "language": language,
+        "caption": str(info.get("description") or "")[:MAX_CAPTION_LENGTH],
+        "segments": [segment["text"] for segment in segments],
+        "report": report(url, info, language, segments)[:MAX_REPORT_LENGTH],
     }
 
 

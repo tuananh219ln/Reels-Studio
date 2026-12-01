@@ -187,6 +187,24 @@ def _fit(topic: str, middle: list[str], closing: str | None) -> list[str]:
     return middle
 
 
+def _opening(sentences: list[str]) -> int:
+    """How many of the first sentences make a title: "Wow 😍 món này…" is not a title alone."""
+    taken = 1
+    while taken < len(sentences) and _words(" ".join(sentences[:taken])) < 3:
+        taken += 1
+    return taken
+
+
+def _headline(caption: str) -> str:
+    """The title a caption opens with, "" when it has no words."""
+    for raw in unicodedata.normalize("NFC", caption).replace("\r", "\n").split("\n"):
+        line = _clean(raw.strip())
+        if any(char.isalnum() for char in line):
+            sentences = _sentences(_strip_marker(line))
+            return cut_words(" ".join(sentences[: _opening(sentences)]), MAX_TOPIC_LENGTH).rstrip(" .,;:")
+    return ""
+
+
 def clone_script(caption: str | None) -> ClonedScript:
     """The script of a clone from a competitor's caption, built in code: hashtags, emoji and "Xem thêm" dropped, the
     first sentence the title and the hook, each following idea a scene (a list item always its own), a closing call
@@ -204,9 +222,7 @@ def clone_script(caption: str | None) -> ClonedScript:
         raise ApiError(422, "competitor_video_no_text", NO_TEXT)
 
     first = _sentences(lines[0].text)
-    taken = 1
-    while taken < len(first) and _words(" ".join(first[:taken])) < 3:  # "Wow 😍 món này…": not a title alone
-        taken += 1
+    taken = _opening(first)
     topic = cut_words(" ".join(first[:taken]), MAX_TOPIC_LENGTH)
     units: list[_Unit] = [_Unit(sentence) for sentence in first[taken:]]
     for line in lines[1:]:
@@ -262,23 +278,28 @@ def _spoken_paragraph(voice: str) -> str:
     return _paragraph(voice, shown)
 
 
-def transcript_script(segments: list[str]) -> ClonedScript:
-    """The script of a clone from what the video says, built in code, every word kept in its order: the first sentence
-    is the title scene, each that follows a scene. Past MAX_SCENES the neighbours with the fewest words are joined,
+def transcript_script(segments: list[str], caption: str = "") -> ClonedScript:
+    """The script of a clone from what the video says, built in code, every word kept in its order. The title scene is
+    the caption's opening and each sentence a scene; with no caption, or one that opens with what is said first, the
+    first sentence is the title scene and each that follows a scene. Past MAX_SCENES the neighbours with the fewest words are joined,
     the closing call to action left on its own; words are never dropped, so a transcript that cannot fit is refused."""
     text = unicodedata.normalize("NFC", " ".join(" ".join(segments).split()))
     if not any(char.isalnum() for char in text):
         raise ApiError(422, "competitor_video_no_speech", NO_SPEECH)
     units = _spoken_units(text)
-    first = units.pop(0)
-    if len(first) > MAX_TOPIC_LENGTH:  # no full stop for a long while: only its first words make the title
-        head = cut_words(first, MAX_TOPIC_LENGTH)
-        units.insert(0, first[len(head) :].strip())
-        first = head
-    topic = first.rstrip(" .,;:")
-    thin = not units
-    if thin:
-        units = [first]
+    topic = _headline(caption)
+    if not topic or units[0].casefold().startswith(topic.casefold()):
+        first = units.pop(0)
+        if len(first) > MAX_TOPIC_LENGTH:  # no full stop for a long while: only its first words make the title
+            head = cut_words(first, MAX_TOPIC_LENGTH)
+            units.insert(0, first[len(head) :].strip())
+            first = head
+        topic = first.rstrip(" .,;:")
+        thin = not units
+        if thin:
+            units = [first]
+    else:
+        thin = False
     closing = units.pop() if len(units) > 1 and _is_call_to_action(units[-1]) else None
     room = MAX_SCENES - (1 if closing else 0)
     while len(units) > room:

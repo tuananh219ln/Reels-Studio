@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
-from . import clone, competitor_done, competitors
+from . import clone, competitor_done, competitor_draft, competitors
 from .db import get_db
 from .errors import ApiError
 from .models import Scene, Session, Video
@@ -363,6 +363,15 @@ class CloneBody(BaseModel):
 class TranscriptBody(BaseModel):
     # What Whisper wrote down on the member's computer, a line each (api/scripts/whisper_host.py's limits).
     segments: list[Annotated[str, Field(max_length=2000)]] = Field(max_length=500)
+    # The video's caption as that download read it: its opening is the title.
+    caption: str = Field("", max_length=5000)
+
+
+class DraftBody(BaseModel):
+    topic: str = Field(max_length=1000)
+    script: str = Field(max_length=20_000)
+    # Whisper's result as text; left out, the saved one stays.
+    transcript: str | None = Field(None, max_length=100_000)
 
 
 def _captioned(db: DbSession, competitor_id: int, fb_video_id: str):
@@ -394,7 +403,24 @@ def clone_preview(
         # Only the member who scans the competitor reads its comments again ("Quét bình luận video này").
         "can_scan_comments": competitor.owner_id == me.user_id,
         "comments_scan": _comments_scan(db, video),
+        "draft": competitor_draft.draft_of(db, competitor.id, fb_video_id),
     }
+
+
+@router.put("/{competitor_id}/videos/{fb_video_id}/draft")
+def save_draft(
+    competitor_id: int,
+    fb_video_id: str,
+    body: DraftBody,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+) -> dict:
+    """ "Lưu nháp": the dialog's title and script, kept for the whole team until saved again."""
+    competitor = competitors.team_competitor(db, competitor_id)
+    competitors.listed_video(db, competitor, fb_video_id)
+    competitor_draft.save(db, competitor.id, fb_video_id, me.user_id, body.topic, body.script, body.transcript)
+    db.commit()
+    return {"draft": competitor_draft.draft_of(db, competitor.id, fb_video_id)}
 
 
 @router.post("/{competitor_id}/videos/{fb_video_id}/clone-transcript")
@@ -407,7 +433,7 @@ def clone_transcript(
 ) -> dict:
     """ "Whisper": the title and script of what the video says, for the dialog to show and edit; nothing is saved."""
     competitors.listed_video(db, competitors.team_competitor(db, competitor_id), fb_video_id)
-    built = clone.transcript_script(body.segments)
+    built = clone.transcript_script(body.segments, body.caption)
     return {"topic": built.topic, "script": built.script, "scenes": built.scenes, "thin": built.thin}
 
 

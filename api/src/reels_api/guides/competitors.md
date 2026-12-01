@@ -6,10 +6,14 @@
 ## Các bước
 1. Mở rộng một kênh, bấm nút **Clone** ở video muốn làm lại (video phải có caption).
 2. Bấm **Whisper** cạnh ô Kịch bản. Máy bạn tải phần âm thanh, chép lời rồi xóa file âm thanh. Thường mất khoảng một phút; giữ hộp mở.
-3. Đọc lại **Tiêu đề** và **Kịch bản**, sửa chỗ nghe sai. Câu đầu là tiêu đề, mỗi câu hoặc mỗi mục "1, 2, 3…" là một cảnh, tối đa 12 cảnh.
+3. Đọc lại **Tiêu đề** và **Kịch bản**, sửa chỗ nghe sai. Tiêu đề là câu đầu của **caption gốc** (video không có caption thì là câu nói đầu tiên), mỗi câu hoặc mỗi mục "1, 2, 3…" được đọc là một cảnh, tối đa 12 cảnh.
+   Whisper chép xong là **tự lưu nháp**. Sửa gì thêm thì bấm **Lưu nháp**; mở lại hộp Clone của video đó sẽ thấy bản đã lưu, cả nhóm dùng chung (người lưu sau ghi đè). Muốn bỏ bản nháp để xem lại bản theo caption thì bấm **Dùng bản theo caption**.
 4. Chọn **Nhóm chủ đề**, bấm **Tạo video**. Ảnh, clip và giọng đọc làm ở trang video.
 
 Video nói tiếng nước ngoài thì kịch bản ra đúng tiếng đó: app không dịch.
+
+## Bản Whisper để đưa cho Claude, Muse
+Chép lời xong, hộp Clone có mục **Bản Whisper**: Link, Tiêu đề, Kênh, Thời lượng, Lượt xem, Ngôn ngữ, Caption, Lời đọc và Lời đọc theo mốc thời gian. Bấm **Sao chép** để dán cho trợ lý, hoặc **Tải .txt**. Claude kết nối Reels Studio cũng tự đọc được khi xem chi tiết video đối thủ, để viết kịch bản hoặc prompt dựng video.
 
 ## Biết video nào đã làm
 - Video nhóm đã làm có nhãn **Đã clone**. Rê chuột để xem ai làm, ngày nào, cho nhóm nào; bấm nhãn để mở video mới nhất.
@@ -30,6 +34,8 @@ Nút Whisper chỉ hiện trên máy có tiện ích Reels Studio **từ phiên 
 3. Vào `chrome://extensions`, bấm tải lại tiện ích Reels Studio, rồi tải lại trang.
 
 Không cần mở cửa sổ Whisper: Chrome tự gọi mỗi khi bạn bấm.
+
+Chương trình Whisper được cập nhật (như lần thêm tiêu đề theo caption) thì cập nhật mã nguồn rồi **chạy lại bước 2**.
 
 ## Khi có lỗi
 | Thông báo | Cách xử lý |

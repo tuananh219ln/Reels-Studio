@@ -2124,6 +2124,24 @@ class CompetitorVideoMark(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class CompetitorCloneDraft(Base):
+    """ "Lưu nháp" in "Clone video": the title and script saved for a competitor's video before it is cloned
+    (competitor_draft.py). By Facebook's video id."""
+
+    __tablename__ = "competitor_clone_drafts"
+    __table_args__ = (UniqueConstraint("competitor_id", "fb_video_id", name="uq_competitor_clone_drafts_video"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    competitor_id: Mapped[int] = mapped_column(ForeignKey("competitors.id", ondelete="CASCADE"))
+    fb_video_id: Mapped[str] = mapped_column(String(40))
+    title: Mapped[str] = mapped_column(Text)
+    script: Mapped[str] = mapped_column(Text)
+    # Whisper's result as text (whisper_host.report); "" for a draft saved without one.
+    transcript: Mapped[str] = mapped_column(Text, default="", server_default="")
+    saved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class CompetitorReport(Base):
     """The analysis the member's Claude saved through MCP (competitor_report_save): topics, pains and recommendations
     as it wrote them, the report as markdown, and the scan's numbers at that moment, summed in code."""
