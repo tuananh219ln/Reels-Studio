@@ -477,3 +477,53 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   }
   return false;
 });
+
+/*
+ * "Whisper" in "Clone video": the words of one competitor video, written down by the Whisper installed on this
+ * computer (api/scripts/whisper_host.py, through Native Messaging; docs/decisions/2026-12-01-clone-whisper.md).
+ * Chrome starts the program for the one video, and the open port keeps this background script alive meanwhile.
+ */
+const WHISPER_HOST = "xyz.quangdang.reels_whisper";
+let transcribing = false;
+
+function transcribe(url) {
+  return new Promise((resolve) => {
+    const port = chrome.runtime.connectNative(WHISPER_HOST);
+    let answered = false;
+    const finish = (answer) => {
+      if (!answered) {
+        answered = true;
+        resolve(answer);
+        port.disconnect();
+      }
+    };
+    port.onMessage.addListener(finish);
+    port.onDisconnect.addListener(() => {
+      const detail = chrome.runtime.lastError?.message || "";
+      finish({ error: /not found|forbidden/i.test(detail) ? "not_installed" : "host", detail });
+    });
+    port.postMessage({ url });
+  });
+}
+
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message?.type !== "whisper" || !sender.tab) {
+    return false;
+  }
+  if (typeof message.url !== "string" || !message.url.startsWith("https://www.facebook.com/")) {
+    reply({ error: "bad_link" });
+    return false;
+  }
+  if (transcribing) {
+    reply({ error: "busy" });
+    return false;
+  }
+  transcribing = true;
+  transcribe(message.url)
+    .catch((err) => ({ error: "host", detail: String(err) }))
+    .then((answer) => {
+      transcribing = false;
+      reply(answer);
+    });
+  return true; // the answer comes later
+});

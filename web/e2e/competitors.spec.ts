@@ -281,7 +281,7 @@ test("the page keeps the extension's copy of the cookies and sends it back with 
   await expect.poll(() => page.evaluate(() => (window as unknown as { __asked: unknown[] }).__asked[0])).toEqual(copy);
 });
 
-async function standIn(page: Page, account: { userId: string | null; incognito: boolean }) {
+async function standIn(page: Page, account: { userId: string | null; incognito: boolean; features?: string[] }) {
   await page.addInitScript((saved) => {
     const seen: { url?: string; details?: string[]; comments?: string[] } = {};
     (window as unknown as { __extension: typeof seen }).__extension = seen;
@@ -292,7 +292,10 @@ async function standIn(page: Page, account: { userId: string | null; incognito: 
       }
       const answer = (body: object) => window.postMessage({ source: "reels-extension", ...body }, "*");
       if (data.type === "hello") {
-        answer({ type: "ready", version: "1.5.0" });
+        answer({ type: "ready", version: "1.5.0", features: saved.features });
+      } else if (data.type === "whisper") {
+        const segments = ["Ba món giúp xương chắc.", "Vừng đen rất giàu canxi.", "Theo dõi để xem thêm nhé."];
+        answer({ type: "answer", id: data.id, language: "vi", segments });
       } else if (data.type === "scan-account") {
         answer({ type: "answer", id: data.id, ...saved });
       } else if (data.type === "scan-reels") {
@@ -439,6 +442,33 @@ test("a competitor's video is cloned into a hand-written draft that names its so
   );
   await source.getByText("Bình luận mẫu (1)").click();
   await expect(source.getByText("Mẹ tôi đau gối, ăn được không ạ?")).toBeVisible();
+});
+
+test("Whisper in the clone dialog puts what the video says in place of the caption", async ({ page }) => {
+  await standIn(page, { userId: "100099999999999", incognito: true, features: ["whisper"] });
+  await loginAsSeed(page);
+  await page.goto("/competitors");
+  await page.getByLabel("Link Facebook của đối thủ").fill("https://www.facebook.com/linhdoan");
+  await page.getByRole("button", { name: /^(search )?Quét$/ }).click();
+  const row = page.getByRole("row", { name: /Linh Đoàn/ });
+  await expect(row.getByText("Xong", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await row.getByRole("button", { name: "Mở rộng Linh Đoàn" }).click();
+  // The screen's own guide says how to set Whisper up.
+  await page.getByRole("button", { name: "Hướng dẫn" }).click();
+  const guide = page.getByRole("dialog", { name: "Hướng dẫn" });
+  await expect(guide.getByRole("heading", { name: /lời đọc \(Whisper\)/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(guide).toBeHidden();
+  await page.getByTestId("competitor-videos").getByRole("button", { name: "Clone video …000001" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Clone video" });
+  await expect(dialog.getByLabel("Tiêu đề")).toHaveValue("Caption của 1000001: 3 món giúp xương chắc");
+  await dialog.getByRole("button", { name: "Whisper" }).click();
+  await expect(dialog.getByLabel("Tiêu đề")).toHaveValue("Ba món giúp xương chắc");
+  await expect(dialog.getByLabel("Kịch bản")).toHaveValue(
+    "Vừng đen rất giàu canxi\nĐọc: Vừng đen rất giàu canxi.\n\n" +
+      "Theo dõi để xem thêm nhé\nĐọc: Theo dõi để xem thêm nhé.",
+  );
 });
 
 test("without a second account saved the page asks for one and claims nothing", async ({ page }) => {

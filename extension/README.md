@@ -21,6 +21,15 @@ Google (see `docs/decisions.md`, 2026-11-08).
   date only, so how often the competitor posts can be worked out. A checkpoint is left open for the member; it is never answered. The cookies stay in this Chrome and
   are never sent to Reels Studio's server. See `docs/decisions/2026-11-17-competitor-analyzer.md`.
 
+- In "Clone video" on the Đối thủ page, "Whisper" (from 1.9.0, `whisper`) has the Whisper installed on this computer
+  write down what the video says, through Chrome Native Messaging (permission `nativeMessaging`): Chrome starts
+  [whisper_host.py](../api/scripts/whisper_host.py) for that one video, which downloads its sound, transcribes it and
+  deletes the file. Register it once per computer, and again after the program changes:
+  `powershell -ExecutionPolicy Bypass -File api\scripts\install-whisper-host.ps1 -WhisperDir E:\whisper` (a folder
+  whose `.venv` has openai-whisper, torch and yt-dlp; FFmpeg installed; `-Model` defaults to `small`). It copies the
+  program to `<folder>\reels-host` and adds `HKCU\Software\Google\Chrome\NativeMessagingHosts\xyz.quangdang.reels_whisper`;
+  deleting that key undoes it. See `docs/decisions/2026-12-01-clone-whisper.md`.
+
 - On "Affiliate › Sản phẩm" › "Nhập / Xuất", "Chuyển bằng tiện ích Chrome" (from 1.8.0, `shopee-convert`) turns the group's
   product pages into the member's own affiliate links with Shopee Affiliate's Custom Link: it finds or opens a
   `affiliate.shopee.vn` tab (the member must be signed in) and sends the requests from inside that tab, 20 links a request,

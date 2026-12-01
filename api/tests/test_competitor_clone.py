@@ -8,7 +8,7 @@ from conftest import first_topic, login, make_user
 from sqlalchemy import func, select, update
 
 from reels_api import competitors, duplicate
-from reels_api.clone import MAX_SCENES, MAX_SCRIPT_LENGTH, clone_script, cut_words
+from reels_api.clone import MAX_SCENES, MAX_SCRIPT_LENGTH, clone_script, cut_words, transcript_script
 from reels_api.errors import ApiError
 from reels_api.models import CompetitorComment, CompetitorScan, CompetitorVideo, Job, Scene, Video
 from reels_api.routes_videos import hand_written_scenes
@@ -84,6 +84,75 @@ def test_a_huge_caption_stays_within_the_scene_and_length_limits():
     assert len(scenes) <= MAX_SCENES and len(built.script) <= MAX_SCRIPT_LENGTH
     # Whole scenes only: every narration ends where a sentence of the caption ends.
     assert all(scene.voice.endswith(".") for scene in scenes[1:])
+
+
+# --- From what the video says ("Whisper") ---
+
+TIPS = [
+    "If you feel weak, eat egg.",
+    "If you have a cough, eat honey.",
+    "If you have a toothache, eat yogurt.",
+    "Save this so you don't forget and follow for more.",
+    "Thank you.",
+]
+
+
+def spoken(script: str) -> str:
+    return " ".join(scene.voice for scene in hand_written_scenes(script))
+
+
+def test_a_transcript_gives_the_title_a_scene_per_sentence_and_every_word():
+    built = transcript_script(TIPS)
+
+    assert built.topic == "If you feel weak, eat egg" and not built.thin
+    assert paragraphs(built.script) == [
+        "If you have a cough, eat honey\nĐọc: If you have a cough, eat honey.",
+        "If you have a toothache, eat yogurt\nĐọc: If you have a toothache, eat yogurt.",
+        # The last two words join the closing call to follow, which stays a scene of its own.
+        "Save this so you don't forget and follow for more\n"
+        "Đọc: Save this so you don't forget and follow for more. Thank you.",
+    ]
+    assert built.scenes == 4
+    assert f"{TIPS[0]} {spoken(built.script)}" == " ".join(TIPS)
+
+
+def test_a_list_said_aloud_is_cut_at_its_numbers_and_nowhere_at_other_numbers():
+    said = (
+        "Mười lý do nên ăn hoa chuối sau tuổi 50, 1, giảm viêm loét dạ dày, 2, kiểm soát đường huyết, "
+        "3, hỗ trợ giảm cân."
+    )
+    built = transcript_script([said])
+
+    assert built.topic == "Mười lý do nên ăn hoa chuối sau tuổi 50"
+    assert [scene.text for scene in hand_written_scenes(built.script)] == [
+        "1. giảm viêm loét dạ dày",
+        "2. kiểm soát đường huyết",
+        "3. hỗ trợ giảm cân",
+    ]
+    assert spoken(built.script) == "1, giảm viêm loét dạ dày, 2, kiểm soát đường huyết, 3, hỗ trợ giảm cân."
+
+
+def test_a_long_transcript_joins_scenes_without_dropping_a_word():
+    said = [f"Điều thứ {n} là ngủ đủ giấc mỗi ngày." for n in range(30)] + ["Nhớ theo dõi để xem thêm nhé."]
+    built = transcript_script(said)
+    scenes = hand_written_scenes(built.script)
+
+    assert len(scenes) == MAX_SCENES and scenes[-1].voice == said[-1]
+    assert f"{said[0]} {spoken(built.script)}" == " ".join(said)
+
+
+def test_a_transcript_too_long_or_without_words_is_refused():
+    with pytest.raises(ApiError) as silent:
+        transcript_script(["", "  ..."])
+    assert silent.value.code == "competitor_video_no_speech"
+    with pytest.raises(ApiError) as long:
+        transcript_script([f"Câu số {n} " + "rất dài " * 20 + "nhé." for n in range(60)])
+    assert long.value.code == "competitor_transcript_too_long"
+
+
+def test_one_sentence_alone_is_the_title_and_the_only_scene():
+    built = transcript_script(["Ăn đủ rau mỗi ngày nhé."])
+    assert built.thin and built.topic == "Ăn đủ rau mỗi ngày nhé" and spoken(built.script) == "Ăn đủ rau mỗi ngày nhé."
 
 
 # --- The endpoints ---
@@ -302,3 +371,20 @@ def test_scanning_one_videos_comments_replaces_its_sample_on_the_listed_scan(cli
     # The numbers and the list still come from the scan of videos.
     assert client.get(f"/api/competitors/{competitor_id}/videos").json()["scan_id"] == scan["id"]
     assert db.get(CompetitorScan, comments_scan["id"]).status == "done"
+
+
+def test_the_transcript_of_a_listed_video_gives_a_script_and_saves_nothing(client, db):
+    make_user(db)
+    login(client)
+    scan = _scan_with_caption(client, {"4000001": LONG_CAPTION})
+    base = f"/api/competitors/{scan['competitor']['id']}/videos"
+
+    answer = client.post(f"{base}/4000001/clone-transcript", json={"segments": TIPS})
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["topic"] == "If you feel weak, eat egg" and answer.json()["scenes"] == 4
+    assert db.scalar(select(func.count()).select_from(Video)) == 0
+
+    silent = client.post(f"{base}/4000001/clone-transcript", json={"segments": []})
+    assert silent.status_code == 422 and silent.json()["code"] == "competitor_video_no_speech"
+    missing = client.post(f"{base}/4999999/clone-transcript", json={"segments": TIPS})
+    assert missing.status_code == 404

@@ -22,6 +22,7 @@ const SCREENS: Record<string, string> = {
   music: "Thư viện nhạc",
   "whats-new": "Có gì mới",
   telegram: "Thông báo Telegram",
+  competitors: "Phân tích đối thủ",
 };
 const OTHER = "Khác";
 
