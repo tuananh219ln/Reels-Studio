@@ -43,8 +43,14 @@ export function useWhisper(): boolean {
   return can;
 }
 
-/** What the video at `url` says, a line each; the error's message is for the member. */
-export function transcribeVideo(url: string): Promise<string[]> {
+/**
+ * What the video says, a line each; its caption in the words it was posted with; and the whole result as one text
+ * (details, caption, words, timed words). An older program sends neither of the last two ("").
+ */
+export type Transcript = { segments: string[]; caption: string; report: string };
+
+/** The transcript of the video at `url`; the error's message is for the member. */
+export function transcribeVideo(url: string): Promise<Transcript> {
   const id = `whisper-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   return new Promise((resolve, reject) => {
     const timer = window.setTimeout(() => {
@@ -59,7 +65,11 @@ export function transcribeVideo(url: string): Promise<string[]> {
       window.clearTimeout(timer);
       window.removeEventListener("message", listen);
       if (Array.isArray(data.segments)) {
-        resolve(data.segments.filter((line: unknown) => typeof line === "string"));
+        resolve({
+          segments: data.segments.filter((line: unknown) => typeof line === "string"),
+          caption: typeof data.caption === "string" ? data.caption : "",
+          report: typeof data.report === "string" ? data.report : "",
+        });
       } else {
         reject(new Error(ERRORS[data.error] ?? ERRORS.host));
       }

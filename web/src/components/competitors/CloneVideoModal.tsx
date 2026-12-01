@@ -5,7 +5,7 @@ import { App, Button, Flex, Input, Modal, Segmented, Select, Skeleton, Typograph
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import EmptyState from "@/components/EmptyState";
-import { api, errorMessage, type Knowledge, type KnowledgeTopic } from "@/lib/api";
+import { api, errorMessage, formatDayTime, type Knowledge, type KnowledgeTopic } from "@/lib/api";
 import { loadLastChoices, saveLastChoice } from "@/lib/lastChoices";
 import { transcribeVideo, useWhisper } from "@/lib/whisperExtension";
 import { doneText } from "./Done";
@@ -20,7 +20,11 @@ type Preview = {
   comment_count: number;
   can_scan_comments: boolean;
   comments_scan: { id: number; status: "queued" | "running" } | null;
+  draft: Draft | null;
 };
+
+/** "Lưu nháp": the title and script a member saved for this video. */
+type Draft = { topic: string; script: string; transcript: string; by: string | null; at: string };
 
 const EMPTY: Preview = {
   topic: "",
@@ -30,6 +34,7 @@ const EMPTY: Preview = {
   comment_count: 0,
   can_scan_comments: false,
   comments_scan: null,
+  draft: null,
 };
 
 type Made = { video_id: number; url: string; scenes: number; thin: boolean; has_comments: boolean };
@@ -51,6 +56,38 @@ function groupOptions(topics: KnowledgeTopic[]): NonNullable<SelectProps["option
     { label: "Nhóm của tôi", title: "Nhóm của tôi", options: mine },
     { label: "Nhóm khác", title: "Nhóm khác", options: others },
   ];
+}
+
+/** Whisper's whole result, to copy to an assistant or keep as a file; "[id]" in its name says which video it is. */
+function WhisperResult({ text, videoId }: { text: string; videoId: string }) {
+  const { message } = App.useApp();
+  function download() {
+    const url = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/plain;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `Whisper [${videoId}].txt`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+  return (
+    <Flex vertical gap={4}>
+      <Flex justify="space-between" align="center" gap={8} wrap>
+        <Typography.Text strong>Bản Whisper</Typography.Text>
+        <Flex gap={8}>
+          <Button
+            size="small"
+            onClick={() => void navigator.clipboard?.writeText(text).then(() => message.success("Đã sao chép"))}
+          >
+            Sao chép
+          </Button>
+          <Button size="small" onClick={download}>
+            Tải .txt
+          </Button>
+        </Flex>
+      </Flex>
+      <Input.TextArea aria-label="Bản Whisper" readOnly value={text} autoSize={{ minRows: 4, maxRows: 8 }} />
+    </Flex>
+  );
 }
 
 /**
@@ -83,6 +120,10 @@ export default function CloneVideoModal({
   const whisper = useWhisper();
   const [listening, setListening] = useState(false);
   const [spoken, setSpoken] = useState(false);
+  // The saved draft, and whether the boxes still show it (until "Dùng bản theo caption").
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [fromDraft, setFromDraft] = useState(false);
+  const [keeping, setKeeping] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -90,8 +131,10 @@ export default function CloneVideoModal({
       (data) => {
         if (!live) return;
         setPreview(data);
-        setTopic(data.topic);
-        setScript(data.script);
+        setTopic(data.draft?.topic ?? data.topic);
+        setScript(data.draft?.script ?? data.script);
+        setDraft(data.draft);
+        setFromDraft(Boolean(data.draft));
       },
       (err) => live && setFailed(errorMessage(err)),
     );
@@ -159,16 +202,40 @@ export default function CloneVideoModal({
   async function listen() {
     setListening(true);
     try {
-      const segments = await transcribeVideo(video.url);
-      const built = await api<{ topic: string; script: string }>(`${base}/clone-transcript`, "POST", { segments });
+      const transcript = await transcribeVideo(video.url);
+      const { segments, caption, report } = transcript;
+      const built = await api<{ topic: string; script: string }>(`${base}/clone-transcript`, "POST", {
+        segments,
+        caption,
+      });
       setTopic(built.topic);
       setScript(built.script);
       setSpoken(true);
-      message.success("Đã lấy lời đọc: xem lại chỗ nghe sai trước khi tạo video");
+      setFromDraft(false);
+      // Saved at once: a transcript takes a while, and closing the dialog must not lose it.
+      await keep(built.topic, built.script, report || undefined);
+      message.success("Đã lấy lời đọc và lưu nháp: xem lại chỗ nghe sai trước khi tạo video");
     } catch (err) {
       message.error(err instanceof Error ? err.message : errorMessage(err));
     } finally {
       setListening(false);
+    }
+  }
+
+  async function keep(title: string, text: string, transcript?: string) {
+    const saved = await api<{ draft: Draft }>(`${base}/draft`, "PUT", { topic: title, script: text, transcript });
+    setDraft(saved.draft);
+  }
+
+  async function saveDraft() {
+    setKeeping(true);
+    try {
+      await keep(topic, script);
+      message.success("Đã lưu nháp");
+    } catch (err) {
+      message.error(errorMessage(err));
+    } finally {
+      setKeeping(false);
     }
   }
 
@@ -196,6 +263,19 @@ export default function CloneVideoModal({
       okText="Tạo video"
       cancelText="Hủy"
       onOk={create}
+      footer={(_, { OkBtn, CancelBtn }) => (
+        <>
+          <CancelBtn />
+          <Button
+            loading={keeping}
+            disabled={loading || listening || Boolean(failed) || (!topic.trim() && !script.trim())}
+            onClick={saveDraft}
+          >
+            Lưu nháp
+          </Button>
+          <OkBtn />
+        </>
+      )}
       okButtonProps={{
         loading: saving,
         disabled: loading || listening || Boolean(failed) || !topic.trim() || !script.trim(),
@@ -212,6 +292,26 @@ export default function CloneVideoModal({
             Kịch bản dựng từ caption của video đối thủ, hoặc từ lời đọc khi bấm Whisper. Không dùng AI và không tốn phí.
             Ảnh, clip và giọng đọc làm ở trang video.
           </Typography.Text>
+          {draft && (
+            <Flex gap={8} align="center" wrap data-testid="clone-draft">
+              <Typography.Text type="secondary">
+                Nháp {draft.by ? `của ${draft.by} ` : ""}lưu {formatDayTime(draft.at)}
+                {fromDraft ? ", đang hiện bên dưới" : ""}.
+              </Typography.Text>
+              {fromDraft && (
+                <Button
+                  size="small"
+                  onClick={() => {
+                    setTopic(info.topic);
+                    setScript(info.script);
+                    setFromDraft(false);
+                  }}
+                >
+                  Dùng bản theo caption
+                </Button>
+              )}
+            </Flex>
+          )}
           {video.done && (
             <Typography.Text type="warning" data-testid="clone-done">
               {doneText(video.done).join(". ")}. Vẫn tạo thêm được nếu bạn muốn.
@@ -266,7 +366,8 @@ export default function CloneVideoModal({
               onChange={(event) => setScript(event.target.value)}
             />
           </Flex>
-          {info.thin && !spoken && (
+          {draft?.transcript && <WhisperResult text={draft.transcript} videoId={video.fb_video_id} />}
+          {info.thin && !spoken && !fromDraft && (
             <Hint>
               Caption ngắn: video chỉ có khung hook. Bạn thêm ý ở trang video, hoặc nhờ Claude viết tiếp qua MCP.
             </Hint>

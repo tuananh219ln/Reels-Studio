@@ -30,6 +30,9 @@ Google (see `docs/decisions.md`, 2026-11-08).
   program to `<folder>\reels-host` and adds `HKCU\Software\Google\Chrome\NativeMessagingHosts\xyz.quangdang.reels_whisper`;
   deleting that key undoes it. See `docs/decisions/2026-12-01-clone-whisper.md`.
 
+- A caption Facebook shows translated into the second account's language is switched back to the competitor's own
+  words before it is read ("Ẩn bản dịch" / "See original", from 1.9.1); videos read earlier change when read again.
+
 - On "Affiliate › Sản phẩm" › "Nhập / Xuất", "Chuyển bằng tiện ích Chrome" (from 1.8.0, `shopee-convert`) turns the group's
   product pages into the member's own affiliate links with Shopee Affiliate's Custom Link: it finds or opens a
   `affiliate.shopee.vn` tab (the member must be signed in) and sends the requests from inside that tab, 20 links a request,

@@ -153,6 +153,23 @@ test("a reel's caption and posting time are its own, never Messenger's panel ope
   expect(await page.evaluate(() => (window as unknown as { __closed?: boolean }).__closed)).toBe(true);
 });
 
+test("a caption Facebook translated is read in the competitor's own words, without Facebook's controls", async ({
+  page,
+}) => {
+  await page.setContent(`
+    <div role="main"><video></video>
+      <div><span dir="auto" id="caption">Những món ăn đơn giản giúp bạn dễ chịu</span></div>
+      <div><span id="toggle" onclick="document.getElementById('caption').innerHTML =
+        'Simple foods that can comfort you &lt;span&gt;See less&lt;/span&gt;'; this.textContent = 'See translation'"
+      >Ẩn bản dịch</span></div>
+    </div>`);
+  const context: { reelsStudioReadReel?: (...args: unknown[]) => Promise<unknown> } = {};
+  vm.runInNewContext(readFileSync(path.resolve(__dirname, "../../extension/facebook-reels.js"), "utf-8"), context);
+  const selectors = readFileSync(path.resolve(__dirname, "../../extension/selectors.json"), "utf-8");
+  const reel = await page.evaluate(`(${context.reelsStudioReadReel!.toString()})(${selectors}, false)`);
+  expect(reel).toMatchObject({ caption: "Simple foods that can comfort you" });
+});
+
 test("a profile's grid in its own scrolling box is read to the end, under the Page's name", async ({ page }) => {
   // A profile (profile.php?id=…) as Facebook draws it: the reels in a box that scrolls on its own, ten more each time
   // its end is reached, and Messenger's panel with its own h1. Scrolling the window alone stopped every profile at 10
@@ -295,7 +312,9 @@ async function standIn(page: Page, account: { userId: string | null; incognito: 
         answer({ type: "ready", version: "1.5.0", features: saved.features });
       } else if (data.type === "whisper") {
         const segments = ["Ba món giúp xương chắc.", "Vừng đen rất giàu canxi.", "Theo dõi để xem thêm nhé."];
-        answer({ type: "answer", id: data.id, language: "vi", segments });
+        const caption = "Món ngon cho xương khớp 🦴 #suckhoe";
+        const report = "Link: https://www.facebook.com/reel/1000001/\n\n===== CAPTION =====\n" + caption;
+        answer({ type: "answer", id: data.id, language: "vi", caption, segments, report });
       } else if (data.type === "scan-account") {
         answer({ type: "answer", id: data.id, ...saved });
       } else if (data.type === "scan-reels") {
@@ -481,11 +500,26 @@ test("Whisper in the clone dialog puts what the video says in place of the capti
   const dialog = page.getByRole("dialog", { name: "Clone video" });
   await expect(dialog.getByLabel("Tiêu đề")).toHaveValue("Caption của 1000001: 3 món giúp xương chắc");
   await dialog.getByRole("button", { name: "Whisper" }).click();
-  await expect(dialog.getByLabel("Tiêu đề")).toHaveValue("Ba món giúp xương chắc");
-  await expect(dialog.getByLabel("Kịch bản")).toHaveValue(
+  // The caption's opening is the title; every sentence said is a scene.
+  await expect(dialog.getByLabel("Tiêu đề")).toHaveValue("Món ngon cho xương khớp");
+  const script =
+    "Ba món giúp xương chắc\nĐọc: Ba món giúp xương chắc.\n\n" +
     "Vừng đen rất giàu canxi\nĐọc: Vừng đen rất giàu canxi.\n\n" +
-      "Theo dõi để xem thêm nhé\nĐọc: Theo dõi để xem thêm nhé.",
-  );
+    "Theo dõi để xem thêm nhé\nĐọc: Theo dõi để xem thêm nhé.";
+  await expect(dialog.getByLabel("Kịch bản")).toHaveValue(script);
+  // Saved by itself, and again by "Lưu nháp": closing and opening the dialog keeps it.
+  await expect(dialog.getByTestId("clone-draft")).toBeVisible();
+  await dialog.getByLabel("Tiêu đề").fill("Tiêu đề tôi sửa");
+  await dialog.getByRole("button", { name: "Lưu nháp" }).click();
+  await expect(page.getByText("Đã lưu nháp", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Hủy" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByTestId("competitor-videos").getByRole("button", { name: "Clone video …000001" }).click();
+  await expect(dialog.getByLabel("Tiêu đề")).toHaveValue("Tiêu đề tôi sửa");
+  await expect(dialog.getByLabel("Kịch bản")).toHaveValue(script);
+  await expect(dialog.getByLabel("Bản Whisper")).toHaveValue(/===== CAPTION =====/);
+  await dialog.getByRole("button", { name: "Dùng bản theo caption" }).click();
+  await expect(dialog.getByLabel("Tiêu đề")).toHaveValue("Caption của 1000001: 3 món giúp xương chắc");
 });
 
 test("without a second account saved the page asks for one and claims nothing", async ({ page }) => {

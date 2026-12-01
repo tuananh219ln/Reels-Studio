@@ -253,6 +253,13 @@ on the member's computer; Facebook links only, at most 10 minutes, one at a time
 with the words unchanged, joining neighbours past 12 scenes and refusing what still does not fit; nothing is saved until
 `POST .../clone`. The server never downloads the video.
 
+The program also answers a `report` (the result as text, `whisper_host.report`), kept as the draft's `transcript`,
+and the video's `caption` as posted; its first sentence is then the title and every spoken
+sentence a scene. "Lưu nháp" (and each transcript, by itself) puts the dialog's title and script in
+`competitor_clone_drafts` through `PUT .../draft` (migration 0152, one per competitor video, team-wide); `clone-preview`
+and MCP's `competitor_video_details` return it as `draft`
+([decision](decisions/2026-12-01-clone-draft-and-title.md)).
+
 Videos the team has made already ([decision](decisions/2026-12-01-competitor-done-marks.md),
 [competitor_done.py](../api/src/reels_api/competitor_done.py)): each video of the list carries `done` — our videos whose
 `competitor_source_url` or `source_note` holds its Facebook id (a link, or `[<id>]` in a file's name), newest five, and

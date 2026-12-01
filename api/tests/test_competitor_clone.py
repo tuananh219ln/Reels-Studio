@@ -440,3 +440,45 @@ def test_a_video_the_team_made_or_marked_is_said_so_and_can_be_left_out(client, 
 )
 def test_a_source_note_names_the_competitors_video_by_its_link_or_file(note, found):
     assert source_ids(note) == found
+
+
+def test_facebooks_own_controls_never_become_a_scene():
+    built = clone_script(
+        "Những món ăn đơn giản giúp bạn dễ chịu khi mệt. Nhớ ẩn bớt dầu mỡ trong bữa tối nhé mọi người.\n"
+        "#healthtips Ẩn bớt\nẨn bớt Ẩn bản dịch\n… See less · Rate this translation\n... Xem thêm Ẩn bản dịch"
+    )
+    for control in ("Ẩn bản dịch", "Ẩn bớt Ẩn", "See less", "Rate this", "Xem thêm", "..."):
+        assert control not in built.script
+    assert "Nhớ ẩn bớt dầu mỡ" in built.script
+
+
+def test_the_captions_opening_is_the_title_and_every_spoken_sentence_a_scene():
+    caption = "Simple foods that comfort you when you're unwell.\n\n #healthtips #EatWell"
+    built = transcript_script(TIPS, caption)
+
+    assert built.topic == "Simple foods that comfort you when you're unwell" and not built.thin
+    assert spoken(built.script) == " ".join(TIPS) and built.scenes == 5
+    # A caption without words, or one that opens with what is said first, changes nothing.
+    for same in ("#a #b", "", "If you feel weak, eat egg 🥚"):
+        assert transcript_script(TIPS, same) == transcript_script(TIPS)
+
+
+def test_a_draft_is_saved_for_the_team_and_shown_again(client, db):
+    make_user(db)
+    login(client)
+    scan = _scan_with_caption(client, {"4000001": LONG_CAPTION})
+    base = f"/api/competitors/{scan['competitor']['id']}/videos/4000001"
+    assert client.get(f"{base}/clone-preview").json()["draft"] is None
+
+    client.put(f"{base}/draft", json={"topic": "Bản một", "script": "Cảnh\nĐọc: Lời", "transcript": "Link: x"})
+    saved = client.put(f"{base}/draft", json={"topic": "Bản hai", "script": "Cảnh hai\nĐọc: Lời hai"})
+    assert saved.status_code == 200 and saved.json()["draft"]["topic"] == "Bản hai"
+
+    make_user(db, email="binh@doi.vn", name="Bình")
+    login(client, email="binh@doi.vn")
+    draft = client.get(f"{base}/clone-preview").json()["draft"]
+    assert (draft["topic"], draft["script"]) == ("Bản hai", "Cảnh hai\nĐọc: Lời hai") and draft["by"] != "Bình"
+    assert draft["transcript"] == "Link: x"  # saving the script again keeps what Whisper wrote
+    assert db.scalar(select(func.count()).select_from(Video)) == 0
+    missing = client.put(base.replace("4000001", "4999999") + "/draft", json={"topic": "x", "script": "y"})
+    assert missing.status_code == 404

@@ -40,15 +40,24 @@ def test_the_words_come_back_and_the_sound_is_deleted(tmp_path, monkeypatch):
         sound = folder / "sound.m4a"
         sound.write_bytes(b"sound")
         saved.append(sound)
-        return sound
+        info = {"description": "Simple foods #health", "title": "Simple foods | OldRoot", "channel": "OldRoot"}
+        return sound, info | {"duration": 30.4, "view_count": 1568329}
 
-    written = {"language": "en", "segments": [{"text": " If you feel weak, eat egg."}, {"text": "  "}]}
+    said = {"text": " If you feel weak, eat egg.", "start": 0.0, "end": 2.6}
+    written = {"language": "en", "segments": [said, {"text": "  "}]}
     monkeypatch.setattr(host, "download_sound", download)
     monkeypatch.setattr(host, "transcribe", lambda sound, folder, model: written)
 
     answer = host.answer({"url": REEL}, tmp_path, "small")
 
-    assert answer == {"language": "en", "segments": ["If you feel weak, eat egg."]}
+    assert (answer["language"], answer["caption"]) == ("en", "Simple foods #health")
+    assert answer["segments"] == ["If you feel weak, eat egg."]
+    assert answer["report"] == (
+        f"Link: {REEL}\nTiêu đề: Simple foods | OldRoot\nKênh: OldRoot\nThời lượng: 00:30\nLượt xem: 1.568.329\n"
+        "Ngôn ngữ: Tiếng Anh\n\n===== CAPTION =====\nSimple foods #health\n\n===== LỜI ĐỌC =====\n"
+        "If you feel weak, eat egg.\n\n===== LỜI ĐỌC THEO MỐC THỜI GIAN =====\n"
+        "[00:00 - 00:02] If you feel weak, eat egg.\n"
+    )
     assert saved and not saved[0].exists() and not saved[0].parent.exists()
 
 
