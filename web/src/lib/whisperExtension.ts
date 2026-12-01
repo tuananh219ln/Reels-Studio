@@ -14,7 +14,7 @@ const FROM_EXTENSION = "reels-extension";
 const TIMEOUT_MS = 20 * 60 * 1000;
 
 const ERRORS: Record<string, string> = {
-  not_installed: "Máy này chưa cài Whisper cho tiện ích: xem Hướng dẫn của trang Đối thủ",
+  not_installed: "Máy này chưa cài Whisper cho tiện ích: xem Hướng dẫn của trang Phân tích đối thủ",
   busy: "Whisper đang chép một video khác, đợi xong rồi thử lại",
   download: "Không tải được âm thanh từ Facebook: video có thể không công khai, hoặc cần cập nhật yt-dlp",
   too_long: "Video dài quá 10 phút, hãy chọn video ngắn hơn",

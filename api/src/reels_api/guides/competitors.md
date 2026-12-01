@@ -1,7 +1,7 @@
 <!-- screen: competitors -->
 # Hướng dẫn: Clone video đối thủ bằng lời đọc (Whisper)
 
-Ở trang **Đối thủ**, nút **Clone** của mỗi video mở hộp "Clone video" và tạo một video "Tự viết" của bạn. Bình thường kịch bản dựng từ **caption**. Bấm **Whisper** thì kịch bản dựng từ **lời đọc** trong video, giữ nguyên từng chữ. Cả hai cách đều không dùng AI của nhóm và không tốn phí.
+Ở trang **Phân tích đối thủ**, nút **Clone** của mỗi video mở hộp "Clone video" và tạo một video "Tự viết" của bạn. Bình thường kịch bản dựng từ **caption**. Bấm **Whisper** thì kịch bản dựng từ **lời đọc** trong video, giữ nguyên từng chữ. Cả hai cách đều không dùng AI của nhóm và không tốn phí.
 
 ## Các bước
 1. Mở rộng một kênh, bấm nút **Clone** ở video muốn làm lại (video phải có caption).

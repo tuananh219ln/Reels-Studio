@@ -453,6 +453,12 @@ test("Whisper in the clone dialog puts what the video says in place of the capti
   const row = page.getByRole("row", { name: /Linh Đoàn/ });
   await expect(row.getByText("Xong", { exact: true })).toBeVisible({ timeout: 30_000 });
   await row.getByRole("button", { name: "Mở rộng Linh Đoàn" }).click();
+  // The screen's own guide says how to set Whisper up.
+  await page.getByRole("button", { name: "Hướng dẫn" }).click();
+  const guide = page.getByRole("dialog", { name: "Hướng dẫn" });
+  await expect(guide.getByRole("heading", { name: /lời đọc \(Whisper\)/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(guide).toBeHidden();
   await page.getByTestId("competitor-videos").getByRole("button", { name: "Clone video …000001" }).click();
 
   const dialog = page.getByRole("dialog", { name: "Clone video" });
