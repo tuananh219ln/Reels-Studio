@@ -1,9 +1,11 @@
-"""Delete many videos at once ("Chọn nhiều video" on /videos, docs/decisions/2026-11-28-bulk-delete-videos.md).
+"""Delete many videos at once ("Chọn nhiều video" on /videos, docs/decisions/2026-11-28-bulk-delete-videos.md and
+2026-12-01-delete-posted-videos.md).
 
 The web sends the ids it shows (the list is filtered in the browser, so "all that match the filter" is its ids). Each
 video follows the rule of deleting one (`DELETE /api/videos/{id}`): only its maker, never one a teammate has work in,
-never while a job runs, and here also never one posted anywhere (kept for the view report). A video that may not go
-is skipped with its reason; the rest are deleted, one transaction each, so one failure never undoes the others."""
+never while a job runs. A posted video may go: its posts' records and numbers go with it (the posts stay on their
+platforms), so the preview counts them for the member to confirm. A video that may not go is skipped with its reason;
+the rest are deleted, one transaction each, so one failure never undoes the others."""
 
 import logging
 
@@ -38,11 +40,9 @@ def _count_posts(db: DbSession, video_id: int, status: str) -> int:
 
 def blocker(db: DbSession, video: Video, user_id: int) -> str | None:
     """Why this video is not deleted: "forbidden" (not the member's own, or holding a teammate's post, note or queue
-    place), "published" (out on a platform: kept for the view report) or "rendering" (a job holds it); else None."""
+    place) or "rendering" (a job holds it); else None."""
     if video.created_by_id != user_id or any(_others_work_in_video(db, video, user_id).values()):
         return "forbidden"
-    if _count_posts(db, video.id, "published"):
-        return "published"
     busy = db.scalar(
         select(func.count()).select_from(Job).where(Job.video_id == video.id, Job.status.in_(ACTIVE_JOB_STATUSES))
     )
@@ -51,8 +51,8 @@ def blocker(db: DbSession, video: Video, user_id: int) -> str | None:
 
 @router.post("/delete/preview")
 def preview(body: BulkIds, me: Session = Depends(current_member), db: DbSession = Depends(get_db)) -> dict:
-    """What deleting these videos would do: how many go, how many of those have a scheduled post (it goes with the
-    video) and how many are skipped, by reason."""
+    """What deleting these videos would do: how many go, how many of those have a scheduled post or are posted, and
+    how many are skipped, by reason."""
     counts = {"count": 0, "scheduled": 0, "published": 0, "rendering": 0, "forbidden": 0}
     for video in db.scalars(select(Video).where(Video.id.in_(set(body.ids)))):
         reason = blocker(db, video, me.user_id)
@@ -61,6 +61,7 @@ def preview(body: BulkIds, me: Session = Depends(current_member), db: DbSession 
             continue
         counts["count"] += 1
         counts["scheduled"] += bool(_count_posts(db, video.id, "scheduled"))
+        counts["published"] += bool(_count_posts(db, video.id, "published"))
     return counts
 
 
