@@ -253,6 +253,13 @@ on the member's computer; Facebook links only, at most 10 minutes, one at a time
 with the words unchanged, joining neighbours past 12 scenes and refusing what still does not fit; nothing is saved until
 `POST .../clone`. The server never downloads the video.
 
+Videos the team has made already ([decision](decisions/2026-12-01-competitor-done-marks.md),
+[competitor_done.py](../api/src/reels_api/competitor_done.py)): each video of the list carries `done` — our videos whose
+`competitor_source_url` or `source_note` holds its Facebook id (a link, or `[<id>]` in a file's name), newest five, and
+the hand mark of `competitor_video_marks` (migration 0151, one per competitor and Facebook id). `PUT` / `DELETE
+/api/competitors/<id>/videos/<fb_video_id>/mark` set and clear it (any member), `todo=true` lists only the others, and
+MCP's `competitor_top_videos` and `competitor_video_details` return the same `done`.
+
 ### Automatic scene footage
 
 `auto_footage.py` optionally runs inside the existing post-script `photos` job, before its photo search. Enable

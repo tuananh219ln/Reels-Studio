@@ -1,5 +1,5 @@
 <!-- screen: competitors -->
-# Hướng dẫn: Clone video đối thủ bằng lời đọc (Whisper)
+# Hướng dẫn: Clone video đối thủ, lời đọc Whisper và đánh dấu đã làm
 
 Ở trang **Phân tích đối thủ**, nút **Clone** của mỗi video mở hộp "Clone video" và tạo một video "Tự viết" của bạn. Bình thường kịch bản dựng từ **caption**. Bấm **Whisper** thì kịch bản dựng từ **lời đọc** trong video, giữ nguyên từng chữ. Cả hai cách đều không dùng AI của nhóm và không tốn phí.
 
@@ -10,6 +10,13 @@
 4. Chọn **Nhóm chủ đề**, bấm **Tạo video**. Ảnh, clip và giọng đọc làm ở trang video.
 
 Video nói tiếng nước ngoài thì kịch bản ra đúng tiếng đó: app không dịch.
+
+## Biết video nào đã làm
+- Video nhóm đã làm có nhãn **Đã clone**. Rê chuột để xem ai làm, ngày nào, cho nhóm nào; bấm nhãn để mở video mới nhất.
+- App tự nhận video tạo bằng nút **Clone**, và video tạo cách khác nếu **nguồn kịch bản** có link Facebook của video gốc. Nhờ Claude tạo video thì dặn "ghi link video gốc vào source_note".
+- Không tự nhận được (làm ngoài app, quên ghi link) thì bấm nút **dấu tích** ở video đó: nhãn **Đã làm** hiện ra. Bấm lại để bỏ.
+- Tích **Chưa làm** để chỉ xem video chưa ai làm.
+- Cả nhóm thấy chung. Xóa video đã clone thì nhãn của video đó cũng mất.
 
 ## Cài đặt trên máy (một lần)
 Nút Whisper chỉ hiện trên máy có tiện ích Reels Studio **từ phiên bản 1.9.0**, và chỉ chạy được khi máy đó đã cài Whisper.

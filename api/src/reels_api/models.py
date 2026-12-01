@@ -2110,6 +2110,20 @@ class CompetitorComment(Base):
     like_count: Mapped[int | None] = mapped_column(BigInteger)
 
 
+class CompetitorVideoMark(Base):
+    """ "Đánh dấu đã làm": a member says a competitor's video has been made already, when the app cannot tell on its
+    own. By Facebook's video id, so it stays when the competitor is scanned again (competitor_done.py)."""
+
+    __tablename__ = "competitor_video_marks"
+    __table_args__ = (UniqueConstraint("competitor_id", "fb_video_id", name="uq_competitor_video_marks_video"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    competitor_id: Mapped[int] = mapped_column(ForeignKey("competitors.id", ondelete="CASCADE"))
+    fb_video_id: Mapped[str] = mapped_column(String(40))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class CompetitorReport(Base):
     """The analysis the member's Claude saved through MCP (competitor_report_save): topics, pains and recommendations
     as it wrote them, the report as markdown, and the scan's numbers at that moment, summed in code."""

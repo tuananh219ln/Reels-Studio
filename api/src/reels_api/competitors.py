@@ -23,7 +23,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session as DbSession
 
-from . import uploads
+from . import competitor_done, uploads
 from .errors import ApiError
 from .models import (
     COMPETITOR_VIDEO_TYPES,
@@ -1303,10 +1303,12 @@ def videos_page(
     sort: str,
     query: str | None = None,
     min_views: int = 0,
+    todo: bool = False,
 ) -> dict:
     """The videos of the competitor's latest scan that read any, a page at a time (the page asks 20 at first), most
     viewed first or newest posted first; `has_engagement` and `has_published_at` say whether those columns hold
-    anything, so the page hides them when they are empty."""
+    anything, so the page hides them when they are empty. Each video says whether the team has made it already
+    (`done`, competitor_done.py); `todo` lists only those it has not."""
     scan = latest_video_scan(db, competitor)
     if scan is None:
         return {
@@ -1321,6 +1323,9 @@ def videos_page(
     everything = videos_of(db, scan.id)  # most viewed first: a video's place here is its rank
     rank_of = {video.id: rank for rank, video in enumerate(everything, start=1)}
     videos = everything
+    done = competitor_done.done_videos(db, competitor.id, [video.fb_video_id for video in everything])
+    if todo:
+        videos = [video for video in videos if video.fb_video_id not in done]
     if min_views:
         videos = [video for video in videos if (video.views or 0) >= min_views]
     words = (query or "").strip().lower()
@@ -1337,7 +1342,10 @@ def videos_page(
         "total": len(videos),
         "page": page,
         "limit": limit,
-        "videos": [video_payload(video, rank_of[video.id], competitor.id) for video in videos[start : start + limit]],
+        "videos": [
+            {**video_payload(video, rank_of[video.id], competitor.id), "done": done.get(video.fb_video_id)}
+            for video in videos[start : start + limit]
+        ],
         "has_engagement": any(
             value is not None for video in everything for value in (video.reactions, video.comments, video.shares)
         ),

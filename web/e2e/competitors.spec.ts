@@ -442,6 +442,23 @@ test("a competitor's video is cloned into a hand-written draft that names its so
   );
   await source.getByText("Bình luận mẫu (1)").click();
   await expect(source.getByText("Mẹ tôi đau gối, ăn được không ạ?")).toBeVisible();
+
+  // Back on the list: the video is said to be cloned, another can be marked by hand, and both can be left out.
+  await page.goto("/competitors");
+  await row.getByRole("button", { name: "Mở rộng Linh Đoàn" }).click();
+  await expect(videos.getByRole("link", { name: "Đã clone" })).toHaveCount(1);
+  await videos.getByRole("button", { name: "Đánh dấu đã làm …000002" }).click();
+  await expect(videos.getByText("Đã làm", { exact: true })).toBeVisible();
+  await videos.getByRole("checkbox", { name: "Chưa làm" }).check();
+  await expect(videos.getByRole("button", { name: "Sao chép link …000001" })).toHaveCount(0);
+  await expect(videos.getByRole("button", { name: "Sao chép link …000002" })).toHaveCount(0);
+  await expect(videos.getByRole("button", { name: "Sao chép link …000003" })).toBeVisible();
+  await videos.getByRole("checkbox", { name: "Chưa làm" }).uncheck();
+  await videos.getByRole("button", { name: "Bỏ đánh dấu đã làm …000002" }).click();
+  await expect(videos.getByText("Đã làm", { exact: true })).toHaveCount(0);
+  // Cloning it again is allowed; the dialog says who made it.
+  await videos.getByRole("button", { name: "Clone video …000001" }).click();
+  await expect(dialog.getByTestId("clone-done")).toContainText("đã clone");
 });
 
 test("Whisper in the clone dialog puts what the video says in place of the caption", async ({ page }) => {
@@ -456,7 +473,7 @@ test("Whisper in the clone dialog puts what the video says in place of the capti
   // The screen's own guide says how to set Whisper up.
   await page.getByRole("button", { name: "Hướng dẫn" }).click();
   const guide = page.getByRole("dialog", { name: "Hướng dẫn" });
-  await expect(guide.getByRole("heading", { name: /lời đọc \(Whisper\)/ })).toBeVisible();
+  await expect(guide.getByRole("heading", { name: /lời đọc Whisper/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(guide).toBeHidden();
   await page.getByTestId("competitor-videos").getByRole("button", { name: "Clone video …000001" }).click();

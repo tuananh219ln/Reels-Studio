@@ -8,7 +8,8 @@ import EmptyState from "@/components/EmptyState";
 import { api, errorMessage, type Knowledge, type KnowledgeTopic } from "@/lib/api";
 import { loadLastChoices, saveLastChoice } from "@/lib/lastChoices";
 import { transcribeVideo, useWhisper } from "@/lib/whisperExtension";
-import type { VideoRow } from "./types";
+import { doneText } from "./Done";
+import type { Done, VideoRow } from "./types";
 
 /** GET /competitors/{id}/videos/{fb_video_id}/clone-preview (api routes_competitors.clone_preview). */
 type Preview = {
@@ -60,10 +61,12 @@ function groupOptions(topics: KnowledgeTopic[]): NonNullable<SelectProps["option
 export default function CloneVideoModal({
   competitorId,
   video,
+  onMade,
   onClose,
 }: {
   competitorId: number;
   video: VideoRow;
+  onMade: (clone: Done["clones"][number]) => void;
   onClose: () => void;
 }) {
   const { message, notification } = App.useApp();
@@ -121,6 +124,13 @@ export default function CloneVideoModal({
         script,
       });
       void saveLastChoice({ knowledge_topic_id: groupId });
+      onMade({
+        video_id: made.video_id,
+        title: topic.trim(),
+        by: null,
+        group: topics?.find((item) => item.id === groupId)?.name ?? null,
+        at: new Date().toISOString(),
+      });
       const key = `clone-${made.video_id}`;
       notification.success({
         key,
@@ -202,6 +212,11 @@ export default function CloneVideoModal({
             Kịch bản dựng từ caption của video đối thủ, hoặc từ lời đọc khi bấm Whisper. Không dùng AI và không tốn phí.
             Ảnh, clip và giọng đọc làm ở trang video.
           </Typography.Text>
+          {video.done && (
+            <Typography.Text type="warning" data-testid="clone-done">
+              {doneText(video.done).join(". ")}. Vẫn tạo thêm được nếu bạn muốn.
+            </Typography.Text>
+          )}
           <Flex vertical gap={4}>
             <Typography.Text strong>Nhóm chủ đề</Typography.Text>
             <Select

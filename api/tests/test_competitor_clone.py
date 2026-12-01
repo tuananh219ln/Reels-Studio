@@ -9,6 +9,7 @@ from sqlalchemy import func, select, update
 
 from reels_api import competitors, duplicate
 from reels_api.clone import MAX_SCENES, MAX_SCRIPT_LENGTH, clone_script, cut_words, transcript_script
+from reels_api.competitor_done import source_ids
 from reels_api.errors import ApiError
 from reels_api.models import CompetitorComment, CompetitorScan, CompetitorVideo, Job, Scene, Video
 from reels_api.routes_videos import hand_written_scenes
@@ -388,3 +389,54 @@ def test_the_transcript_of_a_listed_video_gives_a_script_and_saves_nothing(clien
     assert silent.status_code == 422 and silent.json()["code"] == "competitor_video_no_speech"
     missing = client.post(f"{base}/4999999/clone-transcript", json={"segments": TIPS})
     assert missing.status_code == 404
+
+
+def test_a_video_the_team_made_or_marked_is_said_so_and_can_be_left_out(client, db):
+    make_user(db)
+    login(client)
+    captions = {"4000001": LONG_CAPTION, "4000002": "Hai món tốt cho tim mạch", "4000003": "Ba món dễ ngủ"}
+    scan = _scan_with_caption(client, captions)
+    competitor_id = scan["competitor"]["id"]
+    base = f"/api/competitors/{competitor_id}/videos"
+    group = first_topic(db)
+
+    def listed(**params) -> dict:
+        return {video["fb_video_id"]: video["done"] for video in client.get(base, params=params).json()["videos"]}
+
+    assert listed() == {"4000001": None, "4000002": None, "4000003": None}
+    made = client.post(f"{base}/4000001/clone", json={"knowledge_topic_id": group.id}).json()["video_id"]
+    marked = client.put(f"{base}/4000002/mark")
+    assert marked.status_code == 200 and marked.json()["done"]["mark"]["by"]
+    assert client.put(f"{base}/4000002/mark").status_code == 200  # again: still one mark
+
+    done = listed()
+    (clone,) = done["4000001"]["clones"]
+    assert (clone["video_id"], clone["group"]) == (made, group.name) and done["4000001"]["mark"] is None
+    assert done["4000002"]["clones"] == [] and done["4000003"] is None
+    assert list(listed(todo=True)) == ["4000003"]
+
+    # A new scan reads new rows; both are known by Facebook's id.
+    _scan_with_caption(client, captions)
+    again = listed()
+    assert again["4000001"]["clones"][0]["video_id"] == made and again["4000002"]["mark"]
+
+    assert client.delete(f"{base}/4000002/mark").json() == {"done": None}
+    db.execute(update(Video).where(Video.id == made).values(competitor_source_url=None))
+    db.commit()
+    assert listed()["4000001"] is None
+    assert client.put(f"{base}/4999999/mark").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("note", "found"),
+    [
+        ("https://www.facebook.com/reel/4000001/", {"4000001"}),
+        ("Link: https://www.facebook.com/linhdoan/videos/mon-ngon/4000001?x=1", {"4000001"}),
+        ("https://m.facebook.com/watch/?v=4000001", {"4000001"}),
+        ("3.4M views ｜ Hoa chuối [4000001].txt", {"4000001"}),
+        ("loi-doc-ngay-01122026.txt", set()),
+        ("https://www.youtube.com/watch?v=4000001", set()),
+    ],
+)
+def test_a_source_note_names_the_competitors_video_by_its_link_or_file(note, found):
+    assert source_ids(note) == found
