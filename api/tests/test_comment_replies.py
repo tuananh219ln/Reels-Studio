@@ -376,3 +376,44 @@ def test_replying_needs_the_posting_right(mcp_client, db, storage, fakes):  # no
 
     assert refused["isError"] and "quyền đăng bài" in refused["content"][0]["text"]
     assert fakes.facebook_comment_calls == 0
+
+
+def test_a_reply_finishing_while_a_second_call_checks_is_seen(committed, fakes, tmp_path, monkeypatch):  # noqa: F811
+    user = add_user(committed)
+    with committed() as db:
+        post, comment = asked(db, DirectoryStorage(tmp_path / "storage"), user, fakes)
+        first = CommentReplyLog(
+            comment_id=comment.id,
+            fanpage_id=post.fanpage_id,
+            user_id=user.id,
+            app="Claude",
+            message=ANSWER,
+            code="sending",
+            attempted=True,
+            created_at=now(),
+        )
+        db.add(first)
+        db.commit()
+        first_id, comment_id = first.id, comment.id
+
+    def finish() -> None:
+        """The first call's answer arrives."""
+        with committed() as other:
+            other.get(CommentReplyLog, first_id).code = "ok"
+            row = other.get(PageComment, comment_id)
+            row.reply_id, row.reply_text, row.reply_sent_at, row.answered = "1_2", ANSWER, now(), True
+            other.commit()
+
+    with committed() as db:
+        refresh = db.refresh
+
+        def refresh_then_finish(instance, *args, **kwargs) -> None:
+            refresh(instance, *args, **kwargs)
+            if isinstance(instance, PageComment):
+                finish()
+
+        monkeypatch.setattr(db, "refresh", refresh_then_finish)
+        answer = reply(db, user, comment_id)
+
+    assert answer["error"] in ("in_progress", "already_replied")
+    assert page_replies(fakes, comment) == []

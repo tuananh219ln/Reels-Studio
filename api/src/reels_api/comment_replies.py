@@ -104,9 +104,6 @@ def _claim(db: DbSession, call: CommentReplyLog, text: str, force: bool):
         raise Refused("invalid_message", f"Câu trả lời phải có từ 1 đến {MAX_LENGTH} ký tự")
     # One claim at a time per Page: two calls cannot both pass the checks below.
     db.execute(select(Fanpage.id).where(Fanpage.id == page_row.id).with_for_update(key_share=True))
-    db.refresh(comment)
-    db.refresh(page_row)
-
     last = db.scalar(
         select(CommentReplyLog)
         .where(
@@ -117,6 +114,10 @@ def _claim(db: DbSession, call: CommentReplyLog, text: str, force: bool):
         .order_by(CommentReplyLog.id.desc())
         .limit(1)
     )
+    # Read after the log, never before: an earlier call writes both in one commit, so one that finishes between the two
+    # reads is seen either as still sending or as the comment's reply.
+    db.refresh(comment)
+    db.refresh(page_row)
     if last is not None and last.code == SENDING and last.created_at > call.created_at - CLAIM_TTL:
         raise Refused("in_progress", "Bình luận này đang được trả lời, đọc lại sau ít phút")
     unsettled = last if last is not None and last.code != OK else None
