@@ -271,12 +271,26 @@ async function reelsStudioReadReel(selectors, withComments) {
   hideMessenger();
   // Comments are articles; the caption is the reel's own text, outside them and outside Facebook's own parts.
   const outsideComments = (element) => !element.closest(selectors.comment) && !element.closest(facebookOwn);
-  for (const button of document.querySelectorAll(selectors.button)) {
-    if (selectors.seeMore.includes(text(button)) && outsideComments(button)) {
-      button.click();
-      await pause(400, 900);
-      break;
+  const unfold = async () => {
+    for (const button of document.querySelectorAll(selectors.button)) {
+      if (selectors.seeMore.includes(text(button)) && outsideComments(button)) {
+        button.click();
+        await pause(400, 900);
+        break;
+      }
     }
+  };
+  await unfold();
+  // Facebook may show the caption translated into the scan account's language: the competitor's own words are asked
+  // for first. The control is not always a button, so the innermost element saying exactly that is pressed, once.
+  const asksOriginal = (element) => selectors.showOriginal.includes(text(element));
+  const original = [...document.querySelectorAll(`${selectors.button}, a, span, div[dir="auto"]`)].find(
+    (element) => asksOriginal(element) && outsideComments(element) && ![...element.children].some(asksOriginal),
+  );
+  if (original) {
+    original.click();
+    await pause(600, 1200);
+    await unfold();
   }
   let caption = "";
   for (const candidate of document.querySelectorAll(selectors.captionCandidates)) {
@@ -325,9 +339,11 @@ async function reelsStudioReadReel(selectors, withComments) {
   }
   // The video's picture, for a small copy the background makes (like the avatar).
   const picture = document.querySelector('meta[property="og:image"]')?.getAttribute("content") || "";
+  // The words of Facebook's own controls at the end of the text ("… Ẩn bớt Ẩn bản dịch") are not the caption's.
+  const controls = new RegExp(`(?:[\\s·…]*(?:${selectors.captionControls.join("|")}))+[\\s·]*$`);
   return {
     thumb_src: /^https:\/\//.test(picture) ? picture : null,
-    caption: caption.replace(/\s*(Ẩn bớt|See less)$/i, "").slice(0, 20000),
+    caption: caption.replace(controls, "").slice(0, 20000),
     audio_name: audio.slice(0, 1000) || null,
     posted_raw: posted.slice(0, 200) || null,
     duration_s: duration,

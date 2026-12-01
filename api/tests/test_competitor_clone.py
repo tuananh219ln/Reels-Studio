@@ -388,3 +388,13 @@ def test_the_transcript_of_a_listed_video_gives_a_script_and_saves_nothing(clien
     assert silent.status_code == 422 and silent.json()["code"] == "competitor_video_no_speech"
     missing = client.post(f"{base}/4999999/clone-transcript", json={"segments": TIPS})
     assert missing.status_code == 404
+
+
+def test_facebooks_own_controls_never_become_a_scene():
+    built = clone_script(
+        "Những món ăn đơn giản giúp bạn dễ chịu khi mệt. Nhớ ẩn bớt dầu mỡ trong bữa tối nhé mọi người.\n"
+        "#healthtips Ẩn bớt\nẨn bớt Ẩn bản dịch\n… See less · Rate this translation"
+    )
+    for control in ("Ẩn bản dịch", "Ẩn bớt Ẩn", "See less", "Rate this"):
+        assert control not in built.script
+    assert "Nhớ ẩn bớt dầu mỡ" in built.script

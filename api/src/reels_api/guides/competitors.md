@@ -11,6 +11,9 @@
 
 Video nói tiếng nước ngoài thì kịch bản ra đúng tiếng đó: app không dịch.
 
+## Caption của kênh tiếng nước ngoài
+Facebook có thể tự dịch caption sang tiếng của tài khoản phụ. Từ tiện ích **1.9.1**, lúc quét tiện ích chuyển về bản gốc trước khi đọc. Video đã quét trước đó chỉ đổi khi **quét lại**. Vẫn thấy bản dịch thì tắt tự dịch ở tài khoản phụ, hoặc bấm **Whisper** khi clone để lấy lời đọc.
+
 ## Cài đặt trên máy (một lần)
 Nút Whisper chỉ hiện trên máy có tiện ích Reels Studio **từ phiên bản 1.9.0**, và chỉ chạy được khi máy đó đã cài Whisper.
 
