@@ -28,6 +28,12 @@ CLOSING = "Lưu lại và theo dõi để xem thêm nhé"
 
 HASHTAG = re.compile(r"#\S+")
 SEE_MORE = re.compile(r"(?:…|\.\.\.)?\s*\b(?:xem thêm|see more)\s*$", re.IGNORECASE)
+# Facebook's own controls an older scan read at the end of a caption ("Ẩn bớt Ẩn bản dịch"). Only as Facebook writes
+# them, capital first: "ẩn bớt" inside a sentence is the caption's.
+CONTROLS = re.compile(
+    r"(?:[\s·…]*(?:Xem thêm|Ẩn bớt|Xem bản dịch|Ẩn bản dịch|Xem bản gốc|Đánh giá bản dịch|See more|See less"
+    r"|See translation|Hide translation|See original|Rate this translation))+[\s·]*$"
+)
 NUMBERED = re.compile(r"^\d{1,2}\s*[.)/:]\s+")
 # A full stop, or an emoji between words (BREAK, an invisible separator put in its place): captions often end a
 # phrase with one instead of a stop.
@@ -71,8 +77,9 @@ def _starts_with_marker(line: str) -> bool:
 
 
 def _clean(line: str) -> str:
+    line = CONTROLS.sub("", line)
     line = HASHTAG.sub(" ", line)
-    line = SEE_MORE.sub("", line)
+    line = SEE_MORE.sub("", CONTROLS.sub("", line))
     line = "".join(BREAK if _is_picture(char) else char for char in line)
     line = re.sub(r"\s*\u2063[\s\u2063]*", BREAK, line).strip(BREAK + " ")
     return " ".join(line.split())

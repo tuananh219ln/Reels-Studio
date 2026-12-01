@@ -440,3 +440,13 @@ def test_a_video_the_team_made_or_marked_is_said_so_and_can_be_left_out(client, 
 )
 def test_a_source_note_names_the_competitors_video_by_its_link_or_file(note, found):
     assert source_ids(note) == found
+
+
+def test_facebooks_own_controls_never_become_a_scene():
+    built = clone_script(
+        "Những món ăn đơn giản giúp bạn dễ chịu khi mệt. Nhớ ẩn bớt dầu mỡ trong bữa tối nhé mọi người.\n"
+        "#healthtips Ẩn bớt\nẨn bớt Ẩn bản dịch\n… See less · Rate this translation"
+    )
+    for control in ("Ẩn bản dịch", "Ẩn bớt Ẩn", "See less", "Rate this"):
+        assert control not in built.script
+    assert "Nhớ ẩn bớt dầu mỡ" in built.script

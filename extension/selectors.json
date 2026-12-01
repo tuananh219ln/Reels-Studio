@@ -19,6 +19,8 @@
   "checkpointText": ["Bạn tạm thời bị chặn", "You're Temporarily Blocked", "Xác nhận đó là bạn", "Confirm it's you"],
   "button": "[role=\"button\"]",
   "seeMore": ["Xem thêm", "See more"],
+  "showOriginal": ["Xem bản gốc", "Ẩn bản dịch", "See original", "Hide translation"],
+  "captionControls": ["Xem thêm", "Ẩn bớt", "Xem bản dịch", "Ẩn bản dịch", "Xem bản gốc", "Đánh giá bản dịch", "See more", "See less", "See translation", "Hide translation", "See original", "Rate this translation"],
   "comment": "[role=\"article\"]",
   "captionCandidates": "div[dir=\"auto\"], span[dir=\"auto\"]",
   "captionMinLength": 15,
