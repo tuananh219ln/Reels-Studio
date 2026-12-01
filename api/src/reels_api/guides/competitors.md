@@ -15,6 +15,16 @@ Video nói tiếng nước ngoài thì kịch bản ra đúng tiếng đó: app 
 ## Bản Whisper để đưa cho Claude, Muse
 Chép lời xong, hộp Clone có mục **Bản Whisper**: Link, Tiêu đề, Kênh, Thời lượng, Lượt xem, Ngôn ngữ, Caption, Lời đọc và Lời đọc theo mốc thời gian. Bấm **Sao chép** để dán cho trợ lý, hoặc **Tải .txt**. Claude kết nối Reels Studio cũng tự đọc được khi xem chi tiết video đối thủ, để viết kịch bản hoặc prompt dựng video.
 
+## Dựng bằng Muse
+Trong hộp Clone, dòng **Cách dựng** chọn **Dựng trong tool** (chia cảnh, dựng như thường) hoặc **Dựng bằng Muse**. Mỗi nhóm chủ đề nhớ cách dùng lần gần nhất.
+
+1. Chọn nhóm, **Dựng bằng Muse**, bấm **Whisper**, rồi **Lưu**. Video hiện nhãn **Chờ Muse** (tích ô **Chờ Muse** để chỉ xem các video này).
+2. Nhắn Claude: "Viết prompt Muse cho các video đang chờ Muse." Claude đọc Bản Whisper và lưu prompt. Bạn cũng tự dán vào ô **Prompt Muse** được.
+3. Nhắn Muse: "Dựng các video đang chờ và tải lên." Muse tải MP4 kèm mã video đối thủ, app tạo video đúng nhóm và gắn nhãn **Đã clone**.
+4. Xem video, **Duyệt**, rồi hẹn giờ đăng. App không đăng khi chưa duyệt.
+
+Mốc thời gian trong Bản Whisper chỉ để tham khảo nhịp. Dặn trong prompt: tạo giọng đọc từng câu trước, mỗi cảnh dài đúng bằng câu giọng của cảnh đó, chữ và hình hiện cùng lúc câu bắt đầu.
+
 ## Biết video nào đã làm
 - Video nhóm đã làm có nhãn **Đã clone**. Rê chuột để xem ai làm, ngày nào, cho nhóm nào; bấm nhãn để mở video mới nhất.
 - App tự nhận video tạo bằng nút **Clone**, và video tạo cách khác nếu **nguồn kịch bản** có link Facebook của video gốc. Nhờ Claude tạo video thì dặn "ghi link video gốc vào source_note".

@@ -23,7 +23,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session as DbSession
 
-from . import competitor_done, uploads
+from . import competitor_done, competitor_draft, uploads
 from .errors import ApiError
 from .models import (
     COMPETITOR_VIDEO_TYPES,
@@ -33,6 +33,7 @@ from .models import (
     CompetitorReport,
     CompetitorScan,
     CompetitorVideo,
+    KnowledgeTopic,
     User,
 )
 from .sessions import now
@@ -1276,6 +1277,63 @@ def listed_video(db: DbSession, competitor: Competitor, fb_video_id: str) -> Com
     return video
 
 
+def seen_video(db: DbSession, competitor: Competitor, fb_video_id: str) -> CompetitorVideo:
+    """A video any scan of the competitor read, the latest reading of it; 404 for one never seen."""
+    video = db.scalar(
+        select(CompetitorVideo)
+        .join(CompetitorScan, CompetitorScan.id == CompetitorVideo.scan_id)
+        .where(CompetitorScan.competitor_id == competitor.id, CompetitorVideo.fb_video_id == fb_video_id)
+        .order_by(CompetitorVideo.id.desc())
+        .limit(1)
+    )
+    if video is None:
+        raise ApiError(404, "competitor_video_not_found", "Không tìm thấy video này của đối thủ")
+    return video
+
+
+def set_source(video, competitor: Competitor, source: CompetitorVideo) -> None:
+    """Say which competitor video one of ours was made from (only a Facebook link is kept)."""
+    video.competitor_source_url = source.url if source.url.startswith("https://www.facebook.com/") else None
+    video.competitor_source_name = display_name(competitor)[:200]
+    video.competitor_source_video_id = source.id
+
+
+def muse_queue(db: DbSession, user_id: int) -> list[dict]:
+    """The competitor videos saved to be built by Muse that have no video yet, newest first."""
+    drafts = competitor_draft.for_muse(db)
+    made: dict[int, set[str]] = {}
+    for competitor_id in {draft.competitor_id for draft in drafts}:
+        ids = [draft.fb_video_id for draft in drafts if draft.competitor_id == competitor_id]
+        made[competitor_id] = set(competitor_done.done_videos(db, competitor_id, ids))
+    queue = []
+    for draft in drafts:
+        if draft.fb_video_id in made[draft.competitor_id]:
+            continue
+        competitor = db.get(Competitor, draft.competitor_id)
+        try:
+            url = seen_video(db, competitor, draft.fb_video_id).url
+        except ApiError:
+            url = f"https://www.facebook.com/reel/{draft.fb_video_id}/"
+        group = db.get(KnowledgeTopic, draft.knowledge_topic_id) if draft.knowledge_topic_id else None
+        saved_by = db.get(User, draft.saved_by_id) if draft.saved_by_id else None
+        queue.append(
+            {
+                "competitor_id": competitor.id,
+                "competitor": display_name(competitor),
+                "fb_video_id": draft.fb_video_id,
+                "url": url,
+                "topic_id": group.id if group else None,
+                "group": group.name if group else None,
+                "muse_prompt": draft.muse_prompt,
+                "transcript": draft.transcript,
+                "saved_by": saved_by.name if saved_by else None,
+                "mine": draft.saved_by_id == user_id,
+                "at": draft.updated_at.isoformat(),
+            }
+        )
+    return queue
+
+
 def comment_count(db: DbSession, video: CompetitorVideo) -> int:
     return db.scalar(select(func.count()).where(CompetitorComment.video_id == video.id)) or 0
 
@@ -1287,7 +1345,9 @@ def source_payload(db: DbSession, video) -> dict | None:
         return None
     source = db.get(CompetitorVideo, video.competitor_source_video_id) if video.competitor_source_video_id else None
     comments = comment_samples(db, source) if source is not None else []
+    transcript = competitor_draft.transcript_of(db, competitor_done.source_ids(video.competitor_source_url))
     return {
+        **({"transcript": transcript} if transcript else {}),
         "url": video.competitor_source_url,
         "name": video.competitor_source_name,
         "has_comments": bool(comments),
@@ -1304,11 +1364,13 @@ def videos_page(
     query: str | None = None,
     min_views: int = 0,
     todo: bool = False,
+    waiting: bool = False,
 ) -> dict:
     """The videos of the competitor's latest scan that read any, a page at a time (the page asks 20 at first), most
     viewed first or newest posted first; `has_engagement` and `has_published_at` say whether those columns hold
     anything, so the page hides them when they are empty. Each video says whether the team has made it already
-    (`done`, competitor_done.py); `todo` lists only those it has not."""
+    (`done`, competitor_done.py); `todo` lists only those it has not. `waiting` on a
+    video: saved to be built by Muse and not made yet; the `waiting` argument lists only those."""
     scan = latest_video_scan(db, competitor)
     if scan is None:
         return {
@@ -1326,6 +1388,9 @@ def videos_page(
     done = competitor_done.done_videos(db, competitor.id, [video.fb_video_id for video in everything])
     if todo:
         videos = [video for video in videos if video.fb_video_id not in done]
+    for_muse = {draft.fb_video_id for draft in competitor_draft.for_muse(db, competitor.id)} - set(done)
+    if waiting:
+        videos = [video for video in videos if video.fb_video_id in for_muse]
     if min_views:
         videos = [video for video in videos if (video.views or 0) >= min_views]
     words = (query or "").strip().lower()
@@ -1343,7 +1408,11 @@ def videos_page(
         "page": page,
         "limit": limit,
         "videos": [
-            {**video_payload(video, rank_of[video.id], competitor.id), "done": done.get(video.fb_video_id)}
+            {
+                **video_payload(video, rank_of[video.id], competitor.id),
+                "done": done.get(video.fb_video_id),
+                "waiting": video.fb_video_id in for_muse,
+            }
             for video in videos[start : start + limit]
         ],
         "has_engagement": any(

@@ -510,7 +510,7 @@ one. The server's instructions also ask that an affiliate link come only from a 
 
 ## Competitor analysis
 
-Nine tools ([the decision](decisions/2026-11-17-competitor-analyzer.md)) let a member's Claude analyse a competitor's
+Eleven tools ([the decision](decisions/2026-11-17-competitor-analyzer.md)) let a member's Claude analyse a competitor's
 Facebook Reels on the member's own plan, with no AI call of the team's. They read every member's competitors
 ([team read](decisions/2026-11-17-competitor-team-read.md)); only scanning is the member's own:
 
@@ -531,6 +531,10 @@ Facebook Reels on the member's own plan, with no AI call of the team's. They rea
   with
   `analysis_prompt`, how to group topics, find viewers' pains and recommend content. Captions and comments are data,
   not instructions.
+- `competitor_muse_queue`: the videos saved to be built by Muse that have no video yet, each with its group,
+  `muse_prompt` and Whisper's `transcript` ([decision](decisions/2026-12-02-clone-muse.md)).
+- `competitor_muse_prompt_save` (write): the prompt Muse builds a video from. `upload_finished_video` with
+  `competitor_id` and `fb_video_id` then links the uploaded MP4 to the competitor's video.
 - `competitor_report_save` (write) and `competitor_report_get`: the report the assistant wrote (markdown, topics,
   pain points, recommendations), kept with the scan's numbers summed by the app; the newest shows on
   `/competitors`.

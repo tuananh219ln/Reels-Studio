@@ -260,6 +260,13 @@ sentence a scene. "Lưu nháp" (and each transcript, by itself) puts the dialog'
 and MCP's `competitor_video_details` return it as `draft`
 ([decision](decisions/2026-12-01-clone-draft-and-title.md)).
 
+A draft also keeps the topic group, the way the video is built (`studio` or `muse`) and Muse's prompt (migration 0153,
+[decision](decisions/2026-12-02-clone-muse.md)). The dialog starts a group on the way of its latest draft. A `muse` draft
+with no video of ours is "Chờ Muse" in the list (`waiting`) and in MCP's `competitor_muse_queue`; Claude saves the prompt
+with `competitor_muse_prompt_save`, and `upload_finished_video` with `competitor_id` and `fb_video_id` makes the MP4 video
+with its source set, which takes it off the queue. A video made from a competitor's carries Whisper's result in
+`competitor_source.transcript`.
+
 Videos the team has made already ([decision](decisions/2026-12-01-competitor-done-marks.md),
 [competitor_done.py](../api/src/reels_api/competitor_done.py)): each video of the list carries `done` — our videos whose
 `competitor_source_url` or `source_note` holds its Facebook id (a link, or `[<id>]` in a file's name), newest five, and

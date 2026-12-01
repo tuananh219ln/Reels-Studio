@@ -43,6 +43,7 @@ from . import (
     changelog,
     clips,
     comment_replies,
+    competitors,
     duplicate,
     edit_log,
     food_comments,
@@ -843,6 +844,12 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         ] = None,
         upload_note: Annotated[str | None, Field(max_length=1500)] = None,
         replace_existing: bool = False,
+        competitor_id: Annotated[
+            int | None, Field(description="Video làm từ video đối thủ (competitor_muse_queue): id đối thủ")
+        ] = None,
+        fb_video_id: Annotated[
+            str | None, Field(pattern=r"^\d{5,30}$", description="Đi cùng competitor_id: id video đối thủ")
+        ] = None,
     ) -> dict:
         """Dùng khi video đã được dựng xong ngoài Studio (hình, giọng đọc, nhạc, đoạn kết đều có trong file): tạo
         video "MP4 tải lên" từ file MP4 đó, dùng NGUYÊN file để đăng, không render lại. Không dùng
@@ -851,12 +858,20 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         (cần fanpage_id, schedule_at lấy từ suggested_post_at) hoặc schedule_video_at. Lỗi trả {error, message, detail}:
         invalid_media (file sai, kèm lý do), plan_item_not_found, plan_item_taken (ý tưởng đã có video; muốn thay thì
         replace_existing true), file_too_large, source_url_unreachable. warnings là cảnh báo không chặn (khung hình,
-        thời lượng, từ cấm): nêu cho người dùng."""
+        thời lượng, từ cấm): nêu cho người dùng. Video làm từ video đối thủ thì kèm competitor_id và fb_video_id: app
+        ghi nguồn, video đối thủ hiện "Đã clone" và rời hàng chờ của Muse."""
 
         def operation(db, me):
             try:
                 if (again := upload_mp4.existing(db, idempotency_key)) is not None:
                     return upload_answer(db, again)
+                source = None
+                if competitor_id is not None or fb_video_id is not None:
+                    if competitor_id is None or fb_video_id is None:
+                        raise ApiError(422, "invalid_value", "Đưa cả competitor_id và fb_video_id, hoặc bỏ cả hai")
+                    # Before the download: a wrong id must not cost one.
+                    competitor = competitors.team_competitor(db, competitor_id)
+                    source = (competitor, competitors.seen_video(db, competitor, fb_video_id))
                 with tempfile.TemporaryDirectory(prefix="reels_upload_") as folder:
                     path = mp4_source(Path(folder), mp4_url, mp4_base64)
                     fields = upload_routes.UploadFields(
@@ -873,6 +888,9 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
                     video = upload_routes.create_from_path(
                         db, get_storage(), me, path, fields, via=ASSISTANT, app=CALLING_APP.get()
                     )
+                if source is not None:
+                    competitors.set_source(video, *source)
+                    db.commit()
                 answer = upload_answer(db, video)
                 if schedule != "none":
                     answer["warnings"].append(

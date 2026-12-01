@@ -82,6 +82,8 @@ export type Done = {
 
 export type VideoRow = {
   done?: Done | null;
+  /** Saved to be built by Muse and not made yet. */
+  waiting?: boolean;
   rank: number;
   /** A small picture, only for the videos whose own page the extension opened. */
   thumb_url: string | null;

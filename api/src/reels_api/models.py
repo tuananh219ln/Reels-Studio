@@ -2138,6 +2138,10 @@ class CompetitorCloneDraft(Base):
     script: Mapped[str] = mapped_column(Text)
     # Whisper's result as text (whisper_host.report); "" for a draft saved without one.
     transcript: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Migration 0153: the group chosen; "studio" (built in the app) or "muse" (built by Muse); Muse's prompt.
+    knowledge_topic_id: Mapped[int | None] = mapped_column(ForeignKey("knowledge_topics.id", ondelete="SET NULL"))
+    build: Mapped[str] = mapped_column(String(10), default="studio", server_default="studio")
+    muse_prompt: Mapped[str] = mapped_column(Text, default="", server_default="")
     saved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
