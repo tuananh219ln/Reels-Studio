@@ -76,15 +76,22 @@ export async function openAccountMenu(page: Page) {
   await page.getByTestId("header-name").click();
 }
 
-/** Clicks `opener` and waits for `dialog` to show `content`. When it does not, the page as it was then is printed,
- * as CI keeps no screenshot or trace to read. */
-export async function openDialog(page: Page, opener: Locator, dialog: Locator, content: Locator) {
+/** Clicks the menu item `item` and waits for `dialog` to show `content`. The item is clicked once its menu has finished
+ * opening, and again only while the menu is still open with no dialog: a click can be lost on a slow machine. When the
+ * dialog still does not show, the page as it was then is printed, as CI keeps no screenshot or trace to read. */
+export async function openDialog(page: Page, item: Locator, dialog: Locator, content: Locator) {
   const errors: string[] = [];
   const keep = (error: Error) => errors.push(error.message);
   page.on("pageerror", keep);
   try {
-    await opener.click();
-    await expect(dialog, "the dialog opens").toBeVisible();
+    const menu = page.locator(".ant-dropdown:visible", { has: item });
+    await expect(menu).toBeVisible();
+    await expect(menu).not.toHaveClass(/-(appear|enter|leave)/);
+    await expect(async () => {
+      // A menu that closed without opening the dialog fails here, as its item can no longer be clicked.
+      if (!(await dialog.isVisible())) await item.click({ timeout: 2_000 });
+      await expect(dialog, "the dialog opens").toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 20_000 });
     await expect(content, "the dialog shows its content").toBeVisible();
   } catch (error) {
     console.log(
