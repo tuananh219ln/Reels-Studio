@@ -37,7 +37,13 @@ class FacebookError(Exception):
     """`message` is shown to members, `detail` is diagnostic."""
 
     def __init__(
-        self, message: str, detail: str = "", status: int = 0, code: int | None = None, subcode: int | None = None
+        self,
+        message: str,
+        detail: str = "",
+        status: int = 0,
+        code: int | None = None,
+        subcode: int | None = None,
+        reason: str = "",
     ):
         super().__init__(message)
         self.message = message
@@ -45,6 +51,7 @@ class FacebookError(Exception):
         self.status = status
         self.code = code  # Facebook's error code, when its answer had one
         self.subcode = subcode  # and its error_subcode
+        self.reason = reason  # and its own words (error.message)
 
 
 @dataclass(frozen=True)
@@ -108,8 +115,9 @@ def _http_error(status: int, body: str) -> FacebookError:
     try:
         error = json.loads(body)["error"]
         code, subcode = error["code"], error.get("error_subcode")
+        reason = str(error.get("message") or "")[:500]
     except (ValueError, KeyError, TypeError, AttributeError):
-        code, subcode = None, None
+        code, subcode, reason = None, None, ""
     if code is None and (upload := _upload_refusal(body)):
         return FacebookError(f"{UPLOAD_REFUSED} ({upload})", detail, status)
     if code == 100 and subcode == 33:
@@ -124,7 +132,7 @@ def _http_error(status: int, body: str) -> FacebookError:
         message = f"Facebook đang lỗi (HTTP {status}), thử lại sau"
     else:
         message = REFUSED
-    return FacebookError(message, detail, status, code, subcode)
+    return FacebookError(message, detail, status, code, subcode, reason)
 
 
 def is_passing(err: FacebookError) -> bool:
@@ -435,9 +443,10 @@ def _comment_error(err: FacebookError) -> FacebookError:
             err.detail,
             err.status,
             err.code,
+            reason=err.reason,
         )
     if err.message == REFUSED:
-        return FacebookError("Facebook từ chối bình luận này", err.detail, err.status, err.code)
+        return FacebookError("Facebook từ chối bình luận này", err.detail, err.status, err.code, reason=err.reason)
     return err
 
 
@@ -451,6 +460,15 @@ def post_comment(page: Page, object_id: str, message: str) -> str:
     except FacebookError as err:
         raise _comment_error(err) from None
     return str(reply.get("id") or "")
+
+
+def can_read(page: Page, object_id: str) -> bool:
+    """Whether the token reads this post or reel now."""
+    try:
+        _read(page, urllib.parse.quote(object_id, safe=""), fields="id")
+    except FacebookError:
+        return False
+    return True
 
 
 def edit_comment(page: Page, comment_id: str, message: str) -> None:

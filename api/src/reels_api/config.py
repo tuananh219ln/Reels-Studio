@@ -77,6 +77,23 @@ def media_cleanup_days() -> int:
     return int(raw) if raw.isdigit() and int(raw) >= 7 else 30
 
 
+# Replies to visitors' comments (comment_replies.py), per Page: how many an hour, the seconds between two, and how many
+# an hour may carry the same link. Facebook publishes no figure; these are a careful guess.
+def comment_replies_per_hour() -> int:
+    raw = read_env("COMMENT_REPLIES_PER_HOUR")
+    return int(raw) if raw.isdigit() and int(raw) >= 1 else 30
+
+
+def comment_reply_gap_seconds() -> int:
+    raw = read_env("COMMENT_REPLY_GAP_SECONDS")
+    return int(raw) if raw.isdigit() else 10
+
+
+def comment_reply_link_repeats() -> int:
+    raw = read_env("COMMENT_REPLY_LINK_REPEATS")
+    return int(raw) if raw.isdigit() and int(raw) >= 1 else 5
+
+
 def pixabay_key() -> str:
     return read_env("PIXABAY_API_KEY")
 

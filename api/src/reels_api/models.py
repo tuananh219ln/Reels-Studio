@@ -1317,8 +1317,10 @@ class PostMetrics(Base):
 
 
 class PageComment(Base):
-    """A visitor's comment under a reel the app posted, read by the worker (comments_inbox.py) for "Bình luận". A reply
-    or a hide a member asks for is stamped before Facebook is asked, so it is never sent twice."""
+    """A visitor's comment under a reel or article the app posted, read by the worker (comments_inbox.py). The app's
+    reply to it (comment_replies.py) is `reply_id`, `reply_text`, `reply_sent_at`, `replied_by` and `handled_by_id`; a
+    reading never writes them. `reply_requested_at` and the hide columns are from the "Bình luận" page, gone on
+    2026-11-10."""
 
     __tablename__ = "page_comments"
 
@@ -1331,18 +1333,39 @@ class PageComment(Base):
     # The Page already answered it on Facebook (found by the worker), or through the app (`reply_id`).
     answered: Mapped[bool] = mapped_column(Boolean, default=False)
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)
-    dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # "Bỏ qua": no answer needed
+    # Closed, no answer needed: Facebook no longer has the comment (or "Bỏ qua" on the old page).
+    dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reply_text: Mapped[str | None] = mapped_column(Text)
     reply_id: Mapped[str | None] = mapped_column(String(80))
     reply_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reply_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     hide_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     hide_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    error: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)  # why the latest reply failed
     handled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    replied_by: Mapped[str | None] = mapped_column(String(120))  # what sent the reply, such as "Claude (MCP)"
 
     handled_by: Mapped[User | None] = relationship()
     publication: Mapped[Publication] = relationship()
+
+
+class CommentReplyLog(Base):
+    """One call to reply to a visitor's comment, refused ones too (comment_replies.py); the limits are counted from it.
+    `comment_id` is what the caller asked for, so it may name no comment."""
+
+    __tablename__ = "comment_reply_log"
+    __table_args__ = (Index("ix_comment_reply_log_fanpage_id_created_at", "fanpage_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    comment_id: Mapped[int] = mapped_column(Integer, index=True)
+    fanpage_id: Mapped[int | None] = mapped_column(ForeignKey("fanpages.id", ondelete="SET NULL"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    app: Mapped[str] = mapped_column(String(80), default="")  # the assistant of the connection, such as "Claude"
+    message: Mapped[str] = mapped_column(Text, default="")
+    code: Mapped[str] = mapped_column(String(40), default="")  # "ok", "sending", or why not
+    attempted: Mapped[bool] = mapped_column(Boolean, default=False)  # the call went on to ask Facebook
+    facebook_code: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 ARTICLE_KINDS = ("kien_thuc", "meo", "cau_hoi", "canh_bao", "tra_loi_binh_luan", "checklist", "san_pham")

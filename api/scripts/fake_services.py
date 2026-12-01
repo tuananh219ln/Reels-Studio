@@ -454,6 +454,9 @@ class FakeServices:
         self.facebook_comments: dict[str, dict] = {}
         self.facebook_comment_refused = False  # the token lacks pages_manage_engagement: 403, code 200
         self.facebook_comment_replies_lost = 0  # that many comments are written, then answer 500
+        # (status, code, message) answered to every new comment, which is not written; None: comments are taken.
+        self.facebook_comment_error: tuple[int, int, str] | None = None
+        self.facebook_comment_calls = 0  # new comments asked for, taken or not
         # Reels whose comments the token cannot read: 400, code 100, subcode 33, as Facebook answers for a reel it
         # will not show this token and for one it no longer has (a lost reel's comments answer the same).
         self.facebook_comments_unreadable: set[str] = set()
@@ -1821,6 +1824,10 @@ class FakeServices:
                 else:
                     comment["message"], comment["edits"] = form["message"], comment["edits"] + 1
                 return 200, {"success": True}
+            self.facebook_comment_calls += 1
+            if self.facebook_comment_error:
+                status, code, message = self.facebook_comment_error
+                return status, {"error": {"message": message, "code": code}}
             if (
                 object_id not in self.reels
                 and object_id not in self.facebook_comments
