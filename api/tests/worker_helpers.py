@@ -16,6 +16,7 @@ from reels_api.models import (
     AppSetting,
     Article,
     Brand,
+    CommentReplyLog,
     Fanpage,
     Job,
     KnowledgeTopic,
@@ -38,6 +39,7 @@ def committed(engine):
     with factory() as db:
         for model in (
             AiServiceCall,
+            CommentReplyLog,
             TopicPlanItem,
             Job,
             Article,
