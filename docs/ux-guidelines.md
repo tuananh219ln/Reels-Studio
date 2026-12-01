@@ -1897,6 +1897,9 @@ page's "⋯" menu too), "Tạo bản TikTok" (a Facebook video), and, for the
 maker only, "Chuyển sang nhóm khác" and "Xóa video" (red, after a divider; both off while a job runs). The maker of
 the group a teammate's video sits in sees "Chuyển về nhóm của <tên>" instead, which lists only groups made by the
 video's maker (the video page's "⋯" menu has the same item).
+A posted video may be deleted ([decision](decisions/2026-12-01-delete-posted-videos.md)): the confirmation opens
+with a warning that the app loses the posts' view numbers, comments and affiliate links, and a scheduled Facebook post
+is said not to be cancelled ("Hủy hẹn" first). In bulk, one posted video in the choice asks to type the number.
 
 "Nhân bản xáo cảnh" opens a drawer: "Số bản" (1–20, "Tối đa X bản khác nhau" beside it), "Giữ cố định cảnh cuối", "Ghim cảnh khác" (a folded
 list of the content scenes, each a checkbox; shown from 3 scenes; a pinned scene has a pin in the preview),

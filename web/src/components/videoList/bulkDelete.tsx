@@ -14,7 +14,6 @@ export type Skipped = { id: number; reason: string };
 type Preview = { count: number; scheduled: number; published: number; rendering: number; forbidden: number };
 
 const SKIPPED_WORDS: Record<string, string> = {
-  published: "đã đăng",
   rendering: "đang render hoặc đang chạy job",
   forbidden: "không phải của bạn hoặc có bài/góp ý của người khác",
   missing: "đã bị xóa trước đó",
@@ -193,12 +192,12 @@ export function BulkDeleteDialog({
   }
 
   const count = preview?.count ?? 0;
-  const skippedCount = preview ? preview.published + preview.rendering + preview.forbidden : 0;
-  const needsTyping = count >= TYPE_TO_CONFIRM || (matchAll && count > 0);
+  const skippedCount = preview ? preview.rendering + preview.forbidden : 0;
+  // A posted video takes its numbers with it, so even one of them is confirmed by typing the number.
+  const needsTyping = count >= TYPE_TO_CONFIRM || (count > 0 && (matchAll || (preview?.published ?? 0) > 0));
   const typedRight = !needsTyping || typed.trim() === String(count);
   const skippedParts = preview
     ? [
-        preview.published && `${preview.published} ${SKIPPED_WORDS.published} (giữ lại để làm báo cáo view)`,
         preview.rendering && `${preview.rendering} ${SKIPPED_WORDS.rendering}`,
         preview.forbidden && `${preview.forbidden} ${SKIPPED_WORDS.forbidden}`,
       ].filter(Boolean)
@@ -226,12 +225,20 @@ export function BulkDeleteDialog({
             Xóa hẳn các video, cảnh, job và mọi file (ảnh, MP4, ảnh thu nhỏ). Không khôi phục được.
           </Typography.Paragraph>
         )}
+        {preview && preview.published > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 8 }}
+            message={`${preview.published} video đã đăng cũng bị xóa. App mất số liệu view, bình luận đã lưu và link affiliate của các bài đó; bài trên nền tảng vẫn còn.`}
+          />
+        )}
         {preview && preview.scheduled > 0 && (
           <Alert
             type="warning"
             showIcon
             style={{ marginBottom: 8 }}
-            message={`${preview.scheduled} video đã hẹn giờ đăng: lịch đăng sẽ bị hủy.`}
+            message={`${preview.scheduled} video đã hẹn giờ đăng. Bài đã hẹn trên Facebook không tự hủy: đến giờ vẫn đăng. Muốn dừng, hãy bấm “Hủy hẹn” trước khi xóa.`}
           />
         )}
         {skippedParts.length > 0 && (

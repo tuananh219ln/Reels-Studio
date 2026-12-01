@@ -13,6 +13,7 @@ import {
   openPanel,
   closeSetup,
   openSetup,
+  openDialog,
   openPublishDrawer,
   approveReview,
   markWrittenByMuse,
@@ -147,12 +148,19 @@ test("topic to MP4: script, edits, render, play, seek, download and post", async
     /facebook\.com\/reel\//,
   );
 
-  // A posted video is kept for the view report: "Xóa video" is greyed out and says why.
+  // A posted video may be deleted, after a dialog that says what goes with it.
   await page.getByRole("button", { name: "Thao tác khác với video" }).click();
-  const remove = page.getByRole("menuitem", { name: "Xóa video" });
-  await expect(remove).toBeDisabled();
-  await expect(remove).toHaveAttribute("title", "Video đã đăng, cần giữ để làm báo cáo view");
-  await page.keyboard.press("Escape");
+  const deleting = page.getByRole("dialog", { name: "Xóa video này?" });
+  await openDialog(
+    page,
+    page.getByRole("menuitem", { name: "Xóa video" }),
+    deleting,
+    deleting.getByTestId("delete-video-posted"),
+  );
+  await expect(deleting.getByTestId("delete-video-posted")).toContainText("Video đã đăng. Bạn chắc chắn muốn xóa?");
+  await expect(deleting.getByTestId("delete-video-posts")).toContainText("Facebook: đã đăng lúc");
+  await deleting.getByRole("button", { name: "Huỷ" }).click();
+  await expect(deleting).toBeHidden();
 
   // Once posted, the card says so rather than "Chờ đăng".
   await page.goto("/videos");
@@ -160,6 +168,18 @@ test("topic to MP4: script, edits, render, play, seek, download and post", async
   await expect(card.getByTestId("video-status")).toHaveText("Đã đăng");
   await expect(card.locator("img")).toBeVisible();
   await expect(card).toContainText("6 MÓN");
+
+  // Ticked and deleted in bulk: a posted video asks for the number even when it is the only one.
+  await card.getByRole("checkbox").click();
+  await page.getByTestId("bulk-bar").getByRole("button", { name: /Xóa$/ }).click();
+  const bulk = page.getByRole("dialog", { name: "Xóa 1 video?" });
+  await expect(bulk).toContainText("1 video đã đăng cũng bị xóa");
+  const confirm = bulk.getByRole("button", { name: "Xóa 1 video" });
+  await expect(confirm).toBeDisabled();
+  await bulk.getByLabel("Gõ số video để xác nhận").fill("1");
+  await confirm.click();
+  await expect(page.getByText("Đã xóa 1 video")).toBeVisible();
+  await expect(page.getByTestId("video-card")).toHaveCount(0);
 });
 
 test("review gate: a rendered video waits for approval before it can be posted", async ({ page }) => {
@@ -2734,11 +2754,17 @@ test("a scheduled video appears in Bài đăng and its calendar without a link t
 
   // "Xóa video" first says where the video is posted, so nobody deletes it unaware that its posts stay on the platform.
   await page.getByRole("button", { name: "Thao tác khác với video" }).click();
-  await page.getByRole("menuitem", { name: "Xóa video" }).click();
   const deleting = page.getByRole("dialog", { name: "Xóa video này?" });
+  await openDialog(
+    page,
+    page.getByRole("menuitem", { name: "Xóa video" }),
+    deleting,
+    deleting.getByTestId("delete-video-posts"),
+  );
   await expect(deleting.getByTestId("delete-video-posts")).toContainText("Facebook: hẹn đăng lúc");
   await expect(deleting.getByTestId("delete-video-posts")).toContainText("Trang Dưỡng Sinh");
   await expect(deleting).toContainText("Video đang có 1 bài trên nền tảng");
+  await expect(deleting).toContainText("Bài đã hẹn giờ trên Facebook không tự hủy");
   await deleting.getByRole("button", { name: "Huỷ" }).click();
   await expect(deleting).toBeHidden();
 

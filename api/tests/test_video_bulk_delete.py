@@ -1,9 +1,12 @@
-"""Delete many videos at once (docs/decisions/2026-11-28-bulk-delete-videos.md)."""
+"""Delete many videos at once (docs/decisions/2026-11-28-bulk-delete-videos.md; posted videos may go since
+2026-12-01-delete-posted-videos.md)."""
+
+from datetime import UTC, datetime
 
 import pytest
 from conftest import client_for, login, make_user, make_video
 
-from reels_api.models import Job, Publication, Video
+from reels_api.models import Job, PostMetrics, Publication, Video
 
 
 @pytest.fixture
@@ -38,30 +41,26 @@ def test_many_videos_are_deleted_at_once(an, db, an_user, storage):
     assert db.query(Video).filter(Video.id.in_(ids)).count() == 0
 
 
-def test_a_posted_a_running_and_a_teammates_video_are_skipped_not_deleted(an, db, an_user, binh_user, storage):
+def test_a_running_and_a_teammates_video_are_skipped_not_deleted(an, db, an_user, binh_user, storage):
     plain = make_video(db, storage, an_user, scene_count=1)
-    posted = make_video(db, storage, an_user, scene_count=1)
     running = make_video(db, storage, an_user, scene_count=1)
     theirs = make_video(db, storage, binh_user, scene_count=1)
     held = make_video(db, storage, an_user, scene_count=1)
-    db.add(Publication(video_id=posted.id, platform="facebook", status="published", created_by_id=an_user.id))
     db.add(Job(video_id=running.id, kind="render", status="running", created_by_id=an_user.id))
     db.add(Publication(video_id=held.id, platform="youtube", status="scheduled", created_by_id=binh_user.id))
     db.commit()
-    ids = [plain.id, posted.id, running.id, theirs.id, held.id]
+    ids = [plain.id, running.id, theirs.id, held.id]
 
     answer = an.post("/api/video-bulk/delete", json={"ids": ids}).json()
 
     assert answer["deleted"] == 1
     assert reasons(answer) == {
-        posted.id: "published",
         running.id: "rendering",
         theirs.id: "forbidden",
         held.id: "forbidden",
     }
     db.expire_all()
     assert {video.id for video in db.query(Video).filter(Video.id.in_(ids))} == {
-        posted.id,
         running.id,
         theirs.id,
         held.id,
@@ -78,9 +77,38 @@ def test_the_preview_counts_what_would_go_and_what_would_not(an, db, an_user, st
 
     answer = an.post("/api/video-bulk/delete/preview", json={"ids": [plain.id, scheduled.id, posted.id]}).json()
 
-    assert answer == {"count": 2, "scheduled": 1, "published": 1, "rendering": 0, "forbidden": 0}
+    # "published" is part of "count": those go too, and the dialog warns about them.
+    assert answer == {"count": 3, "scheduled": 1, "published": 1, "rendering": 0, "forbidden": 0}
     db.expire_all()
     assert db.query(Video).count() == 3
+
+
+def test_a_posted_video_is_deleted_with_its_post_and_its_numbers(an, db, an_user, storage):
+    posted = make_video(db, storage, an_user, scene_count=1)
+    post = Publication(video_id=posted.id, platform="facebook", status="published", created_by_id=an_user.id)
+    db.add(post)
+    db.flush()
+    db.add(PostMetrics(publication_id=post.id, window="latest", views=1200, measured_at=datetime.now(UTC)))
+    db.commit()
+    video_id, post_id = posted.id, post.id
+
+    answer = an.post("/api/video-bulk/delete", json={"ids": [video_id]}).json()
+
+    assert answer["deleted"] == 1 and answer["skipped"] == []
+    db.expire_all()
+    assert db.get(Video, video_id) is None
+    assert db.get(Publication, post_id) is None
+    assert db.query(PostMetrics).filter_by(publication_id=post_id).count() == 0
+
+
+def test_a_posted_video_with_a_teammates_post_is_still_kept(an, db, an_user, binh_user, storage):
+    video = make_video(db, storage, an_user, scene_count=1)
+    db.add(Publication(video_id=video.id, platform="facebook", status="published", created_by_id=binh_user.id))
+    db.commit()
+
+    answer = an.post("/api/video-bulk/delete", json={"ids": [video.id]}).json()
+
+    assert answer["deleted"] == 0 and reasons(answer) == {video.id: "forbidden"}
 
 
 def test_ids_are_required_and_at_most_500(an):
