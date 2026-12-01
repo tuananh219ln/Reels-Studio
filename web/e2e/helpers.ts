@@ -76,6 +76,27 @@ export async function openAccountMenu(page: Page) {
   await page.getByTestId("header-name").click();
 }
 
+/** Clicks `opener` and waits for `dialog` to show `content`. When it does not, the page as it was then is printed,
+ * as CI keeps no screenshot or trace to read. */
+export async function openDialog(page: Page, opener: Locator, dialog: Locator, content: Locator) {
+  const errors: string[] = [];
+  const keep = (error: Error) => errors.push(error.message);
+  page.on("pageerror", keep);
+  try {
+    await opener.click();
+    await expect(dialog, "the dialog opens").toBeVisible();
+    await expect(content, "the dialog shows its content").toBeVisible();
+  } catch (error) {
+    console.log(
+      `dialogs open: ${await page.getByRole("dialog").count()}; page errors: ${errors.join(" | ") || "none"}`,
+    );
+    console.log(await page.locator("body").ariaSnapshot());
+    throw error;
+  } finally {
+    page.off("pageerror", keep);
+  }
+}
+
 /** Picks an option of an antd Select. The option is clicked only once its dropdown has finished opening:
  * a click during the opening animation can be lost on a slow machine. */
 export async function chooseOption(page: Page, select: Locator, option: string) {

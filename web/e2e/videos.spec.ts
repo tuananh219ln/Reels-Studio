@@ -13,6 +13,7 @@ import {
   openPanel,
   closeSetup,
   openSetup,
+  openDialog,
   openPublishDrawer,
   approveReview,
   markWrittenByMuse,
@@ -149,8 +150,13 @@ test("topic to MP4: script, edits, render, play, seek, download and post", async
 
   // A posted video may be deleted, after a dialog that says what goes with it.
   await page.getByRole("button", { name: "Thao tác khác với video" }).click();
-  await page.getByRole("menuitem", { name: "Xóa video" }).click();
   const deleting = page.getByRole("dialog", { name: "Xóa video này?" });
+  await openDialog(
+    page,
+    page.getByRole("menuitem", { name: "Xóa video" }),
+    deleting,
+    deleting.getByTestId("delete-video-posted"),
+  );
   await expect(deleting.getByTestId("delete-video-posted")).toContainText("Video đã đăng. Bạn chắc chắn muốn xóa?");
   await expect(deleting.getByTestId("delete-video-posts")).toContainText("Facebook: đã đăng lúc");
   await deleting.getByRole("button", { name: "Huỷ" }).click();
@@ -2748,8 +2754,13 @@ test("a scheduled video appears in Bài đăng and its calendar without a link t
 
   // "Xóa video" first says where the video is posted, so nobody deletes it unaware that its posts stay on the platform.
   await page.getByRole("button", { name: "Thao tác khác với video" }).click();
-  await page.getByRole("menuitem", { name: "Xóa video" }).click();
   const deleting = page.getByRole("dialog", { name: "Xóa video này?" });
+  await openDialog(
+    page,
+    page.getByRole("menuitem", { name: "Xóa video" }),
+    deleting,
+    deleting.getByTestId("delete-video-posts"),
+  );
   await expect(deleting.getByTestId("delete-video-posts")).toContainText("Facebook: hẹn đăng lúc");
   await expect(deleting.getByTestId("delete-video-posts")).toContainText("Trang Dưỡng Sinh");
   await expect(deleting).toContainText("Video đang có 1 bài trên nền tảng");
