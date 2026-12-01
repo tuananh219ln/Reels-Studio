@@ -2,6 +2,9 @@
 video, built in code from the caption the scan read, never by an AI call. The title is the caption's first sentence,
 the hook says it, each idea that follows is a scene, and a closing call to follow or save is a scene of its own.
 
+A member may instead take the script from what the video says (docs/decisions/2026-12-01-clone-whisper.md): the
+words come from the Whisper on their own computer, and transcript_script splits them into scenes.
+
 Pure functions, no I/O: routes_competitors makes the video with them.
 """
 
@@ -34,6 +37,11 @@ CLAUSE_END = re.compile(r"[,;:–—](?:\s|$)|[.!?…](?:\s|$)")
 # Emoji and other pictographs: the render's fonts have none, so they never reach the scenes.
 INVISIBLE = {"\ufe0f", "\ufe0e", "\u200d", "\u20e3"}
 NO_TEXT = "Caption không có chữ để clone (chỉ có hashtag hoặc biểu tượng)"
+# A transcript ("Whisper", decision 2026-12-01-clone-whisper).
+SPOKEN_MARKER = re.compile(r"(?<!\S)(\d{1,2})[.,)]\s+")
+TINY_SENTENCE_WORDS = 3  # "Thank you." joins the sentence before it
+NO_SPEECH = "Whisper không nghe thấy lời nói trong video này"
+TOO_LONG = "Lời đọc quá dài để tạo một video, hãy chọn video ngắn hơn"
 
 
 @dataclass
@@ -211,3 +219,75 @@ def clone_script(caption: str | None) -> ClonedScript:
     middle = _fit(topic, _merge(units), closing)
     script = _render(topic, middle, closing)
     return ClonedScript(topic=topic, script=script, scenes=1 + len(middle) + (1 if closing else 0), thin=thin)
+
+
+def _spoken_list(text: str) -> list[tuple[str, str]]:
+    """(marker, what follows) of a list said aloud ("…, 1, giảm viêm, 2, …"): only numbers counting up from 1, at least
+    two of them, so that an age or a price does not cut a sentence."""
+    found = []
+    for match in SPOKEN_MARKER.finditer(text):
+        if int(match.group(1)) == len(found) + 1:
+            found.append(match)
+    if len(found) < 2:
+        return [("", text)]
+    ends = [match.start() for match in found[1:]] + [len(text)]
+    pieces = [("", text[: found[0].start()])]
+    pieces += [(match.group(0), text[match.end() : end]) for match, end in zip(found, ends)]
+    return pieces
+
+
+def _spoken_units(text: str) -> list[str]:
+    """A scene's narration each: a sentence or a list item, a very short sentence joined to the one before."""
+    units: list[str] = []
+    for marker, rest in _spoken_list(text):
+        for index, sentence in enumerate(_sentences(rest)):
+            starts_item = bool(marker) and index == 0
+            if units and not starts_item and _words(sentence) < TINY_SENTENCE_WORDS:
+                units[-1] = f"{units[-1]} {sentence}"
+                continue
+            units.extend(_split_long(f"{marker}{sentence}" if starts_item else sentence))
+    return units
+
+
+def _spoken_paragraph(voice: str) -> str:
+    shown = re.sub(r"^(\d{1,2})[,)]\s+", r"\1. ", voice)
+    shown = shown.rstrip(" .!?…,;:") if len(shown) <= SCREEN_LENGTH else _screen_text(shown).rstrip(" ,;:")
+    return _paragraph(voice, shown)
+
+
+def transcript_script(segments: list[str]) -> ClonedScript:
+    """The script of a clone from what the video says, built in code, every word kept in its order: the first sentence
+    is the title scene, each that follows a scene. Past MAX_SCENES the neighbours with the fewest words are joined,
+    the closing call to action left on its own; words are never dropped, so a transcript that cannot fit is refused."""
+    text = unicodedata.normalize("NFC", " ".join(" ".join(segments).split()))
+    if not any(char.isalnum() for char in text):
+        raise ApiError(422, "competitor_video_no_speech", NO_SPEECH)
+    units = _spoken_units(text)
+    first = units.pop(0)
+    if len(first) > MAX_TOPIC_LENGTH:  # no full stop for a long while: only its first words make the title
+        head = cut_words(first, MAX_TOPIC_LENGTH)
+        units.insert(0, first[len(head) :].strip())
+        first = head
+    topic = first.rstrip(" .,;:")
+    thin = not units
+    if thin:
+        units = [first]
+    closing = units.pop() if len(units) > 1 and _is_call_to_action(units[-1]) else None
+    room = MAX_SCENES - (1 if closing else 0)
+    while len(units) > room:
+        pairs = [
+            (_words(units[index]) + _words(units[index + 1]), index)
+            for index in range(len(units) - 1)
+            if len(units[index]) + len(units[index + 1]) + 1 <= MAX_VOICE_LENGTH
+        ]
+        if not pairs:
+            break
+        _, index = min(pairs)
+        units[index : index + 2] = [f"{units[index]} {units[index + 1]}"]
+    if closing:
+        units.append(closing)
+    script = "\n\n".join(_spoken_paragraph(unit) for unit in units)
+    too_long = len(units) > MAX_SCENES or len(script) > MAX_SCRIPT_LENGTH
+    if too_long or any(len(unit) > MAX_VOICE_LENGTH for unit in units):
+        raise ApiError(422, "competitor_transcript_too_long", TOO_LONG)
+    return ClonedScript(topic=topic, script=script, scenes=1 + len(units), thin=thin)

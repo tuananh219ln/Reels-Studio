@@ -4,7 +4,7 @@ member's own: another member's competitors and scans answer 404.
 """
 
 from datetime import timedelta
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse, Response
@@ -335,6 +335,11 @@ class CloneBody(BaseModel):
     script: str | None = Field(None, max_length=20_000)
 
 
+class TranscriptBody(BaseModel):
+    # What Whisper wrote down on the member's computer, a line each (api/scripts/whisper_host.py's limits).
+    segments: list[Annotated[str, Field(max_length=2000)]] = Field(max_length=500)
+
+
 def _captioned(db: DbSession, competitor_id: int, fb_video_id: str):
     competitor = competitors.team_competitor(db, competitor_id)
     video = competitors.listed_video(db, competitor, fb_video_id)
@@ -365,6 +370,20 @@ def clone_preview(
         "can_scan_comments": competitor.owner_id == me.user_id,
         "comments_scan": _comments_scan(db, video),
     }
+
+
+@router.post("/{competitor_id}/videos/{fb_video_id}/clone-transcript")
+def clone_transcript(
+    competitor_id: int,
+    fb_video_id: str,
+    body: TranscriptBody,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+) -> dict:
+    """ "Whisper": the title and script of what the video says, for the dialog to show and edit; nothing is saved."""
+    competitors.listed_video(db, competitors.team_competitor(db, competitor_id), fb_video_id)
+    built = clone.transcript_script(body.segments)
+    return {"topic": built.topic, "script": built.script, "scenes": built.scenes, "thin": built.thin}
 
 
 @router.post("/{competitor_id}/videos/{fb_video_id}/clone", status_code=201)

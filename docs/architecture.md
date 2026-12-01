@@ -243,6 +243,16 @@ scanning member only) queues a `meta_only` scan whose `scope` has `comments_for`
 page runs it with `maxVideos: 1` (the grid batch is ignored), `enrich-targets` returns only those videos with
 comments, and `add_details` writes to the source scan's rows. Up to 20 videos join one waiting comments scan.
 
+"Whisper" in that dialog ([decision](decisions/2026-12-01-clone-whisper.md)) takes the script from what the video says:
+the page posts `whisper` with the video's link to the extension (1.9.0, feature `whisper`,
+[whisperExtension.ts](../web/src/lib/whisperExtension.ts)), which opens a Native Messaging port to
+`xyz.quangdang.reels_whisper` ([whisper_host.py](../api/scripts/whisper_host.py), run by the Python of a Whisper folder
+on the member's computer; Facebook links only, at most 10 minutes, one at a time). It answers `{language, segments}` or
+`{error}` and keeps no file. The page sends the segments to `POST .../clone-transcript`, where
+`clone.transcript_script` (pure code) makes the first sentence the title and each sentence or spoken list item a scene
+with the words unchanged, joining neighbours past 12 scenes and refusing what still does not fit; nothing is saved until
+`POST .../clone`. The server never downloads the video.
+
 ### Automatic scene footage
 
 `auto_footage.py` optionally runs inside the existing post-script `photos` job, before its photo search. Enable

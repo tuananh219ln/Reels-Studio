@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import EmptyState from "@/components/EmptyState";
 import { api, errorMessage, type Knowledge, type KnowledgeTopic } from "@/lib/api";
 import { loadLastChoices, saveLastChoice } from "@/lib/lastChoices";
+import { transcribeVideo, useWhisper } from "@/lib/whisperExtension";
 import type { VideoRow } from "./types";
 
 /** GET /competitors/{id}/videos/{fb_video_id}/clone-preview (api routes_competitors.clone_preview). */
@@ -52,8 +53,9 @@ function groupOptions(topics: KnowledgeTopic[]): NonNullable<SelectProps["option
 }
 
 /**
- * "Clone video": a "Tự viết" video built in code from the competitor's caption (no AI, no cost); the member checks
- * the title and script, picks the group, and gets a link to the new video, where photos and clips are added by hand.
+ * "Clone video": a "Tự viết" video built in code from the competitor's caption, or with "Whisper" from what the video
+ * says (no AI, no cost); the member checks the title and script, picks the group, and gets a link to the new video,
+ * where photos and clips are added by hand.
  */
 export default function CloneVideoModal({
   competitorId,
@@ -75,6 +77,9 @@ export default function CloneVideoModal({
   const [script, setScript] = useState("");
   const [saving, setSaving] = useState(false);
   const [queueing, setQueueing] = useState(false);
+  const whisper = useWhisper();
+  const [listening, setListening] = useState(false);
+  const [spoken, setSpoken] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -141,6 +146,22 @@ export default function CloneVideoModal({
     }
   }
 
+  async function listen() {
+    setListening(true);
+    try {
+      const segments = await transcribeVideo(video.url);
+      const built = await api<{ topic: string; script: string }>(`${base}/clone-transcript`, "POST", { segments });
+      setTopic(built.topic);
+      setScript(built.script);
+      setSpoken(true);
+      message.success("Đã lấy lời đọc: xem lại chỗ nghe sai trước khi tạo video");
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : errorMessage(err));
+    } finally {
+      setListening(false);
+    }
+  }
+
   async function scanComments() {
     setQueueing(true);
     try {
@@ -165,7 +186,10 @@ export default function CloneVideoModal({
       okText="Tạo video"
       cancelText="Hủy"
       onOk={create}
-      okButtonProps={{ loading: saving, disabled: loading || Boolean(failed) || !topic.trim() || !script.trim() }}
+      okButtonProps={{
+        loading: saving,
+        disabled: loading || listening || Boolean(failed) || !topic.trim() || !script.trim(),
+      }}
       destroyOnHidden
     >
       {failed ? (
@@ -175,8 +199,8 @@ export default function CloneVideoModal({
       ) : (
         <Flex vertical gap={12} data-testid="clone-modal">
           <Typography.Text type="secondary">
-            Kịch bản dựng từ caption của video đối thủ, không dùng AI và không tốn phí. Ảnh, clip và giọng đọc làm ở
-            trang video.
+            Kịch bản dựng từ caption của video đối thủ, hoặc từ lời đọc khi bấm Whisper. Không dùng AI và không tốn phí.
+            Ảnh, clip và giọng đọc làm ở trang video.
           </Typography.Text>
           <Flex vertical gap={4}>
             <Typography.Text strong>Nhóm chủ đề</Typography.Text>
@@ -201,11 +225,20 @@ export default function CloneVideoModal({
               aria-label="Tiêu đề"
               value={topic}
               maxLength={300}
+              disabled={listening}
               onChange={(event) => setTopic(event.target.value)}
             />
           </Flex>
           <Flex vertical gap={4}>
-            <Typography.Text strong>Kịch bản</Typography.Text>
+            <Flex justify="space-between" align="center" gap={8}>
+              <Typography.Text strong>Kịch bản</Typography.Text>
+              {whisper && (
+                <Button size="small" loading={listening} onClick={listen}>
+                  Whisper
+                </Button>
+              )}
+            </Flex>
+            {listening && <Hint>Máy bạn đang tải âm thanh và chép lời, có thể mất vài phút. Giữ hộp này mở.</Hint>}
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               Mỗi đoạn (cách nhau một dòng trống) là một cảnh; dòng “Đọc:” là lời đọc của cảnh.
             </Typography.Text>
@@ -213,11 +246,12 @@ export default function CloneVideoModal({
               aria-label="Kịch bản"
               value={script}
               maxLength={5000}
+              disabled={listening}
               autoSize={{ minRows: 6, maxRows: 14 }}
               onChange={(event) => setScript(event.target.value)}
             />
           </Flex>
-          {info.thin && (
+          {info.thin && !spoken && (
             <Hint>
               Caption ngắn: video chỉ có khung hook. Bạn thêm ý ở trang video, hoặc nhờ Claude viết tiếp qua MCP.
             </Hint>

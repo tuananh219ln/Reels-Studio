@@ -1,0 +1,31 @@
+<!-- screen: competitors -->
+# Hướng dẫn: Clone video đối thủ bằng lời đọc (Whisper)
+
+Ở trang **Đối thủ**, nút **Clone** của mỗi video mở hộp "Clone video" và tạo một video "Tự viết" của bạn. Bình thường kịch bản dựng từ **caption**. Bấm **Whisper** thì kịch bản dựng từ **lời đọc** trong video, giữ nguyên từng chữ. Cả hai cách đều không dùng AI của nhóm và không tốn phí.
+
+## Các bước
+1. Mở rộng một kênh, bấm nút **Clone** ở video muốn làm lại (video phải có caption).
+2. Bấm **Whisper** cạnh ô Kịch bản. Máy bạn tải phần âm thanh, chép lời rồi xóa file âm thanh. Thường mất khoảng một phút; giữ hộp mở.
+3. Đọc lại **Tiêu đề** và **Kịch bản**, sửa chỗ nghe sai. Câu đầu là tiêu đề, mỗi câu hoặc mỗi mục "1, 2, 3…" là một cảnh, tối đa 12 cảnh.
+4. Chọn **Nhóm chủ đề**, bấm **Tạo video**. Ảnh, clip và giọng đọc làm ở trang video.
+
+Video nói tiếng nước ngoài thì kịch bản ra đúng tiếng đó: app không dịch.
+
+## Cài đặt trên máy (một lần)
+Nút Whisper chỉ hiện trên máy có tiện ích Reels Studio **từ phiên bản 1.9.0**, và chỉ chạy được khi máy đó đã cài Whisper.
+
+1. Máy cần một thư mục Whisper (ví dụ `E:\whisper`) có môi trường Python `.venv` đã cài `openai-whisper`, `torch`, `yt-dlp`, và đã cài FFmpeg.
+2. Trong thư mục mã nguồn Reels Studio, chạy trong PowerShell:
+   `powershell -ExecutionPolicy Bypass -File api\scripts\install-whisper-host.ps1 -WhisperDir E:\whisper`
+3. Vào `chrome://extensions`, bấm tải lại tiện ích Reels Studio, rồi tải lại trang.
+
+Không cần mở cửa sổ Whisper: Chrome tự gọi mỗi khi bạn bấm.
+
+## Khi có lỗi
+| Thông báo | Cách xử lý |
+| --- | --- |
+| "Máy này chưa cài Whisper cho tiện ích" | Làm bước 2 và 3 ở phần Cài đặt. |
+| "Không tải được âm thanh từ Facebook" | Mở link xem video còn công khai không. Nếu còn, cập nhật `yt-dlp` trong thư mục Whisper. |
+| "Whisper đang chép một video khác" | Đợi video trước xong. |
+| "Whisper không chép được lời video này" | Thử lại; nếu vẫn lỗi thì clone theo caption. |
+| "Lời đọc quá dài để tạo một video" | Chọn video ngắn hơn, hoặc tự dán một phần lời vào ô Kịch bản. |
