@@ -143,6 +143,8 @@ class McpAuthorization(Base):
     # The callback this grant goes back to: one the client registered (a loopback one on this session's port).
     # Empty on grants made before Claude could connect, which used the client's only callback.
     redirect_uri: Mapped[str] = mapped_column(Text, server_default="")
+    # The name the member gave the connection on the consent screen (migration 0155); "" for none.
+    label: Mapped[str] = mapped_column(String(60), default="", server_default="")
     code_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
@@ -162,6 +164,10 @@ class McpConnection(Base):
     access_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Its name ("Muse 1") from the consent screen, kept when the tokens rotate, and when a tool last ran through it
+    # (mcp_auth.touch, at most once a minute) (migration 0155).
+    label: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     client: Mapped[McpClient] = relationship()
 

@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session as DbSession
 from . import departments
 from .db import get_db
 from .errors import ApiError
-from .models import Department, Fanpage, Publication, Session, User, Video
+from .mcp_auth import app_of, clean_label, registered
+from .models import Department, Fanpage, McpConnection, Publication, Session, User, Video
 from .routes_auth import rule_error
 from .routes_users import NewUserBody, add_user
 from .rules import RuleError, avatar_initial, clean_name
@@ -73,6 +74,16 @@ def _page_payload(page: Fanpage) -> dict:
     }
 
 
+def _connection_payload(row: McpConnection) -> dict:
+    return {
+        "id": row.id,
+        "app": app_of(registered(row.client.redirect_uri)[0]),
+        "label": row.label,
+        "expires_at": row.expires_at.isoformat(),
+        "last_used_at": row.last_used_at.isoformat() if row.last_used_at else None,
+    }
+
+
 def _overview(db: DbSession, department: Department, only: int | None = None) -> dict:
     members = db.scalars(
         select(User).where(User.department_id == department.id).order_by(User.created_at, User.id)
@@ -83,6 +94,14 @@ def _overview(db: DbSession, department: Department, only: int | None = None) ->
     pages: dict[int, list[Fanpage]] = {}
     for page in db.scalars(select(Fanpage).where(Fanpage.owner_id.in_(ids)).order_by(Fanpage.id)):
         pages.setdefault(page.owner_id, []).append(page)
+    connections: dict[int, list[McpConnection]] = {}
+    for connection, owner_id in db.execute(
+        select(McpConnection, Session.user_id)
+        .join(Session, Session.id == McpConnection.session_id)
+        .where(Session.user_id.in_(ids))
+        .order_by(McpConnection.id)
+    ):
+        connections.setdefault(owner_id, []).append(connection)
     made = dict(
         db.execute(
             select(Video.created_by_id, func.count()).where(Video.created_by_id.in_(ids)).group_by(Video.created_by_id)
@@ -119,6 +138,7 @@ def _overview(db: DbSession, department: Department, only: int | None = None) ->
                 "initial": avatar_initial(member.name),
                 "is_active": member.is_active,
                 "pages": [_page_payload(page) for page in pages.get(member.id, [])],
+                "connections": [_connection_payload(row) for row in connections.get(member.id, [])],
                 "videos": {
                     "made": made.get(member.id, 0),
                     "rendered": rendered.get(member.id, 0),
@@ -230,5 +250,31 @@ def give_page(
         raise ApiError(409, "page_has_owner", f"Fanpage “{page.name}” đã thuộc một thành viên")
     departments.ensure_room_for_page(db, member)
     page.owner_id = member.id
+    db.commit()
+    return _overview(db, row)
+
+
+class LabelBody(BaseModel):
+    label: str
+
+
+@router.patch("/{department_id}/members/{user_id}/connections/{connection_id}")
+def rename_connection(
+    department_id: int,
+    user_id: int,
+    connection_id: int,
+    body: LabelBody,
+    me: Session = Depends(current_director),
+    db: DbSession = Depends(get_db),
+) -> dict:
+    """The director names a member's connection ("Muse 1"), so the cards of five muse tell apart."""
+    row = _department(db, department_id)
+    member = _member(db, row, user_id)
+    connection = db.scalar(
+        select(McpConnection).join(Session).where(McpConnection.id == connection_id, Session.user_id == member.id)
+    )
+    if connection is None:
+        raise ApiError(404, "connection_not_found", "Không tìm thấy kết nối của người này")
+    connection.label = clean_label(body.label)
     db.commit()
     return _overview(db, row)

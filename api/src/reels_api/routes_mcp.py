@@ -21,6 +21,7 @@ from .mcp_auth import (
     Enabled,
     allowed_redirect,
     app_of,
+    clean_label,
     member_session,
     oauth_error,
     pkce,
@@ -232,6 +233,8 @@ def consent_page(session: Session, ticket: str, redirect: str, scopes: list[str]
         "ngày và mất hiệu lực khi phiên đăng nhập này bị thu hồi.</p>"
         f'<form method="post" action="{PREFIX}/consent">'
         f'<input type="hidden" name="ticket" value="{escape(ticket, quote=True)}">'
+        "<p><label>Tên kết nối (tuỳ chọn, ví dụ “Muse 1”): "
+        '<input type="text" name="label" maxlength="60" autocomplete="off"></label></p>'
         '<button type="submit" name="decision" value="allow">Cho phép kết nối</button> '
         '<button type="submit" name="decision" value="deny">Từ chối</button></form>',
     )
@@ -300,6 +303,7 @@ def callback(auth: McpAuthorization, **values) -> HTMLResponse:
 def consent(
     ticket: str = Form(max_length=128),
     decision: str = Form(max_length=10),
+    label: str = Form("", max_length=200),
     me: Session = Depends(current_member),
     db: DbSession = Depends(get_db),
 ) -> HTMLResponse:
@@ -320,6 +324,7 @@ def consent(
         db.commit()
         return response
     code = new_session_token()
+    auth.label = clean_label(label)
     auth.code_hash, auth.expires_at = hash_session_token(code), now() + timedelta(minutes=2)
     response = callback(auth, code=code)
     db.commit()
@@ -362,6 +367,7 @@ def token(
             client_id=client.id,
             scopes=auth.scopes,
             resource=resource,
+            label=auth.label,
             expires_at=now() + CONNECTION_LIFETIME,
         )
         db.delete(auth)
@@ -416,11 +422,29 @@ def connections(me: Session = Depends(current_member), db: DbSession = Depends(g
         {
             "id": row.id,
             "app": app_of(registered(row.client.redirect_uri)[0]),
+            "label": row.label,
             "scopes": row.scopes,
             "expires_at": row.expires_at.isoformat(),
+            "last_used_at": row.last_used_at.isoformat() if row.last_used_at else None,
         }
         for row in own_connections(db, me)
     ]
+
+
+class LabelBody(BaseModel):
+    label: str
+
+
+@router.patch("/api/mcp/connections/{connection_id}")
+def rename_connection(
+    connection_id: int, body: LabelBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+) -> dict:
+    row = next((row for row in own_connections(db, me) if row.id == connection_id), None)
+    if row is None:
+        raise oauth_error("connection_not_found", "Không tìm thấy kết nối của bạn")
+    row.label = clean_label(body.label)
+    db.commit()
+    return {"id": row.id, "label": row.label}
 
 
 @router.delete("/api/mcp/connections/{connection_id}")
