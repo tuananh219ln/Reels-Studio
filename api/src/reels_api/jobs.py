@@ -59,6 +59,7 @@ from . import (
     service_usage,
     slot_comments,
     source_keys,
+    stock_owner,
     text_looks,
     tiktok,
     tiktok_publish,
@@ -1331,7 +1332,12 @@ def queue_tiktok_posts(db: DbSession) -> None:
         if video is None or not video.mp4_key or page is None or page.owner_id is None or not page.tiktok_account_id:
             continue
         account = db.get(AffiliateAccount, page.tiktok_account_id)
-        if account is None or not account.active or account.platform != "tiktok" or account.owner_id != page.owner_id:
+        if (
+            account is None
+            or not account.active
+            or account.platform != "tiktok"
+            or account.owner_id != stock_owner.of_page(page)
+        ):
             continue
         if active_job(db, video.id) is not None:
             continue  # the next round tries again
@@ -1493,7 +1499,7 @@ def queue_youtube_auto_posts(db: DbSession) -> None:
         connection = youtube_connections.of_channel(db, page.youtube_channel_id)
         if (
             connection is None
-            or connection.owner_id != page.owner_id
+            or connection.owner_id != stock_owner.of_page(page)
             or youtube_connections.needs_reconnect(connection)
         ):
             continue

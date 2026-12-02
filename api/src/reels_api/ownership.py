@@ -2,6 +2,7 @@
 refused with 403, whoever they are; seeing and using it stay shared. A thing whose maker is unknown is deleted by
 nobody."""
 
+from . import stock_owner
 from .errors import ApiError
 from .models import Fanpage, KnowledgeTopic, Publication, User
 
@@ -56,7 +57,7 @@ def ensure_page_owner(page: Fanpage, user_id: int) -> None:
         raise ApiError(
             403, "not_page_owner", f"Page “{page.name}” chưa có chủ: hãy bấm “Nhận Page” ở Quản lý kênh rồi đăng"
         )
-    if page.owner_id != user_id:
+    if not stock_owner.may_act(page, user_id):
         owner = page.owner.name if page.owner else "chủ Page"
         raise ApiError(403, "not_page_owner", f"Chỉ chủ Page “{page.name}” ({owner}) mới đăng được lên Page này")
 
@@ -64,6 +65,6 @@ def ensure_page_owner(page: Fanpage, user_id: int) -> None:
 def ensure_can_take_down(db, post: Publication, user_id: int) -> None:
     """A post is taken down by whoever posted it, or by the owner of the Page it is on."""
     page = db.get(Fanpage, post.fanpage_id) if post.fanpage_id else None
-    if page is not None and page.owner_id is not None and page.owner_id == user_id:
+    if page is not None and stock_owner.may_act(page, user_id):
         return
     ensure_owner(post.created_by_id, user_id, "bài đăng này")
