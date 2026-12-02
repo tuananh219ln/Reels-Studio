@@ -544,7 +544,7 @@ def test_a_member_sees_who_the_director_is_and_nothing_more(boss, db):
     login(muse, "muse1@doi.vn")
     seen = muse.get(URL).json()["departments"][0]
     assert seen["director"]["name"] == "Giám Đốc"
-    assert set(seen["director"]) == {"id", "name", "email", "initial"}
+    assert set(seen["director"]) == {"id", "name", "email", "initial", "avatar_url", "assistant_avatar_url"}
     assert "totals" not in seen and "director_pages" not in seen
     assert muse.put(f"{URL}/{department['id']}/seats", json={"seats": 9}).status_code == 403
 

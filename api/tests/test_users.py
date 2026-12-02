@@ -33,6 +33,7 @@ def test_list_shows_every_column_and_marks_me(client, me):
             "email": "an@doi.vn",
             "name": "Nguyễn Văn An",
             "initial": "A",
+            "avatar_url": None,
             "is_active": True,
             "last_login_at": rows[0]["last_login_at"],
             "active_sessions": 1,
