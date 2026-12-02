@@ -708,3 +708,24 @@ def test_a_picture_must_be_an_image_and_only_the_director_changes_profiles(boss,
     stranger = make_user(db, email="ngoai2@doi.vn", name="Người Ngoài")
     assert boss.post(f"{URL}/{department['id']}/members/{stranger.id}/avatar", files=picture()).status_code == 404
     assert boss.patch(f"{URL}/{department['id']}/members/{stranger.id}", json={"name": "X"}).status_code == 404
+
+
+def test_the_directors_muse_assistant_has_its_own_picture(boss, db, director, storage):
+    department = make_department(boss)
+    url = f"{URL}/{department['id']}/members/{director.id}/assistant-avatar"
+    assert boss.get(URL).json()["departments"][0]["director"]["assistant_avatar_url"] is None
+    done = boss.post(url, files=picture())
+    assert done.status_code == 200, done.json()
+    seen = done.json()["director"]
+    assert seen["assistant_avatar_url"].startswith(f"/api/avatars/{director.id}/assistant?v=")
+    assert seen["avatar_url"] is None  # the person's own picture is a different one
+    served = boss.get(seen["assistant_avatar_url"])
+    assert served.status_code == 200 and served.headers["content-type"] == "image/jpeg"
+    assert boss.get(f"/api/avatars/{director.id}").status_code == 404
+    old_key = db.get(User, director.id).assistant_avatar_key
+    boss.post(url, files=picture(kind="JPEG", name="b.jpg"))
+    db.expire_all()
+    assert db.get(User, director.id).assistant_avatar_key != old_key and not storage.exists(old_key)
+    cleared = boss.delete(url)
+    assert cleared.json()["director"]["assistant_avatar_url"] is None
+    assert boss.post(url, files={"file": ("a.txt", b"no", "text/plain")}).status_code == 400

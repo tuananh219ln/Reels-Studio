@@ -7,7 +7,7 @@ import {
   type DepartmentMember,
   type DepartmentPage,
 } from "@/lib/api";
-import { CrownFilled, MoreOutlined, PlusOutlined } from "@ant-design/icons";
+import { CrownFilled, MoreOutlined, PlusOutlined, RobotOutlined } from "@ant-design/icons";
 import { Avatar, Badge, Button, Dropdown, Flex, Tooltip, Typography } from "antd";
 import Link from "next/link";
 import { useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
@@ -91,11 +91,19 @@ function StatusPill({ status }: { status: Status }) {
 }
 
 /** Whose name and picture the "Sửa tên và ảnh" box edits: a member, or the director. */
-export type Person = { id: number; name: string; initial: string; avatar_url: string | null };
+export type Person = {
+  id: number;
+  name: string;
+  initial: string;
+  avatar_url: string | null;
+  assistant_avatar_url?: string | null;
+};
+/** Which picture the box edits: the person's own, or that of their Muse assistant. */
+export type ProfileKind = "person" | "assistant";
 
 export type OrgChartProps = {
   department: Department;
-  onEditProfile: (person: Person) => void;
+  onEditProfile: (person: Person, kind?: ProfileKind) => void;
   onAddMember: () => void;
   onGive: (member: DepartmentMember) => void;
   onRecall: (member: DepartmentMember, page: { id: number; name: string }) => void;
@@ -203,7 +211,13 @@ function Branch({ first, last, single }: { first: boolean; last: boolean; single
   );
 }
 
-function DirectorRow({ department, onEdit }: { department: Department; onEdit: (person: Person) => void }) {
+function DirectorRow({
+  department,
+  onEdit,
+}: {
+  department: Department;
+  onEdit: (person: Person, kind?: ProfileKind) => void;
+}) {
   const director = department.director!;
   const assistants = director.connections ?? [];
   const latest = museConnection(assistants);
@@ -261,7 +275,24 @@ function DirectorRow({ department, onEdit }: { department: Department; onEdit: (
         </Flex>
       </div>
       <div aria-hidden style={{ width: 40, height: 2, background: LINE }} />
-      <div data-testid="muse-assistant" style={{ ...box, padding: "12px 14px", width: 220 }}>
+      <div data-testid="muse-assistant" style={{ ...box, padding: "12px 14px", width: 220, position: "relative" }}>
+        <Dropdown
+          trigger={["click"]}
+          menu={{ items: [{ key: "edit", label: "Đổi ảnh trợ lý", onClick: () => onEdit(director, "assistant") }] }}
+        >
+          <Button
+            type="text"
+            aria-label="Đổi ảnh trợ lý"
+            icon={<MoreOutlined />}
+            style={{ position: "absolute", top: 2, right: 2, width: 44, height: 44 }}
+          />
+        </Dropdown>
+        <Avatar
+          size={40}
+          src={director.assistant_avatar_url ?? undefined}
+          icon={<RobotOutlined />}
+          style={{ background: "linear-gradient(135deg,#FB923C,#C2410C)", color: "#fff" }}
+        />
         <div style={{ fontSize: 11, letterSpacing: 1, color: "#6B6760" }}>TRỢ LÝ RIÊNG</div>
         <Typography.Text strong ellipsis style={{ display: "block" }}>
           {latest ? latest.label || latest.app : "Muse của bạn"}

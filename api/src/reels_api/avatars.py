@@ -1,4 +1,5 @@
-"""A member's picture: a small square JPEG kept in storage (docs/decisions/2026-12-02-member-avatar.md)."""
+"""A member's picture, and the one of their own Muse assistant: a small square JPEG kept in storage
+(docs/decisions/2026-12-02-member-avatar.md)."""
 
 import hashlib
 import io
@@ -15,18 +16,23 @@ MAX_BYTES = 5 * 1024 * 1024
 SIZE = 256
 
 
-def url_for(user_id: int, key: str | None) -> str | None:
+def key_of(user: User, assistant: bool = False) -> str | None:
+    return user.assistant_avatar_key if assistant else user.avatar_key
+
+
+def url_for(user_id: int, key: str | None, assistant: bool = False) -> str | None:
     """Where the web reads the picture; the version changes with every new picture, so a cached copy never lingers."""
     if not key:
         return None
-    return f"/api/avatars/{user_id}?v={hashlib.sha256(key.encode()).hexdigest()[:8]}"
+    path = f"/api/avatars/{user_id}" + ("/assistant" if assistant else "")
+    return f"{path}?v={hashlib.sha256(key.encode()).hexdigest()[:8]}"
 
 
-def url(user: User) -> str | None:
-    return url_for(user.id, user.avatar_key)
+def url(user: User, assistant: bool = False) -> str | None:
+    return url_for(user.id, key_of(user, assistant), assistant)
 
 
-def save(storage: DirectoryStorage, user: User, data: bytes) -> None:
+def save(storage: DirectoryStorage, user: User, data: bytes, assistant: bool = False) -> None:
     """Checks the picture (JPG, PNG or WebP, at most 5 MB), cuts the middle square and keeps it as a small JPEG. The
     caller commits."""
     if len(data) > MAX_BYTES:
@@ -40,12 +46,19 @@ def save(storage: DirectoryStorage, user: User, data: bytes) -> None:
     square = ImageOps.fit(picture, (SIZE, SIZE))
     out = io.BytesIO()
     square.save(out, "JPEG", quality=88)
-    key = f"avatars/{user.id}-{secrets.token_hex(4)}.jpg"
+    key = f"avatars/{user.id}-{'assistant-' if assistant else ''}{secrets.token_hex(4)}.jpg"
     storage.save_bytes(key, out.getvalue())
-    storage.delete(user.avatar_key)
-    user.avatar_key = key
+    storage.delete(key_of(user, assistant))
+    set_key(user, key, assistant)
 
 
-def clear(storage: DirectoryStorage, user: User) -> None:
-    storage.delete(user.avatar_key)
-    user.avatar_key = None
+def set_key(user: User, key: str | None, assistant: bool) -> None:
+    if assistant:
+        user.assistant_avatar_key = key
+    else:
+        user.avatar_key = key
+
+
+def clear(storage: DirectoryStorage, user: User, assistant: bool = False) -> None:
+    storage.delete(key_of(user, assistant))
+    set_key(user, None, assistant)

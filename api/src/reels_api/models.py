@@ -81,6 +81,8 @@ class User(Base):
     department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), index=True)
     # The member's picture (migration 0158, docs/decisions/2026-12-02-member-avatar.md): a storage key, null for none.
     avatar_key: Mapped[str | None] = mapped_column(Text)
+    # The picture of the member's own Muse assistant, the director's box on the chart (same migration).
+    assistant_avatar_key: Mapped[str | None] = mapped_column(Text)
 
     sessions: Mapped[list["Session"]] = relationship(back_populates="user")
 

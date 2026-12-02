@@ -108,6 +108,7 @@ def _director_part(db: DbSession, department: Department, viewer: User, members:
         "email": director.email,
         "initial": avatar_initial(director.name),
         "avatar_url": avatars.url(director),
+        "assistant_avatar_url": avatars.url(director, assistant=True),
     }
     if not viewer.is_director:
         return {"director": named}
@@ -515,6 +516,37 @@ def clear_avatar(
 ) -> dict:
     row = _department(db, department_id)
     avatars.clear(storage, _profile_owner(db, row, me, user_id))
+    db.commit()
+    return _overview(db, row, me.user)
+
+
+@router.post("/{department_id}/members/{user_id}/assistant-avatar")
+def set_assistant_avatar(
+    department_id: int,
+    user_id: int,
+    file: UploadFile = File(...),
+    me: Session = Depends(current_director),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    """Puts a picture on the Muse assistant of a member, or of the director (the "Trợ lý riêng" box)."""
+    row = _department(db, department_id)
+    owner = _profile_owner(db, row, me, user_id)
+    avatars.save(storage, owner, file.file.read(avatars.MAX_BYTES + 1), assistant=True)
+    db.commit()
+    return _overview(db, row, me.user)
+
+
+@router.delete("/{department_id}/members/{user_id}/assistant-avatar")
+def clear_assistant_avatar(
+    department_id: int,
+    user_id: int,
+    me: Session = Depends(current_director),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    row = _department(db, department_id)
+    avatars.clear(storage, _profile_owner(db, row, me, user_id), assistant=True)
     db.commit()
     return _overview(db, row, me.user)
 

@@ -99,6 +99,8 @@ export type DepartmentDirector = {
   email: string;
   initial: string;
   avatar_url: string | null;
+  /** The picture of their own Muse assistant (the "Trợ lý riêng" box). */
+  assistant_avatar_url?: string | null;
   pages?: number;
   connections?: DepartmentConnection[];
 };

@@ -16,6 +16,10 @@ the name editable in the same box. Until now a member's avatar was only the init
   changes with each new picture.
 - **Shown everywhere a member has an avatar**: the header, "Người dùng", "Đang ở đây" on a video, /muse. With no picture
   (or one that cannot load) the initial shows as before.
+- **The Muse assistant has its own picture**: the director's "Trợ lý riêng" box on the chart shows `users.assistant_avatar_key`
+  (same migration 0158; a robot icon when none), changed from the box's "⋯" › "Đổi ảnh trợ lý" (`POST/DELETE
+  .../members/{user}/assistant-avatar`, served by `GET /api/avatars/{user}/assistant`). It hangs on the user, not on the
+  Muse connection, so reconnecting Muse keeps it. Only the director's box has a screen for it; the API takes any member.
 - **Name**: `PATCH /api/departments/{id}/members/{user}` with `clean_name` (1 to 60 characters, 422 otherwise); the
   initial follows the name.
 
