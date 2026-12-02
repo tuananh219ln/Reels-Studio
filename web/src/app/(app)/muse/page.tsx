@@ -50,7 +50,7 @@ import {
   Tooltip,
   Typography,
 } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ClipboardEvent } from "react";
 
 const REFRESH_MS = 60_000;
 
@@ -634,6 +634,7 @@ function ProfileModal({
   const { message } = App.useApp();
   const [name, setName] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [link, setLink] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
@@ -646,6 +647,7 @@ function ProfileModal({
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the box opens on a person: start from their own name
     setName(person?.name ?? "");
     setFile(null);
+    setLink(null);
     setRemoving(false);
   }, [id, person?.name]);
 
@@ -668,6 +670,7 @@ function ProfileModal({
     try {
       if (!assistant && name.trim() && name.trim() !== person.name) await api(base, "PATCH", { name });
       if (file) await upload(picture, file);
+      else if (link) await api(`${picture}/link`, "POST", { url: link });
       else if (removing) await api(picture, "DELETE");
       message.success(assistant ? "Đã lưu ảnh trợ lý" : "Đã lưu hồ sơ");
       await onDone();
@@ -678,7 +681,45 @@ function ProfileModal({
     }
   }
 
-  const shown = removing && !file ? null : (preview ?? current);
+  /** What was pasted: a picture in the clipboard becomes the file, a web link is kept for the server to fetch. */
+  function take(image: File | null, text: string) {
+    if (image) {
+      setFile(image);
+      setLink(null);
+    } else if (/^https?:\/\/\S+$/i.test(text.trim())) {
+      setFile(null);
+      setLink(text.trim());
+    } else {
+      message.warning("Trong clipboard chưa có ảnh hoặc link ảnh");
+      return;
+    }
+    setRemoving(false);
+  }
+
+  /** The "Dán" button: reads the clipboard (a copied picture, else copied text). Ctrl+V does the same without asking. */
+  async function paste() {
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((kind) => kind.startsWith("image/"));
+        if (type) {
+          const blob = await item.getType(type);
+          return take(new File([blob], `dan.${type.split("/")[1]}`, { type }), "");
+        }
+      }
+      take(null, await navigator.clipboard.readText());
+    } catch {
+      message.info("Trình duyệt không cho đọc clipboard, hãy bấm Ctrl+V trong hộp này");
+    }
+  }
+
+  function onPaste(event: ClipboardEvent<HTMLDivElement>) {
+    if (event.target instanceof HTMLInputElement) return; // pasting a name is not a picture
+    const image = Array.from(event.clipboardData.files).find((item) => item.type.startsWith("image/")) ?? null;
+    event.preventDefault();
+    take(image, event.clipboardData.getData("text"));
+  }
+
+  const shown = removing && !file && !link ? null : (preview ?? link ?? current);
   return (
     <Modal
       open={target !== null}
@@ -691,18 +732,29 @@ function ProfileModal({
       onCancel={onClose}
       destroyOnHidden
     >
-      <Flex vertical gap={16} data-testid="profile-modal">
+      <Flex vertical gap={16} data-testid="profile-modal" onPaste={onPaste}>
         <Flex align="center" gap={16}>
           <UserAvatar initial={person?.initial ?? ""} src={shown} size={72} />
           <Flex vertical gap={8}>
-            <Button onClick={() => document.getElementById("profile-file")?.click()}>Chọn ảnh từ máy</Button>
-            {(current || file) && !removing && (
+            <Flex gap={8} wrap>
+              <Button onClick={() => document.getElementById("profile-file")?.click()}>Chọn ảnh từ máy</Button>
+              <Button data-testid="profile-paste" onClick={() => void paste()}>
+                Dán ảnh hoặc link
+              </Button>
+            </Flex>
+            {link && (
+              <Typography.Text type="secondary" ellipsis style={{ fontSize: 12, maxWidth: 260 }}>
+                Lấy ảnh từ: {link}
+              </Typography.Text>
+            )}
+            {(current || file || link) && !removing && (
               <Button
                 type="link"
                 danger
                 style={{ padding: 0 }}
                 onClick={() => {
                   setFile(null);
+                  setLink(null);
                   setRemoving(true);
                 }}
               >
@@ -717,12 +769,13 @@ function ProfileModal({
               hidden
               onChange={(event) => {
                 setFile(event.target.files?.[0] ?? null);
+                setLink(null);
                 setRemoving(false);
                 event.target.value = "";
               }}
             />
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              JPG, PNG hoặc WebP, tối đa 5 MB. Ảnh được cắt vuông ở giữa.
+              JPG, PNG hoặc WebP, tối đa 5 MB, cắt vuông ở giữa. Copy ảnh hoặc link rồi bấm Dán (hoặc Ctrl+V).
             </Typography.Text>
           </Flex>
         </Flex>
