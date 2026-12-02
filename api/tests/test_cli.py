@@ -131,3 +131,16 @@ def test_unknown_or_missing_command_fails_in_vietnamese(args):
     assert code == 2
     assert "Lỗi: lệnh không hợp lệ. Dùng: python -m reels_api create-user" in err
     assert "usage" not in err.lower()
+
+
+def test_set_director_turns_the_flag_on_and_off(db, capsys):
+    make_user(db, email="giamdoc@doi.vn")
+    assert cli.set_director(db, " GiamDoc@Doi.vn ", True) == 0
+    assert db.scalar(select(User.is_director).where(User.email == "giamdoc@doi.vn")) is True
+    assert cli.set_director(db, "giamdoc@doi.vn", False) == 0
+    assert db.scalar(select(User.is_director).where(User.email == "giamdoc@doi.vn")) is False
+
+
+def test_set_director_refuses_an_unknown_email(db, capsys):
+    assert cli.set_director(db, "khong-co@doi.vn", True) == 1
+    assert "chưa có người dùng" in capsys.readouterr().err

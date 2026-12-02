@@ -1,0 +1,356 @@
+"use client";
+
+import EmptyState from "@/components/EmptyState";
+import FormDrawer from "@/components/FormDrawer";
+import GuideButton from "@/components/GuideButton";
+import PageHeader from "@/components/PageHeader";
+import UserAvatar from "@/components/UserAvatar";
+import { ApiError, api, type Department, type DepartmentMember, type Departments, type Fanpage } from "@/lib/api";
+import { usePolling } from "@/lib/polling";
+import { PlusOutlined } from "@ant-design/icons";
+import { App, Badge, Button, Card, Col, Flex, Form, Input, Row, Select, Space, Tag, Tooltip, Typography } from "antd";
+import { useCallback, useEffect, useState } from "react";
+
+const REFRESH_MS = 60_000;
+
+const TOKEN: Record<"ok" | "error" | "unchecked", { status: "success" | "error" | "default"; text: string }> = {
+  ok: { status: "success", text: "Token ổn" },
+  error: { status: "error", text: "Token lỗi" },
+  unchecked: { status: "default", text: "Chưa kiểm tra token" },
+};
+
+type NewMember = { email: string; name: string; password: string };
+
+/** "Muse": the director's department, one card per member with their Pages and what they made
+ * (docs/decisions/2026-12-02-departments.md). A member sees only their own card. */
+export default function MusePage() {
+  const { message } = App.useApp();
+  const [data, setData] = useState<Departments | null>(null);
+  const [adding, setAdding] = useState<Department | null>(null);
+  const [giving, setGiving] = useState<{ department: Department; member: DepartmentMember } | null>(null);
+  const [naming, setNaming] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setData(await api<Departments>("/departments"));
+    } catch (err) {
+      message.error(err instanceof ApiError ? err.message : String(err));
+    }
+  }, [message]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first load of the page
+    void load();
+  }, [load]);
+  usePolling(load, REFRESH_MS);
+
+  async function act(run: () => Promise<unknown>, done: string) {
+    try {
+      await run();
+      message.success(done);
+      await load();
+    } catch (err) {
+      message.error(err instanceof ApiError ? err.message : String(err));
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Muse"
+        description="Các thành viên trong phòng của bạn: mỗi người tối đa 2 Page, kèm số video họ đã làm và đăng."
+        actions={
+          <>
+            <GuideButton screen="muse" />
+            {data?.is_director && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setNaming(true)}>
+                Tạo phòng
+              </Button>
+            )}
+          </>
+        }
+      />
+      {data && data.departments.length === 0 && (
+        <EmptyState
+          description={
+            data.is_director ? "Chưa có phòng nào. Bấm “Tạo phòng” để bắt đầu." : "Bạn chưa thuộc phòng nào."
+          }
+        />
+      )}
+      {data?.departments.map((department) => (
+        <section key={department.id} style={{ marginBottom: 28 }}>
+          <Flex align="center" justify="space-between" wrap gap={8} style={{ marginBottom: 12 }}>
+            <Typography.Title level={4} style={{ margin: 0 }}>
+              {department.name}
+            </Typography.Title>
+            {data.is_director && (
+              <Button icon={<PlusOutlined />} onClick={() => setAdding(department)}>
+                Thêm nhân viên
+              </Button>
+            )}
+          </Flex>
+          <Row gutter={[16, 16]}>
+            {department.members.map((member) => (
+              <Col key={member.id} xs={24} md={12} xl={8}>
+                <MemberCard
+                  member={member}
+                  limit={department.page_limit}
+                  director={data.is_director}
+                  onGive={() => setGiving({ department, member })}
+                  onRemove={() =>
+                    act(() => api(`/departments/${department.id}/members/${member.id}`, "DELETE"), "Đã bớt khỏi phòng")
+                  }
+                />
+              </Col>
+            ))}
+          </Row>
+        </section>
+      ))}
+      <NameDrawer
+        open={naming}
+        onClose={() => setNaming(false)}
+        onSave={(name) => act(() => api("/departments", "POST", { name }), "Đã tạo phòng").then(() => setNaming(false))}
+      />
+      <AddMemberDrawer
+        department={adding}
+        onClose={() => setAdding(null)}
+        onDone={async () => {
+          setAdding(null);
+          await load();
+        }}
+      />
+      <GivePageDrawer
+        target={giving}
+        onClose={() => setGiving(null)}
+        onDone={async () => {
+          setGiving(null);
+          await load();
+        }}
+      />
+    </>
+  );
+}
+
+function MemberCard({
+  member,
+  limit,
+  director,
+  onGive,
+  onRemove,
+}: {
+  member: DepartmentMember;
+  limit: number;
+  director: boolean;
+  onGive: () => void;
+  onRemove: () => void;
+}) {
+  const full = member.pages.length >= limit;
+  const counts: [string, number][] = [
+    ["Đã làm", member.videos.made],
+    ["Đã render", member.videos.rendered],
+    ["Đã hẹn", member.videos.scheduled],
+    ["Đã đăng", member.videos.published],
+  ];
+  return (
+    <Card
+      data-testid={`muse-card-${member.id}`}
+      title={
+        <Flex align="center" gap={10}>
+          <UserAvatar initial={member.initial} />
+          <div>
+            <div>{member.name}</div>
+            <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>
+              {member.email}
+            </Typography.Text>
+          </div>
+        </Flex>
+      }
+      extra={
+        director && (
+          <Button size="small" type="text" danger onClick={onRemove}>
+            Bớt khỏi phòng
+          </Button>
+        )
+      }
+    >
+      <Space direction="vertical" size={8} style={{ width: "100%" }}>
+        {member.pages.map((page) => (
+          <Flex key={page.id} justify="space-between" align="center" gap={8}>
+            <Typography.Text ellipsis>{page.name}</Typography.Text>
+            <Tooltip title={page.token_error ?? TOKEN[page.token].text}>
+              <Badge status={TOKEN[page.token].status} text={TOKEN[page.token].text} />
+            </Tooltip>
+          </Flex>
+        ))}
+        {director && (
+          <Tooltip title={full ? `Đã đủ ${limit} Page` : undefined}>
+            <Button size="small" icon={<PlusOutlined />} disabled={full} onClick={onGive}>
+              Gán Page ({member.pages.length}/{limit})
+            </Button>
+          </Tooltip>
+        )}
+        <Flex gap={6} wrap>
+          {counts.map(([label, value]) => (
+            <Tag key={label}>
+              {label}: {value}
+            </Tag>
+          ))}
+        </Flex>
+      </Space>
+    </Card>
+  );
+}
+
+function NameDrawer({
+  open,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSave: (name: string) => Promise<unknown>;
+}) {
+  const [form] = Form.useForm<{ name: string }>();
+  return (
+    <FormDrawer title="Tạo phòng" open={open} onClose={onClose} onOk={() => form.submit()} okText="Tạo" destroyOnHidden>
+      <Form form={form} layout="vertical" requiredMark={false} onFinish={(values) => onSave(values.name)}>
+        <Form.Item
+          label="Tên phòng"
+          name="name"
+          rules={[{ required: true, whitespace: true, message: "Nhập tên phòng" }]}
+        >
+          <Input maxLength={60} placeholder="Phòng Muse" />
+        </Form.Item>
+      </Form>
+    </FormDrawer>
+  );
+}
+
+function AddMemberDrawer({
+  department,
+  onClose,
+  onDone,
+}: {
+  department: Department | null;
+  onClose: () => void;
+  onDone: () => Promise<void>;
+}) {
+  const { message } = App.useApp();
+  const [form] = Form.useForm<NewMember>();
+  const [busy, setBusy] = useState(false);
+
+  async function submit(values: NewMember) {
+    if (!department) return;
+    setBusy(true);
+    try {
+      await api(`/departments/${department.id}/members`, "POST", values);
+      message.success("Đã thêm nhân viên");
+      await onDone();
+    } catch (err) {
+      message.error(err instanceof ApiError ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <FormDrawer
+      title={`Thêm nhân viên vào ${department?.name ?? ""}`}
+      open={department !== null}
+      onClose={onClose}
+      onOk={() => form.submit()}
+      okText="Thêm"
+      confirmLoading={busy}
+      destroyOnHidden
+    >
+      <Form form={form} layout="vertical" requiredMark={false} onFinish={submit}>
+        <Form.Item label="Email" name="email" rules={[{ required: true, message: "Nhập email" }]}>
+          <Input type="email" placeholder="muse@doi.vn" />
+        </Form.Item>
+        <Form.Item
+          label="Tên"
+          name="name"
+          rules={[{ required: true, whitespace: true, message: "Tên phải từ 1 đến 60 ký tự" }]}
+        >
+          <Input maxLength={60} />
+        </Form.Item>
+        <Form.Item
+          label="Mật khẩu tạm"
+          name="password"
+          rules={[
+            { required: true, message: "Nhập mật khẩu tạm" },
+            { min: 8, message: "Mật khẩu phải có ít nhất 8 ký tự" },
+          ]}
+          extra="Gửi mật khẩu này cho nhân viên; họ phải đổi ở lần đăng nhập đầu."
+        >
+          <Input.Password autoComplete="new-password" />
+        </Form.Item>
+      </Form>
+    </FormDrawer>
+  );
+}
+
+function GivePageDrawer({
+  target,
+  onClose,
+  onDone,
+}: {
+  target: { department: Department; member: DepartmentMember } | null;
+  onClose: () => void;
+  onDone: () => Promise<void>;
+}) {
+  const { message } = App.useApp();
+  const [free, setFree] = useState<Fanpage[]>([]);
+  const [choice, setChoice] = useState<number>();
+  const [busy, setBusy] = useState(false);
+  const open = target !== null;
+
+  useEffect(() => {
+    if (!open) return;
+    void api<Fanpage[]>("/fanpages")
+      .then((rows) => setFree(rows.filter((row) => row.owner === null)))
+      .catch((err) => message.error(err instanceof ApiError ? err.message : String(err)));
+  }, [open, message]);
+
+  async function submit() {
+    if (!target || choice === undefined) return;
+    setBusy(true);
+    try {
+      await api(`/departments/${target.department.id}/members/${target.member.id}/pages`, "POST", {
+        fanpage_id: choice,
+      });
+      message.success("Đã gán Page");
+      setChoice(undefined);
+      await onDone();
+    } catch (err) {
+      message.error(err instanceof ApiError ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <FormDrawer
+      title={`Gán Page cho ${target?.member.name ?? ""}`}
+      open={open}
+      onClose={onClose}
+      onOk={submit}
+      okText="Gán"
+      okButtonProps={{ disabled: choice === undefined }}
+      confirmLoading={busy}
+      destroyOnHidden
+    >
+      <Typography.Paragraph type="secondary">
+        Chỉ gán được Page chưa có chủ. Page đã có chủ thì chủ cũ nhả ra trước.
+      </Typography.Paragraph>
+      <Select
+        style={{ width: "100%" }}
+        placeholder="Chọn Page"
+        value={choice}
+        onChange={setChoice}
+        options={free.map((page) => ({ value: page.id, label: page.name }))}
+        notFoundContent="Không còn Page nào chưa có chủ"
+      />
+    </FormDrawer>
+  );
+}

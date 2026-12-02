@@ -1,0 +1,163 @@
+"""Departments: the director runs one, each member has at most two Pages (docs/decisions/2026-12-02-departments.md)."""
+
+import pytest
+from conftest import PASSWORD, client_for, login, make_user, make_video
+
+from reels_api.models import Fanpage, User
+
+URL = "/api/departments"
+
+
+@pytest.fixture
+def director(db):
+    user = make_user(db, email="giamdoc@doi.vn", name="Giám Đốc")
+    user.is_director = True
+    db.commit()
+    return user
+
+
+@pytest.fixture
+def boss(client, director):
+    login(client, "giamdoc@doi.vn")
+    return client
+
+
+def page(db, page_id, name, owner=None):
+    row = Fanpage(
+        page_id=page_id, name=name, token_encrypted="x", token_tail="1234", owner_id=owner.id if owner else None
+    )
+    db.add(row)
+    db.commit()
+    return row
+
+
+def make_department(boss, name="Phòng Muse"):
+    made = boss.post(URL, json={"name": name})
+    assert made.status_code == 201, made.json()
+    return made.json()
+
+
+def new_muse(boss, department_id, n=1):
+    added = boss.post(
+        f"{URL}/{department_id}/members",
+        json={"email": f"muse{n}@doi.vn", "name": f"Muse {n}", "password": PASSWORD},
+    )
+    assert added.status_code == 201, added.json()
+    return added.json()["members"][-1]["id"]
+
+
+def test_only_the_director_makes_a_department(client, db):
+    make_user(db)
+    login(client)
+    assert client.post(URL, json={"name": "Phòng Muse"}).status_code == 403
+
+
+def test_me_says_who_is_the_director(boss):
+    assert boss.get("/api/me").json()["is_director"] is True
+
+
+def test_the_director_adds_members_new_and_existing(boss, db):
+    department = make_department(boss)
+    first = new_muse(boss, department["id"])
+    assert db.get(User, first).must_change_password is True
+    other = make_user(db, email="co@doi.vn", name="Có Sẵn")
+    added = boss.post(f"{URL}/{department['id']}/members", json={"user_id": other.id})
+    assert added.status_code == 201
+    assert [m["name"] for m in added.json()["members"]] == ["Muse 1", "Có Sẵn"]
+
+
+def test_a_member_belongs_to_one_department_only(boss, db):
+    one = make_department(boss, "Một")
+    two = make_department(boss, "Hai")
+    member = new_muse(boss, one["id"])
+    again = boss.post(f"{URL}/{two['id']}/members", json={"user_id": member})
+    assert again.status_code == 409
+    assert again.json()["code"] == "in_other_department"
+    same = boss.post(f"{URL}/{one['id']}/members", json={"user_id": member})
+    assert same.json()["code"] == "already_member"
+
+
+def test_a_member_takes_two_pages_and_no_more(boss, db):
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    pages = [page(db, f"10{n}", f"Page {n}") for n in range(3)]
+    for row in pages[:2]:
+        given = boss.post(f"{URL}/{department['id']}/members/{member}/pages", json={"fanpage_id": row.id})
+        assert given.status_code == 200, given.json()
+    third = boss.post(f"{URL}/{department['id']}/members/{member}/pages", json={"fanpage_id": pages[2].id})
+    assert third.status_code == 409
+    assert third.json()["code"] == "page_limit"
+    card = boss.get(URL).json()["departments"][0]["members"][0]
+    assert [p["name"] for p in card["pages"]] == ["Page 0", "Page 1"]
+
+
+def test_claiming_a_page_respects_the_limit_for_a_member_of_a_department(boss, db):
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    user = db.get(User, member)
+    page(db, "201", "Của muse A", owner=user)
+    page(db, "202", "Của muse B", owner=user)
+    free = page(db, "203", "Chưa có chủ")
+    muse = client_for(boss.app)
+    user.must_change_password = False
+    db.commit()
+    login(muse, "muse1@doi.vn")
+    refused = muse.post(f"/api/fanpages/{free.id}/owner")
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "page_limit"
+
+
+def test_a_member_of_no_department_is_not_limited(client, db):
+    me = make_user(db)
+    for n in range(3):
+        page(db, f"30{n}", f"P{n}", owner=me)
+    free = page(db, "309", "Chưa có chủ")
+    login(client)
+    assert client.post(f"/api/fanpages/{free.id}/owner").status_code == 200
+
+
+def test_a_page_that_has_an_owner_is_not_moved(boss, db):
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    owner = make_user(db, email="khac@doi.vn", name="Chủ Cũ")
+    owned = page(db, "401", "Có chủ", owner=owner)
+    given = boss.post(f"{URL}/{department['id']}/members/{member}/pages", json={"fanpage_id": owned.id})
+    assert given.status_code == 409
+    assert given.json()["code"] == "page_has_owner"
+
+
+def test_a_member_sees_only_their_own_card(boss, db):
+    department = make_department(boss)
+    first = new_muse(boss, department["id"], 1)
+    new_muse(boss, department["id"], 2)
+    for email in ("muse1@doi.vn", "muse2@doi.vn"):
+        db.query(User).filter_by(email=email).one().must_change_password = False
+    db.commit()
+    muse = client_for(boss.app)
+    login(muse, "muse1@doi.vn")
+    seen = muse.get(URL).json()
+    assert seen["is_director"] is False
+    assert [m["id"] for m in seen["departments"][0]["members"]] == [first]
+    assert muse.post(f"{URL}/{department['id']}/members", json={"user_id": first}).status_code == 403
+    assert len(boss.get(URL).json()["departments"][0]["members"]) == 2
+
+
+def test_removing_a_member_and_deleting_a_department_keep_the_pages(boss, db):
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    row = page(db, "501", "Giữ lại")
+    boss.post(f"{URL}/{department['id']}/members/{member}/pages", json={"fanpage_id": row.id})
+    removed = boss.delete(f"{URL}/{department['id']}/members/{member}")
+    assert removed.json()["members"] == []
+    assert db.get(User, member).department_id is None
+    assert db.get(Fanpage, row.id).owner_id == member
+    assert boss.delete(f"{URL}/{department['id']}").status_code == 200
+    assert boss.get(URL).json()["departments"] == []
+
+
+def test_the_card_counts_the_members_videos(boss, db, storage):
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    make_video(db, storage, db.get(User, member))
+    card = boss.get(URL).json()["departments"][0]["members"][0]
+    assert card["videos"]["made"] == 1
