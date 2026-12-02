@@ -1,7 +1,9 @@
 """Departments: the director makes one, adds members and gives each of them Pages; /muse reads it
 (docs/decisions/2026-12-02-departments.md)."""
 
+import tempfile
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel
@@ -9,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import joinedload
 
-from . import avatars, departments, muse_tasks
+from . import avatars, departments, muse_tasks, remote_media
 from .db import get_db
 from .errors import ApiError
 from .mcp_auth import app_of, clean_label, registered
@@ -516,6 +518,55 @@ def clear_avatar(
 ) -> dict:
     row = _department(db, department_id)
     avatars.clear(storage, _profile_owner(db, row, me, user_id))
+    db.commit()
+    return _overview(db, row, me.user)
+
+
+class LinkBody(BaseModel):
+    url: str
+
+
+def _photo_from_link(url: str) -> bytes:
+    """The photo a link holds, downloaded like a scene's (`remote_media.download`: public addresses only, size limits)."""
+    with tempfile.TemporaryDirectory(prefix="reels_avatar_") as folder:
+        try:
+            media = remote_media.download(url, Path(folder))
+        except remote_media.RemoteMediaError as err:
+            raise ApiError(400, "avatar_link_failed", str(err)) from None
+    if media.photo is None:
+        raise ApiError(400, "avatar_link_not_photo", "Link này không phải ảnh")
+    return media.photo[0]
+
+
+@router.post("/{department_id}/members/{user_id}/avatar/link")
+def set_avatar_from_link(
+    department_id: int,
+    user_id: int,
+    body: LinkBody,
+    me: Session = Depends(current_director),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    """Like `set_avatar`, from a link to a photo."""
+    row = _department(db, department_id)
+    owner = _profile_owner(db, row, me, user_id)
+    avatars.save(storage, owner, _photo_from_link(body.url))
+    db.commit()
+    return _overview(db, row, me.user)
+
+
+@router.post("/{department_id}/members/{user_id}/assistant-avatar/link")
+def set_assistant_avatar_from_link(
+    department_id: int,
+    user_id: int,
+    body: LinkBody,
+    me: Session = Depends(current_director),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    row = _department(db, department_id)
+    owner = _profile_owner(db, row, me, user_id)
+    avatars.save(storage, owner, _photo_from_link(body.url), assistant=True)
     db.commit()
     return _overview(db, row, me.user)
 

@@ -20,6 +20,11 @@ the name editable in the same box. Until now a member's avatar was only the init
   (same migration 0158; a robot icon when none), changed from the box's "⋯" › "Đổi ảnh trợ lý" (`POST/DELETE
   .../members/{user}/assistant-avatar`, served by `GET /api/avatars/{user}/assistant`). It hangs on the user, not on the
   Muse connection, so reconnecting Muse keeps it. Only the director's box has a screen for it; the API takes any member.
+- **Paste** (added after the first version): besides "Chọn ảnh từ máy", "Dán ảnh hoặc link" (and Ctrl+V in the box) takes a
+  picture copied to the clipboard, or a copied web link. A link goes to `POST .../avatar/link` and
+  `.../assistant-avatar/link` (`{url}`), which fetch it with `remote_media.download` (public addresses only, size limits,
+  the same as a scene's link); a link that is a video or cannot be opened is 400 (`avatar_link_not_photo`,
+  `avatar_link_failed`). The picture is then cut and kept like an uploaded one.
 - **Name**: `PATCH /api/departments/{id}/members/{user}` with `clean_name` (1 to 60 characters, 422 otherwise); the
   initial follows the name.
 

@@ -729,3 +729,35 @@ def test_the_directors_muse_assistant_has_its_own_picture(boss, db, director, st
     cleared = boss.delete(url)
     assert cleared.json()["director"]["assistant_avatar_url"] is None
     assert boss.post(url, files={"file": ("a.txt", b"no", "text/plain")}).status_code == 400
+
+
+def test_a_picture_comes_from_a_link_too_and_a_bad_link_is_refused(boss, db, director, monkeypatch):
+    from conftest import photo_bytes
+
+    from reels_api import remote_media
+
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    link = "https://example.com/anh.png"
+    monkeypatch.setattr(
+        remote_media, "download", lambda url, folder: remote_media.Media(photo=(photo_bytes(size=(400, 300)), "jpg"))
+    )
+    done = boss.post(f"{URL}/{department['id']}/members/{member}/avatar/link", json={"url": link})
+    assert done.status_code == 200, done.json()
+    assert next(m for m in done.json()["members"] if m["id"] == member)["avatar_url"]
+    assistant = boss.post(f"{URL}/{department['id']}/members/{director.id}/assistant-avatar/link", json={"url": link})
+    assert assistant.json()["director"]["assistant_avatar_url"]
+    monkeypatch.setattr(remote_media, "download", lambda url, folder: remote_media.Media(clip=folder / "x.mp4"))
+    video = boss.post(f"{URL}/{department['id']}/members/{member}/avatar/link", json={"url": link})
+    assert video.status_code == 400 and video.json()["code"] == "avatar_link_not_photo"
+
+    def refuse(url, folder):
+        raise remote_media.RemoteMediaError("Link này không mở được", "unreachable")
+
+    monkeypatch.setattr(remote_media, "download", refuse)
+    refused = boss.post(f"{URL}/{department['id']}/members/{member}/avatar/link", json={"url": "http://10.0.0.1/a.png"})
+    assert refused.status_code == 400 and refused.json()["code"] == "avatar_link_failed"
+    stranger = make_user(db, email="ngoai3@doi.vn", name="Người Ngoài")
+    assert (
+        boss.post(f"{URL}/{department['id']}/members/{stranger.id}/avatar/link", json={"url": link}).status_code == 404
+    )
