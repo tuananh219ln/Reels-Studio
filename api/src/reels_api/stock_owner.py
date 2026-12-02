@@ -5,6 +5,7 @@ muse takes its products and affiliate accounts from the department's director, a
 owner. A Page of anyone else is unchanged: its owner's stock."""
 
 from sqlalchemy import func, select
+from sqlalchemy.orm import object_session
 
 from .models import Department, Fanpage, User
 
@@ -21,7 +22,10 @@ def of_user(user: User | None) -> int | None:
 
 def of_page(page: Fanpage) -> int | None:
     """Whose stock and accounts the Page carries; None for a Page nobody owns."""
-    return of_user(page.owner) if page.owner_id is not None else None
+    if page.owner_id is None:
+        return None
+    # Read by id, not through `page.owner`: that relationship is not refreshed when the id changes in this session.
+    return of_user(object_session(page).get(User, page.owner_id))
 
 
 def may_act(page: Fanpage, user_id: int) -> bool:
