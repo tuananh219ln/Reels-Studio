@@ -3,7 +3,7 @@
 import EmptyState from "@/components/EmptyState";
 import FormDrawer from "@/components/FormDrawer";
 import GuideButton from "@/components/GuideButton";
-import OrgChart from "@/components/muse/OrgChart";
+import OrgChart, { dragPage, type DraggedPage } from "@/components/muse/OrgChart";
 import PageHeader from "@/components/PageHeader";
 import UserAvatar from "@/components/UserAvatar";
 import {
@@ -147,6 +147,26 @@ export default function MusePage() {
     }
   }
 
+  /** Moves a Page straight from one member to another, after the same confirmation as a give. */
+  async function move(department: Department, from: DepartmentMember, pageId: number, to: DepartmentMember) {
+    const base = `/departments/${department.id}/members/${from.id}/pages/${pageId}`;
+    try {
+      const preview = await api<PageHandover>(`${base}/handover?to=${to.id}`);
+      confirmHandover(modal, preview, "Chuyển Page", () =>
+        act(() => api(`${base}/move`, "POST", { to_user_id: to.id }), "Đã chuyển Page"),
+      );
+    } catch (err) {
+      message.error(err instanceof ApiError ? err.message : String(err));
+    }
+  }
+
+  /** A Page box dropped on a member's free slot: given if the director held it, moved if another member did. */
+  function dropPage(department: Department, to: DepartmentMember, dragged: DraggedPage) {
+    if (dragged.holderId === null) return void give(department, to, dragged.pageId);
+    const from = department.members.find((member) => member.id === dragged.holderId);
+    if (from && from.id !== to.id) void move(department, from, dragged.pageId, to);
+  }
+
   function rename(department: Department, member: DepartmentMember, connection: DepartmentConnection) {
     let label = connection.label;
     modal.confirm({
@@ -275,6 +295,7 @@ export default function MusePage() {
                 onAddMember={() => setAdding(department)}
                 onGive={(member) => setGiving({ department, member })}
                 onRecall={(member, page) => void recall(department, member, page)}
+                onDropPage={(member, dragged) => dropPage(department, member, dragged)}
                 onAssign={setAssigning}
                 onRename={(member, connection) => rename(department, member, connection)}
                 onRemove={(member) => remove(department, member)}
@@ -946,7 +967,14 @@ function FreePages({
       <Row gutter={[12, 12]}>
         {pages.map((page) => (
           <Col key={page.id} xs={24} md={12} xl={8}>
-            <Card size="small">
+            <Card
+              size="small"
+              hoverable
+              draggable
+              data-testid={`muse-free-page-${page.id}`}
+              onDragStart={(event) => dragPage(event, { pageId: page.id, holderId: null })}
+              style={{ cursor: "grab" }}
+            >
               <Flex align="center" gap={10}>
                 <Avatar src={page.picture_url ?? undefined}>{page.name.slice(0, 1)}</Avatar>
                 <div style={{ flex: 1, minWidth: 0 }}>

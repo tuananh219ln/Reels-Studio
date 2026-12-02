@@ -26,6 +26,5 @@ numbers. Builds on [2026-12-02-departments](2026-12-02-departments.md) and
 
 ## Not done
 
-- Dragging a Page box onto a chair's "Gán Page" slot (optional in the request).
-- Moving a Page from one member straight to another: recall, then give.
+- (Both listed here at first were built the same day: [2026-12-02-muse-move-page](2026-12-02-muse-move-page.md).)
 - The director's own "Muse" connection is read by `app == "Muse"`; other assistants of the director are not drawn.

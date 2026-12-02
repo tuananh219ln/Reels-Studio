@@ -10,7 +10,7 @@ import {
 import { CrownFilled, MoreOutlined, PlusOutlined } from "@ant-design/icons";
 import { Avatar, Badge, Button, Dropdown, Flex, Tooltip, Typography } from "antd";
 import Link from "next/link";
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 
 /** The department seen from above (docs/decisions/2026-12-02-muse-org-chart.md): the director on top with their own
  * assistant, a branch to a chair for each member, two Page boxes under each chair, and empty chairs. */
@@ -24,6 +24,24 @@ const TOKEN: Record<DepartmentPage["token"], { status: "success" | "error" | "de
   error: { status: "error", text: "Token lỗi" },
   unchecked: { status: "default", text: "Chưa kiểm tra token" },
 };
+
+/** What a dragged Page box carries: the Page and who holds it (null: the director). Read by "Gán Page" slots. */
+export const PAGE_DRAG = "application/x-muse-page";
+export type DraggedPage = { pageId: number; holderId: number | null };
+
+export function dragPage(event: DragEvent, page: DraggedPage) {
+  event.dataTransfer.setData(PAGE_DRAG, JSON.stringify(page));
+  event.dataTransfer.effectAllowed = "move";
+}
+
+function readDrag(event: DragEvent): DraggedPage | null {
+  try {
+    const parsed = JSON.parse(event.dataTransfer.getData(PAGE_DRAG)) as DraggedPage;
+    return typeof parsed.pageId === "number" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 const box: CSSProperties = { background: "#fff", border: `1px solid ${BORDER}`, borderRadius: 16 };
 
@@ -77,6 +95,8 @@ export type OrgChartProps = {
   onAddMember: () => void;
   onGive: (member: DepartmentMember) => void;
   onRecall: (member: DepartmentMember, page: { id: number; name: string }) => void;
+  /** A Page dropped on a free slot of `member` (from the director's Pages or another member's seat). */
+  onDropPage: (member: DepartmentMember, dragged: DraggedPage) => void;
   onAssign: (member: DepartmentMember) => void;
   onRename: (member: DepartmentMember, connection: DepartmentConnection) => void;
   onRemove: (member: DepartmentMember) => void;
@@ -87,6 +107,7 @@ export default function OrgChart({
   onAddMember,
   onGive,
   onRecall,
+  onDropPage,
   onAssign,
   onRename,
   onRemove,
@@ -114,6 +135,11 @@ export default function OrgChart({
                   limit={department.page_limit}
                   onGive={() => onGive(member)}
                   onRecall={(page) => onRecall(member, page)}
+                  others={department.members.filter(
+                    (other) => other.id !== member.id && other.pages.length < department.page_limit,
+                  )}
+                  onDropPage={(dragged) => onDropPage(member, dragged)}
+                  onMove={(page, to) => onDropPage(to, { pageId: page.id, holderId: member.id })}
                   onAssign={() => onAssign(member)}
                   onRename={(connection) => onRename(member, connection)}
                   onRemove={() => onRemove(member)}
@@ -241,6 +267,9 @@ function Seat({
   limit,
   onGive,
   onRecall,
+  others,
+  onDropPage,
+  onMove,
   onAssign,
   onRename,
   onRemove,
@@ -249,6 +278,10 @@ function Seat({
   limit: number;
   onGive: () => void;
   onRecall: (page: { id: number; name: string }) => void;
+  /** The other members with room for one more Page: where a Page box can be moved to. */
+  others: DepartmentMember[];
+  onDropPage: (dragged: DraggedPage) => void;
+  onMove: (page: { id: number; name: string }, to: DepartmentMember) => void;
   onAssign: () => void;
   onRename: (connection: DepartmentConnection) => void;
   onRemove: () => void;
@@ -306,18 +339,16 @@ function Seat({
       <Flex vertical gap={8}>
         {Array.from({ length: limit }, (_, slot) => member.pages[slot]).map((page, slot) =>
           page ? (
-            <PageBox key={page.id} page={page} onRecall={() => onRecall(page)} />
+            <PageBox
+              key={page.id}
+              page={page}
+              holderId={member.id}
+              others={others}
+              onRecall={() => onRecall(page)}
+              onMove={(to) => onMove(page, to)}
+            />
           ) : (
-            <Button
-              key={`slot-${slot}`}
-              block
-              type="dashed"
-              icon={<PlusOutlined />}
-              style={{ minHeight: 44 }}
-              onClick={onGive}
-            >
-              Gán Page {slot + 1}
-            </Button>
+            <DropSlot key={`slot-${slot}`} label={`Gán Page ${slot + 1}`} onGive={onGive} onDropPage={onDropPage} />
           ),
         )}
       </Flex>
@@ -325,9 +356,76 @@ function Seat({
   );
 }
 
-function PageBox({ page, onRecall }: { page: DepartmentPage; onRecall: () => void }) {
+/** A free "Gán Page" slot: a click opens the picker; a Page box dropped on it asks to give or move that Page here. */
+function DropSlot({
+  label,
+  onGive,
+  onDropPage,
+}: {
+  label: string;
+  onGive: () => void;
+  onDropPage: (dragged: DraggedPage) => void;
+}) {
+  const [over, setOver] = useState(false);
   return (
-    <Flex align="center" gap={8} style={{ ...box, borderRadius: 12, padding: "6px 4px 6px 10px", minHeight: 44 }}>
+    <div
+      data-testid="muse-drop-slot"
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes(PAGE_DRAG)) return;
+        event.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        setOver(false);
+        const dragged = readDrag(event);
+        if (dragged) onDropPage(dragged);
+      }}
+    >
+      <Button
+        block
+        type="dashed"
+        icon={<PlusOutlined />}
+        style={{ minHeight: 44, borderColor: over ? ACCENT : undefined, background: over ? "#FFF7ED" : undefined }}
+        onClick={onGive}
+      >
+        {over ? "Thả Page vào đây" : label}
+      </Button>
+    </div>
+  );
+}
+
+function PageBox({
+  page,
+  holderId,
+  others,
+  onRecall,
+  onMove,
+}: {
+  page: DepartmentPage;
+  holderId: number;
+  others: DepartmentMember[];
+  onRecall: () => void;
+  onMove: (to: DepartmentMember) => void;
+}) {
+  const items = [
+    { key: "recall", label: "Thu hồi", onClick: onRecall },
+    ...others.map((other) => ({
+      key: `move-${other.id}`,
+      label: `Chuyển cho ${other.name}`,
+      onClick: () => onMove(other),
+    })),
+  ];
+  return (
+    <Flex
+      align="center"
+      gap={8}
+      draggable
+      data-testid={`muse-page-box-${page.id}`}
+      onDragStart={(event) => dragPage(event, { pageId: page.id, holderId })}
+      style={{ ...box, borderRadius: 12, padding: "6px 4px 6px 10px", minHeight: 44, cursor: "grab" }}
+    >
       <Avatar size={28} src={page.picture_url ?? undefined}>
         {page.name.slice(0, 1)}
       </Avatar>
@@ -337,7 +435,7 @@ function PageBox({ page, onRecall }: { page: DepartmentPage; onRecall: () => voi
       <Tooltip title={page.token_error ?? TOKEN[page.token].text}>
         <Badge status={TOKEN[page.token].status} aria-label={TOKEN[page.token].text} />
       </Tooltip>
-      <Dropdown menu={{ items: [{ key: "recall", label: "Thu hồi", onClick: onRecall }] }} trigger={["click"]}>
+      <Dropdown menu={{ items }} trigger={["click"]}>
         <Button type="text" aria-label={`Tuỳ chọn Page ${page.name}`} icon={<MoreOutlined />} />
       </Dropdown>
     </Flex>

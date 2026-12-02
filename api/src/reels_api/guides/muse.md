@@ -11,8 +11,10 @@ Màn **Muse** là phòng của giám đốc: mỗi nhân viên (muse) một gh�
 - Tên phòng sửa được bằng biểu tượng bút cạnh tên. **Tạo phòng** nằm trong menu ⋯ khi phòng đã có.
 - **Tạo phòng:** bấm **Tạo phòng**, đặt tên. Quyền giám đốc do chủ tool đặt cho một tài khoản bằng lệnh `python -m reels_api set-director <email>`.
 - **Thêm nhân viên:** bấm **Thêm nhân viên**, nhập email, tên và mật khẩu tạm (gửi cho họ, họ đổi ở lần đăng nhập đầu).
-- **Gán Page:** bấm **Gán Page** trên thẻ, chọn Page trong nhóm **Page của bạn** (Page bạn đang sở hữu) hoặc **Chưa có chủ**. Mỗi nhân viên có tối đa **2 Page**; đủ 2 thì nút mờ đi. Page của nhân viên khác thì **Thu hồi** trước rồi mới gán lại.
+- **Gán Page:** bấm **Gán Page** trên thẻ, chọn Page trong nhóm **Page của bạn** (Page bạn đang sở hữu) hoặc **Chưa có chủ**. Mỗi nhân viên có tối đa **2 Page**; đủ 2 thì nút mờ đi. Page của nhân viên khác thì **Chuyển** thẳng (bên dưới) hoặc **Thu hồi** trước rồi mới gán lại.
 - **Thu hồi:** bấm **Thu hồi** cạnh Page trên thẻ nhân viên, Page về lại tài khoản của bạn.
+- **Chuyển Page giữa hai nhân viên:** bấm ⋯ cạnh Page, chọn **Chuyển cho …** (chỉ hiện người còn chỗ). Hộp xác nhận hiện như khi gán Page; liên kết Shopee, TikTok, YouTube của người cũ gỡ khỏi Page, người mới tự chọn lại.
+- **Kéo thả (sơ đồ):** kéo Page của bạn (mục **Page của giám đốc chưa giao**) hoặc Page của một nhân viên thả vào ô **Gán Page** còn trống của nhân viên khác. Thả xong vẫn hiện hộp xác nhận, bấm Không là Page ở nguyên chỗ cũ.
 - **Hộp xác nhận** hiện trước khi gán hoặc thu hồi:
   - **Đi theo Page:** token Facebook, nhóm chủ đề, giờ đăng, bộ bình luận, liên kết Instagram, logo. Bài đã hẹn và video trong hàng chờ giữ nguyên lịch.
   - **Ở lại với người cũ:** các video, bài và số liệu họ đã làm (thẻ chỉ đếm video của người đó). Tài khoản **Shopee, TikTok và kênh YouTube** gắn với Page bị gỡ vì là của chủ cũ; chủ mới tự chọn lại của mình.
