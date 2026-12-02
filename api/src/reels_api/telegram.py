@@ -28,7 +28,7 @@ from sqlalchemy import delete, exists, func, select
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import aliased, sessionmaker
 
-from . import config, media_cleanup, page_queue, plans, review
+from . import config, media_cleanup, page_queue, plans, review, stock_owner
 from .analytics import VIETNAM
 from .errors import ApiError
 from .models import (
@@ -499,13 +499,13 @@ def _spam_blocks(db: DbSession, users: dict[int, User], at: datetime) -> int:
         .where(
             CommentReplyLog.facebook_code == 368,
             CommentReplyLog.created_at >= at - WINDOW,
-            Fanpage.owner_id.in_(users),
+            stock_owner.sql(Fanpage.owner_id).in_(users),
         )
         .order_by(CommentReplyLog.id)
     ).all()
     added = 0
     for call, page in rows:
-        user = users[page.owner_id]
+        user = users[stock_owner.of_page(page)]
         if call.created_at < user.telegram_linked_at:
             continue
         text = (
@@ -521,7 +521,7 @@ def _connections(db: DbSession, users: dict[int, User]) -> int:
     for page in db.scalars(select(Fanpage).where(Fanpage.active.is_(True), Fanpage.check_error.is_not(None))):
         broken.append(
             (
-                page.owner_id or page.updated_by_id,
+                stock_owner.of_page(page) or page.updated_by_id,
                 f"conn:fanpage:{page.id}",
                 f"🔌 <b>Fanpage {html.escape(page.name)} mất kết nối</b>\n{html.escape(page.check_error[:300])}\n"
                 "Vào trang Fanpage để kết nối lại, không thì bài hẹn giờ của Page này có thể không đăng được.",
@@ -606,7 +606,7 @@ def reminder_lines(db: DbSession, user: User, at: datetime) -> list[str]:
         )
     pages = db.scalars(
         select(Fanpage)
-        .where(Fanpage.owner_id == user.id, Fanpage.active.is_(True), Fanpage.check_error.is_(None))
+        .where(stock_owner.acts_on(user.id), Fanpage.active.is_(True), Fanpage.check_error.is_(None))
         .order_by(Fanpage.name)
     ).all()
     for page in pages:

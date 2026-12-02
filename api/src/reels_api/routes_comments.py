@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import joinedload
 
-from . import articles, comments_inbox, facebook
+from . import articles, comments_inbox, facebook, stock_owner
 from .db import get_db
 from .models import Article, Fanpage, PageComment, Publication, Session, Video
 from .sessions import current_member
@@ -79,7 +79,7 @@ def list_comments(
         mine = (
             select(Publication.id)
             .outerjoin(Fanpage, Fanpage.id == Publication.fanpage_id)
-            .where((Publication.created_by_id == me.user_id) | (Fanpage.owner_id == me.user_id))
+            .where((Publication.created_by_id == me.user_id) | stock_owner.acts_on(me.user_id))
         )
         query = query.where(PageComment.publication_id.in_(mine))
     if state == "open":

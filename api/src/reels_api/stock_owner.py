@@ -4,7 +4,7 @@ A member of a department is a "muse": the director is the real person who earns 
 muse takes its products and affiliate accounts from the department's director, and the director may act on it as its
 owner. A Page of anyone else is unchanged: its owner's stock."""
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import object_session
 
 from .models import Department, Fanpage, User
@@ -43,3 +43,8 @@ def sql(user_id_column):
         .scalar_subquery()
     )
     return func.coalesce(director, user_id_column)
+
+
+def acts_on(user_id: int, owner_column=Fanpage.owner_id):
+    """In a query: the Pages `user_id` acts on as owner (`may_act`), their own and a muse's under their direction."""
+    return or_(owner_column == user_id, sql(owner_column) == user_id)

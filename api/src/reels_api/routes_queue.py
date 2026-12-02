@@ -120,7 +120,7 @@ def _page_for(db: DbSession, video: Video, body: AddBody, me: Session) -> Fanpag
         raise ApiError(409, "no_topic", "Video chưa thuộc nhóm chủ đề nào, hãy chọn Page")
     mine = db.scalars(
         select(Fanpage)
-        .where(Fanpage.active, Fanpage.owner_id == me.user_id, Fanpage.knowledge_topic_id == topic.id)
+        .where(Fanpage.active, stock_owner.acts_on(me.user_id), Fanpage.knowledge_topic_id == topic.id)
         .order_by(Fanpage.id)
     ).all()
     if not mine:
@@ -144,7 +144,7 @@ def video_item(video_id: int, me: Session = Depends(current_member), db: DbSessi
     pages = (
         db.scalars(
             select(Fanpage).where(
-                Fanpage.active, Fanpage.owner_id == me.user_id, Fanpage.knowledge_topic_id == video.knowledge_topic_id
+                Fanpage.active, stock_owner.acts_on(me.user_id), Fanpage.knowledge_topic_id == video.knowledge_topic_id
             )
         ).all()
         if item is None and video is not None and video.knowledge_topic_id

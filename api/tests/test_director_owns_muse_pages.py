@@ -5,8 +5,9 @@ import pytest
 from conftest import client_for, login, make_user, make_video
 from test_article_posts import add_product
 from test_departments import URL, boss, director, make_department, new_muse, page  # noqa: F401  (fixtures)
+from test_telegram import bot, link, texts  # noqa: F401  (bot is a fixture)
 
-from reels_api import affiliate, ownership, product_owners, stock_owner
+from reels_api import affiliate, ownership, post_links, product_owners, stock_owner, telegram
 from reels_api.errors import ApiError
 from reels_api.models import AffiliateAccount, Fanpage, PageQueueItem, User, VideoAffiliateProduct
 
@@ -89,3 +90,31 @@ def test_a_page_given_back_and_forth_keeps_the_directors_accounts(boss, db, dire
     assert boss.delete(f"{URL}/{department['id']}/members/{member}/pages/{row.id}").status_code == 200
     db.refresh(row)
     assert (row.owner_id, row.shopee_account_id) == (director.id, account.id)
+
+
+def test_a_muses_broken_page_is_told_to_the_director_not_to_the_muse(boss, db, director, bot, storage):
+    department = make_department(boss)
+    muse = db.get(User, new_muse(boss, department["id"]))
+    link(db, director)
+    link(db, muse, chat=7002)
+    row = page(db, "708", "Page của muse", owner=muse)
+    row.check_error = "Token hết hạn"
+    db.commit()
+    assert telegram.collect(db) == 1
+    telegram.deliver(db, storage)
+    sent = bot.telegram_sent("sendMessage")
+    assert len(sent) == 1 and sent[0]["chat_id"] == 7001 and "Page của muse mất kết nối" in sent[0]["text"]
+
+
+def test_my_pages_for_posting_include_a_muses_page_for_the_director_only(boss, db, director):
+    department = make_department(boss)
+    muse = db.get(User, new_muse(boss, department["id"]))
+    own = page(db, "709", "Page của giám đốc", owner=director)
+    given = page(db, "710", "Page của muse", owner=muse)
+    stranger = make_user(db, email="ngoai@doi.vn", name="Người Ngoài")
+    page(db, "711", "Page của người ngoài", owner=stranger)
+    assert {row.id for row in post_links.my_pages(db, director.id)} == {own.id, given.id}
+    assert {row.id for row in post_links.my_pages(db, muse.id)} == {given.id}
+    assert {row.id for row in post_links.my_pages(db, stranger.id)} == {
+        row.id for row in db.query(Fanpage).filter_by(owner_id=stranger.id)
+    }

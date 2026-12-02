@@ -25,8 +25,10 @@ stock of a muse's Page is the director's.
 
 ## Not done
 
-- Lists that offer "my Pages" (the queue's automatic Page choice, video pickers, Telegram, comment tracker) still use the
-  owner, so a muse's Page is picked there by the muse, and by the director by choosing it. Widening them is a follow-up.
+- The lists that offer "my Pages" were widened in a follow-up (`stock_owner.acts_on`): the director now sees a muse's Page in
+  the queue's automatic Page choice, the Page a post is recorded on, "my groups", the comment lists and tracker, and the
+  Telegram day summary and low-queue notice. A muse's broken-token and spam-block notices go to the director, who is the
+  one who reads Telegram. `auto_approve` still picks the maker's own Pages (a muse's video goes to the muse's Page).
 - A member who leaves a department, or moves to another, changes the stock owner of their Pages and products without
   anything being cleared or listed; a person checks the "owner-mismatches" list.
 - Run in CI only: this machine has no Postgres, so the new and changed tests were written but not run here.
