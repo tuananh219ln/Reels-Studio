@@ -9,15 +9,18 @@ import {
 } from "@/lib/api";
 import { CrownFilled, MoreOutlined, PlusOutlined, RobotOutlined } from "@ant-design/icons";
 import { Avatar, Badge, Button, Dropdown, Flex, Tooltip, Typography } from "antd";
+import StatusText, { type StatusTone } from "@/components/StatusText";
+import { COLORS } from "@/app/theme";
 import Link from "next/link";
 import { useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 
 /** The department seen from above (docs/decisions/2026-12-02-muse-org-chart.md): the director on top with their own
  * assistant, a branch to a chair for each member, two Page boxes under each chair, and empty chairs. */
 
-const LINE = "#D2CFC8";
-const BORDER = "#E4E2DD";
-const ACCENT = "#C2410C";
+// The branches and the frame come from the app's palette (src/app/theme.ts), like every other screen.
+const LINE = COLORS.primaryBorder;
+const ACCENT = COLORS.primary;
+const AVATAR_FILL = `linear-gradient(135deg, ${COLORS.brandHover}, ${COLORS.brand})`;
 const SEAT_WIDTH = 216;
 const TOKEN: Record<DepartmentPage["token"], { status: "success" | "error" | "default"; text: string }> = {
   ok: { status: "success", text: "Token ổn" },
@@ -43,7 +46,7 @@ function readDrag(event: DragEvent): DraggedPage | null {
   }
 }
 
-const box: CSSProperties = { background: "#fff", border: `1px solid ${BORDER}`, borderRadius: 16 };
+const box: CSSProperties = { background: COLORS.surface, border: `1px solid ${COLORS.border}`, borderRadius: 16 };
 
 type Status = { tone: "ok" | "none" | "expired"; text: string };
 
@@ -66,27 +69,16 @@ export function connectionStatus(connection: DepartmentConnection | undefined, n
   };
 }
 
-const TONE: Record<Status["tone"], { color: string; background: string }> = {
-  ok: { color: "#166534", background: "#DCFCE7" },
-  none: { color: "#854D0E", background: "#FEF3C7" },
-  expired: { color: "#991B1B", background: "#FEE2E2" },
-};
+const STATUS_TONE: Record<Status["tone"], StatusTone> = { ok: "success", none: "warning", expired: "danger" };
 
-function StatusPill({ status }: { status: Status }) {
-  const tone = TONE[status.tone];
+/** The connection as a dot and a word (StatusText), with when it was last used on a second, quieter line. */
+function ConnectionStatus({ status }: { status: Status }) {
+  const [main, detail] = status.text.split(" · ");
   return (
-    <span
-      style={{
-        ...tone,
-        display: "inline-block",
-        borderRadius: 999,
-        padding: "2px 10px",
-        fontSize: 12,
-        lineHeight: "20px",
-      }}
-    >
-      ● {status.text}
-    </span>
+    <div>
+      <StatusText tone={STATUS_TONE[status.tone]}>{main}</StatusText>
+      {detail && <div style={{ fontSize: 12, color: COLORS.textSecondary, paddingLeft: 13 }}>{detail}</div>}
+    </div>
   );
 }
 
@@ -132,7 +124,7 @@ export default function OrgChart({
   return (
     <div
       data-testid="muse-chart"
-      style={{ ...box, padding: "24px 16px 28px", overflowX: "auto" }}
+      style={{ ...box, background: COLORS.muted, padding: "24px 16px 28px", overflowX: "auto" }}
       aria-label={`Sơ đồ phòng ${department.name}`}
     >
       <div style={{ minWidth: seats.length * (SEAT_WIDTH + 24), display: "flex", flexDirection: "column" }}>
@@ -166,11 +158,11 @@ export default function OrgChart({
                     width: "100%",
                     minHeight: 132,
                     marginTop: 28,
-                    border: `2px dashed ${LINE}`,
+                    border: `2px dashed ${COLORS.border}`,
                     borderRadius: 16,
                     background: "transparent",
                     cursor: "pointer",
-                    color: "#6B6760",
+                    color: COLORS.textSecondary,
                     font: "inherit",
                   }}
                 >
@@ -226,8 +218,9 @@ function DirectorRow({
       <div
         data-testid="muse-director"
         style={{
-          background: "#16181D",
-          color: "#fff",
+          background: COLORS.primaryBg,
+          border: `1px solid ${COLORS.primaryBorder}`,
+          color: COLORS.text,
           borderRadius: 20,
           padding: "16px 20px",
           width: 260,
@@ -243,14 +236,14 @@ function DirectorRow({
             type="text"
             aria-label="Thêm tuỳ chọn cho giám đốc"
             icon={<MoreOutlined />}
-            style={{ position: "absolute", top: 4, right: 4, width: 44, height: 44, color: "#fff" }}
+            style={{ position: "absolute", top: 4, right: 4, width: 44, height: 44 }}
           />
         </Dropdown>
         <div style={{ position: "relative", display: "inline-block" }}>
           <Avatar
             size={52}
             src={director.avatar_url ?? undefined}
-            style={{ background: "linear-gradient(135deg,#FB923C,#C2410C)", color: "#fff" }}
+            style={{ background: AVATAR_FILL, color: COLORS.brandInk }}
           >
             {director.initial}
           </Avatar>
@@ -261,14 +254,14 @@ function DirectorRow({
               top: -14,
               left: "50%",
               transform: "translateX(-50%)",
-              color: "#FACC15",
+              color: COLORS.warning,
               fontSize: 20,
             }}
           />
         </div>
-        <div style={{ fontSize: 11, letterSpacing: 1, color: "#FDBA74", marginTop: 6 }}>GIÁM ĐỐC</div>
+        <div style={{ fontSize: 11, letterSpacing: 1, color: ACCENT, marginTop: 6 }}>GIÁM ĐỐC</div>
         <div style={{ fontWeight: 600 }}>{director.name}</div>
-        <div style={{ fontSize: 12, color: "#B8B5AE" }}>{director.email}</div>
+        <div style={{ fontSize: 12, color: COLORS.textSecondary }}>{director.email}</div>
         <Flex gap={6} justify="center" wrap style={{ marginTop: 8 }}>
           <Chip>{director.pages ?? 0} Page đang giữ</Chip>
           <Chip>{department.members.length} nhân viên</Chip>
@@ -291,14 +284,14 @@ function DirectorRow({
           size={40}
           src={director.assistant_avatar_url ?? undefined}
           icon={<RobotOutlined />}
-          style={{ background: "linear-gradient(135deg,#FB923C,#C2410C)", color: "#fff" }}
+          style={{ background: AVATAR_FILL, color: COLORS.brandInk }}
         />
-        <div style={{ fontSize: 11, letterSpacing: 1, color: "#6B6760" }}>TRỢ LÝ RIÊNG</div>
+        <div style={{ fontSize: 11, letterSpacing: 1, color: COLORS.textSecondary }}>TRỢ LÝ RIÊNG</div>
         <Typography.Text strong ellipsis style={{ display: "block" }}>
           {latest ? latest.label || latest.app : "Muse của bạn"}
           {assistants.length > 1 && <span style={{ fontWeight: 400 }}> +{assistants.length - 1}</span>}
         </Typography.Text>
-        <StatusPill status={connectionStatus(latest)} />
+        <ConnectionStatus status={connectionStatus(latest)} />
         {!latest && (
           <div style={{ marginTop: 4 }}>
             <Link href="/settings/mcp">Cách kết nối</Link>
@@ -311,7 +304,17 @@ function DirectorRow({
 
 function Chip({ children }: { children: ReactNode }) {
   return (
-    <span style={{ background: "#2A2D35", borderRadius: 999, padding: "2px 10px", fontSize: 12 }}>{children}</span>
+    <span
+      style={{
+        background: COLORS.surface,
+        border: `1px solid ${COLORS.border}`,
+        borderRadius: 999,
+        padding: "2px 10px",
+        fontSize: 12,
+      }}
+    >
+      {children}
+    </span>
   );
 }
 
@@ -351,7 +354,7 @@ function Seat({
   ];
   return (
     <div data-testid={`muse-seat-${member.id}`} style={{ marginTop: 28 }}>
-      <div style={{ ...box, borderColor: ACCENT, borderWidth: 2, padding: 14, position: "relative" }}>
+      <div style={{ ...box, borderTop: `3px solid ${ACCENT}`, padding: 14, position: "relative" }}>
         <Dropdown menu={{ items: menu }} trigger={["click"]}>
           <Button
             type="text"
@@ -360,7 +363,7 @@ function Seat({
             style={{ position: "absolute", top: 4, right: 4, width: 44, height: 44 }}
           />
         </Dropdown>
-        <Avatar src={member.avatar_url ?? undefined} style={{ background: ACCENT, color: "#fff" }}>
+        <Avatar src={member.avatar_url ?? undefined} style={{ background: ACCENT, color: COLORS.brandInk }}>
           {member.initial}
         </Avatar>
         <div style={{ fontSize: 11, letterSpacing: 1, color: ACCENT }}>NHÂN VIÊN</div>
@@ -371,7 +374,7 @@ function Seat({
           {member.email}
         </Typography.Text>
         <div style={{ margin: "8px 0 4px" }}>
-          <StatusPill status={status} />
+          <ConnectionStatus status={status} />
           {status.tone === "none" && (
             <>
               {" "}
@@ -385,7 +388,7 @@ function Seat({
           {member.videos.made} làm · {member.videos.scheduled} hẹn · {member.videos.published} đăng
         </div>
         {pending + doing + done > 0 && (
-          <div style={{ fontSize: 12, color: "#6B6760" }}>
+          <div style={{ fontSize: 12, color: COLORS.textSecondary }}>
             Việc: {pending} chờ · {doing} đang làm · {done} xong
           </div>
         )}
@@ -445,7 +448,11 @@ function DropSlot({
         block
         type="dashed"
         icon={<PlusOutlined />}
-        style={{ minHeight: 44, borderColor: over ? ACCENT : undefined, background: over ? "#FFF7ED" : undefined }}
+        style={{
+          minHeight: 44,
+          borderColor: over ? ACCENT : undefined,
+          background: over ? COLORS.primaryBg : undefined,
+        }}
         onClick={onGive}
       >
         {over ? "Thả Page vào đây" : label}
