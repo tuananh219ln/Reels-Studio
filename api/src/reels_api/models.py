@@ -79,6 +79,8 @@ class User(Base):
     # makes and runs departments. The department the member works in, if any: one at most.
     is_director: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), index=True)
+    # The member's picture (migration 0158, docs/decisions/2026-12-02-member-avatar.md): a storage key, null for none.
+    avatar_key: Mapped[str | None] = mapped_column(Text)
 
     sessions: Mapped[list["Session"]] = relationship(back_populates="user")
 

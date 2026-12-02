@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
-from . import edit_log
+from . import avatars, edit_log
 from .db import get_db
 from .errors import ApiError
 from .models import EditLog, EditTemplate, Fanpage, KnowledgeTopic, Session, TopicPlanItem, User
@@ -72,6 +72,7 @@ def _user_payload(user: User, active_sessions: int, me: Session, last: EditLog |
         "email": user.email,
         "name": user.name,
         "initial": avatar_initial(user.name),
+        "avatar_url": avatars.url(user),
         "is_active": user.is_active,
         "last_login_at": user.last_login_at.isoformat() if user.last_login_at else None,
         "active_sessions": active_sessions,

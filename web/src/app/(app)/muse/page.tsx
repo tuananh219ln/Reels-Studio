@@ -3,13 +3,14 @@
 import EmptyState from "@/components/EmptyState";
 import FormDrawer from "@/components/FormDrawer";
 import GuideButton from "@/components/GuideButton";
-import OrgChart, { dragPage, type DraggedPage } from "@/components/muse/OrgChart";
+import OrgChart, { dragPage, type DraggedPage, type Person } from "@/components/muse/OrgChart";
 import PageHeader from "@/components/PageHeader";
 import UserAvatar from "@/components/UserAvatar";
 import {
   ApiError,
   api,
   formatDateTime,
+  upload,
   type Department,
   type DepartmentConnection,
   type DepartmentPage,
@@ -88,6 +89,7 @@ export default function MusePage() {
   const [seating, setSeating] = useState<Department | null>(null);
   const wide = Grid.useBreakpoint().md ?? true;
   const [assigning, setAssigning] = useState<DepartmentMember | null>(null);
+  const [profile, setProfile] = useState<{ department: Department; person: Person } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -292,6 +294,7 @@ export default function MusePage() {
             <>
               <OrgChart
                 department={department}
+                onEditProfile={(person) => setProfile({ department, person })}
                 onAddMember={() => setAdding(department)}
                 onGive={(member) => setGiving({ department, member })}
                 onRecall={(member, page) => void recall(department, member, page)}
@@ -313,6 +316,7 @@ export default function MusePage() {
                     onGive={() => setGiving({ department, member })}
                     onRecall={(page) => void recall(department, member, page)}
                     onAssign={() => setAssigning(member)}
+                    onEdit={() => setProfile({ department, person: member })}
                     onRename={(connectionId, label) =>
                       act(
                         () =>
@@ -351,6 +355,14 @@ export default function MusePage() {
         onClose={() => setAssigning(null)}
         onDone={async () => {
           setAssigning(null);
+          await load();
+        }}
+      />
+      <ProfileModal
+        target={profile}
+        onClose={() => setProfile(null)}
+        onDone={async () => {
+          setProfile(null);
           await load();
         }}
       />
@@ -395,6 +407,7 @@ function MemberCard({
   onGive,
   onRecall,
   onAssign,
+  onEdit,
   onRename,
   onRemove,
 }: {
@@ -404,6 +417,7 @@ function MemberCard({
   onGive: () => void;
   onRecall: (page: { id: number; name: string }) => void;
   onAssign: () => void;
+  onEdit: () => void;
   onRename: (connectionId: number, label: string) => void;
   onRemove: () => void;
 }) {
@@ -419,7 +433,7 @@ function MemberCard({
       data-testid={`muse-card-${member.id}`}
       title={
         <Flex align="center" gap={10}>
-          <UserAvatar initial={member.initial} />
+          <UserAvatar initial={member.initial} src={member.avatar_url} />
           <div>
             <div>{member.name}</div>
             <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>
@@ -432,7 +446,12 @@ function MemberCard({
         director && (
           <Dropdown
             trigger={["click"]}
-            menu={{ items: [{ key: "remove", label: "Bớt khỏi phòng", danger: true, onClick: onRemove }] }}
+            menu={{
+              items: [
+                { key: "edit", label: "Sửa tên và ảnh", onClick: onEdit },
+                { key: "remove", label: "Bớt khỏi phòng", danger: true, onClick: onRemove },
+              ],
+            }}
           >
             <Button type="text" aria-label={`Thêm tuỳ chọn cho ${member.name}`} icon={<MoreOutlined />} />
           </Dropdown>
@@ -601,6 +620,118 @@ const pageOption = (page: Fanpage) => ({ value: page.id, label: page.name });
 
 /** The confirmation before a Page changes hands: what goes with it, what stays, and the videos whose products no longer
  * fit its new owner (docs/decisions/2026-12-02-director-moves-pages.md). */
+/** "Sửa tên và ảnh" of a member or of the director (docs/decisions/2026-12-02-member-avatar.md): the name, and a picture
+ * chosen from the computer (cut to a square on the server) or taken off. */
+function ProfileModal({
+  target,
+  onClose,
+  onDone,
+}: {
+  target: { department: Department; person: Person } | null;
+  onClose: () => void;
+  onDone: () => Promise<void>;
+}) {
+  const { message } = App.useApp();
+  const [name, setName] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<string | null>(null);
+  const person = target?.person;
+  const id = person?.id;
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the box opens on a person: start from their own name
+    setName(person?.name ?? "");
+    setFile(null);
+    setRemoving(false);
+  }, [id, person?.name]);
+
+  useEffect(() => {
+    if (!file) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- no file chosen: no preview
+      setPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  async function save() {
+    if (!target || !person) return;
+    const base = `/departments/${target.department.id}/members/${person.id}`;
+    setBusy(true);
+    try {
+      if (name.trim() && name.trim() !== person.name) await api(base, "PATCH", { name });
+      if (file) await upload(`${base}/avatar`, file);
+      else if (removing) await api(`${base}/avatar`, "DELETE");
+      message.success("Đã lưu hồ sơ");
+      await onDone();
+    } catch (err) {
+      message.error(err instanceof ApiError ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const shown = removing && !file ? null : (preview ?? person?.avatar_url ?? null);
+  return (
+    <Modal
+      open={target !== null}
+      title="Sửa tên và ảnh"
+      okText="Lưu"
+      cancelText="Không"
+      confirmLoading={busy}
+      okButtonProps={{ disabled: !name.trim() }}
+      onOk={() => void save()}
+      onCancel={onClose}
+      destroyOnHidden
+    >
+      <Flex vertical gap={16} data-testid="profile-modal">
+        <Flex align="center" gap={16}>
+          <UserAvatar initial={person?.initial ?? ""} src={shown} size={72} />
+          <Flex vertical gap={8}>
+            <Button onClick={() => document.getElementById("profile-file")?.click()}>Chọn ảnh từ máy</Button>
+            {(person?.avatar_url || file) && !removing && (
+              <Button
+                type="link"
+                danger
+                style={{ padding: 0 }}
+                onClick={() => {
+                  setFile(null);
+                  setRemoving(true);
+                }}
+              >
+                Bỏ ảnh
+              </Button>
+            )}
+            <input
+              id="profile-file"
+              data-testid="profile-file"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              hidden
+              onChange={(event) => {
+                setFile(event.target.files?.[0] ?? null);
+                setRemoving(false);
+                event.target.value = "";
+              }}
+            />
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              JPG, PNG hoặc WebP, tối đa 5 MB. Ảnh được cắt vuông ở giữa.
+            </Typography.Text>
+          </Flex>
+        </Flex>
+        <div>
+          <Typography.Text strong>Tên</Typography.Text>
+          <Input value={name} maxLength={60} onChange={(event) => setName(event.target.value)} />
+        </div>
+      </Flex>
+    </Modal>
+  );
+}
+
 function confirmHandover(
   modal: ReturnType<typeof App.useApp>["modal"],
   preview: PageHandover,
