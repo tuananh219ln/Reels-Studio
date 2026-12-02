@@ -3,6 +3,7 @@
 import EmptyState from "@/components/EmptyState";
 import FormDrawer from "@/components/FormDrawer";
 import GuideButton from "@/components/GuideButton";
+import OrgChart from "@/components/muse/OrgChart";
 import PageHeader from "@/components/PageHeader";
 import UserAvatar from "@/components/UserAvatar";
 import {
@@ -10,6 +11,8 @@ import {
   api,
   formatDateTime,
   type Department,
+  type DepartmentConnection,
+  type DepartmentPage,
   type DepartmentMember,
   type DepartmentPageRow,
   type Departments,
@@ -20,22 +23,27 @@ import {
   type MuseTaskStatus,
 } from "@/lib/api";
 import { usePolling } from "@/lib/polling";
-import { PlusOutlined } from "@ant-design/icons";
+import { EditOutlined, MoreOutlined, PlusOutlined } from "@ant-design/icons";
 import {
   App,
+  Avatar,
   Badge,
   Button,
   Card,
   Col,
+  Dropdown,
   Flex,
   Form,
+  Grid,
   Input,
   InputNumber,
+  Modal,
   Progress,
   Row,
   Segmented,
   Select,
   Space,
+  Statistic,
   Table,
   Tag,
   Tooltip,
@@ -76,7 +84,9 @@ export default function MusePage() {
   const [naming, setNaming] = useState(false);
   const [tasks, setTasks] = useState<MuseTask[]>([]);
   const [maps, setMaps] = useState<Record<number, DepartmentPageRow[]>>({});
-  const [view, setView] = useState<"muse" | "pages">("muse");
+  const [view, setView] = useState<"chart" | "muse" | "pages">("chart");
+  const [seating, setSeating] = useState<Department | null>(null);
+  const wide = Grid.useBreakpoint().md ?? true;
   const [assigning, setAssigning] = useState<DepartmentMember | null>(null);
 
   const load = useCallback(async () => {
@@ -124,6 +134,49 @@ export default function MusePage() {
     }
   }
 
+  /** Reads what the move does, asks, and only then gives the Page (a drawer, the chart and the free Pages all use it). */
+  async function give(department: Department, member: DepartmentMember, pageId: number, after?: () => void) {
+    const base = `/departments/${department.id}/members/${member.id}/pages`;
+    try {
+      const preview = await api<PageHandover>(`${base}/${pageId}/handover`);
+      confirmHandover(modal, preview, "Gán Page", () =>
+        act(() => api(base, "POST", { fanpage_id: pageId }), "Đã gán Page").then(after),
+      );
+    } catch (err) {
+      message.error(err instanceof ApiError ? err.message : String(err));
+    }
+  }
+
+  function rename(department: Department, member: DepartmentMember, connection: DepartmentConnection) {
+    let label = connection.label;
+    modal.confirm({
+      title: "Đổi tên kết nối",
+      content: <Input defaultValue={label} maxLength={60} onChange={(e) => (label = e.target.value)} />,
+      okText: "Lưu",
+      cancelText: "Không",
+      onOk: () =>
+        act(
+          () =>
+            api(`/departments/${department.id}/members/${member.id}/connections/${connection.id}`, "PATCH", { label }),
+          "Đã đổi tên kết nối",
+        ),
+    });
+  }
+
+  function remove(department: Department, member: DepartmentMember) {
+    modal.confirm({
+      title: `Bớt ${member.name} khỏi phòng?`,
+      content: "Page và video của họ vẫn giữ nguyên.",
+      okText: "Bớt khỏi phòng",
+      okButtonProps: { danger: true },
+      cancelText: "Không",
+      onOk: () => act(() => api(`/departments/${department.id}/members/${member.id}`, "DELETE"), "Đã bớt khỏi phòng"),
+    });
+  }
+
+  const director = data?.is_director ?? false;
+  const mode = view === "chart" && !(director && wide) ? "muse" : view;
+
   return (
     <>
       <PageHeader
@@ -132,10 +185,18 @@ export default function MusePage() {
         actions={
           <>
             <GuideButton screen="muse" />
-            {data?.is_director && (
+            {director && data && data.departments.length === 0 && (
               <Button type="primary" icon={<PlusOutlined />} onClick={() => setNaming(true)}>
                 Tạo phòng
               </Button>
+            )}
+            {director && data && data.departments.length > 0 && (
+              <Dropdown
+                trigger={["click"]}
+                menu={{ items: [{ key: "new", label: "Tạo phòng", onClick: () => setNaming(true) }] }}
+              >
+                <Button aria-label="Thêm tuỳ chọn" icon={<MoreOutlined />} />
+              </Dropdown>
             )}
           </>
         }
@@ -143,11 +204,12 @@ export default function MusePage() {
       {data && data.departments.length > 0 && (
         <Segmented
           style={{ marginBottom: 16 }}
-          value={view}
+          value={mode}
           onChange={setView}
           options={[
-            { value: "muse", label: "Theo muse" },
-            { value: "pages", label: "Theo Page" },
+            ...(director && wide ? [{ value: "chart" as const, label: "Sơ đồ" }] : []),
+            { value: "muse" as const, label: "Danh sách" },
+            { value: "pages" as const, label: "Theo Page" },
           ]}
         />
       )}
@@ -161,17 +223,64 @@ export default function MusePage() {
       {data?.departments.map((department) => (
         <section key={department.id} style={{ marginBottom: 28 }}>
           <Flex align="center" justify="space-between" wrap gap={8} style={{ marginBottom: 12 }}>
-            <Typography.Title level={4} style={{ margin: 0 }}>
-              {department.name}
-            </Typography.Title>
-            {data.is_director && (
-              <Button icon={<PlusOutlined />} onClick={() => setAdding(department)}>
-                Thêm nhân viên
-              </Button>
+            <div>
+              {director && (
+                <Typography.Text type="secondary" style={{ fontSize: 12, letterSpacing: 1 }}>
+                  SƠ ĐỒ PHÒNG
+                </Typography.Text>
+              )}
+              <Typography.Title
+                level={3}
+                style={{ margin: 0 }}
+                editable={
+                  director
+                    ? {
+                        icon: <EditOutlined aria-label="Đổi tên phòng" />,
+                        tooltip: "Đổi tên phòng",
+                        onChange: (name) =>
+                          name.trim() && name !== department.name
+                            ? void act(
+                                () => api(`/departments/${department.id}`, "PATCH", { name }),
+                                "Đã đổi tên phòng",
+                              )
+                            : undefined,
+                      }
+                    : false
+                }
+              >
+                {department.name}
+              </Typography.Title>
+              {!director && department.director && (
+                <Typography.Text type="secondary">Giám đốc: {department.director.name}</Typography.Text>
+              )}
+            </div>
+            {director && (
+              <Space wrap>
+                <Button onClick={() => setSeating(department)}>
+                  Số ghế: {department.members.length}/{department.seats}
+                </Button>
+                <Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding(department)}>
+                  Thêm nhân viên
+                </Button>
+              </Space>
             )}
           </Flex>
-          {view === "pages" ? (
+          {director && department.totals && mode !== "pages" && <Totals department={department} />}
+          {mode === "pages" ? (
             <PageMap rows={maps[department.id] ?? []} />
+          ) : mode === "chart" ? (
+            <>
+              <OrgChart
+                department={department}
+                onAddMember={() => setAdding(department)}
+                onGive={(member) => setGiving({ department, member })}
+                onRecall={(member, page) => void recall(department, member, page)}
+                onAssign={setAssigning}
+                onRename={(member, connection) => rename(department, member, connection)}
+                onRemove={(member) => remove(department, member)}
+              />
+              <FreePages department={department} onGive={(member, page) => void give(department, member, page.id)} />
+            </>
           ) : (
             <Row gutter={[16, 16]}>
               {department.members.map((member) => (
@@ -196,12 +305,7 @@ export default function MusePage() {
                         "Đã đổi tên kết nối",
                       )
                     }
-                    onRemove={() =>
-                      act(
-                        () => api(`/departments/${department.id}/members/${member.id}`, "DELETE"),
-                        "Đã bớt khỏi phòng",
-                      )
-                    }
+                    onRemove={() => remove(department, member)}
                   />
                 </Col>
               ))}
@@ -229,6 +333,14 @@ export default function MusePage() {
           await load();
         }}
       />
+      <SeatsModal
+        department={seating}
+        onClose={() => setSeating(null)}
+        onDone={async () => {
+          setSeating(null);
+          await load();
+        }}
+      />
       <NameDrawer
         open={naming}
         onClose={() => setNaming(false)}
@@ -244,6 +356,7 @@ export default function MusePage() {
       />
       <GivePageDrawer
         target={giving}
+        onGive={give}
         onClose={() => setGiving(null)}
         onDone={async () => {
           setGiving(null);
@@ -275,10 +388,10 @@ function MemberCard({
 }) {
   const full = member.pages.length >= limit;
   const counts: [string, number][] = [
-    ["Đã làm", member.videos.made],
-    ["Đã render", member.videos.rendered],
-    ["Đã hẹn", member.videos.scheduled],
-    ["Đã đăng", member.videos.published],
+    ["làm", member.videos.made],
+    ["render", member.videos.rendered],
+    ["hẹn", member.videos.scheduled],
+    ["đăng", member.videos.published],
   ];
   return (
     <Card
@@ -296,9 +409,12 @@ function MemberCard({
       }
       extra={
         director && (
-          <Button size="small" type="text" danger onClick={onRemove}>
-            Bớt khỏi phòng
-          </Button>
+          <Dropdown
+            trigger={["click"]}
+            menu={{ items: [{ key: "remove", label: "Bớt khỏi phòng", danger: true, onClick: onRemove }] }}
+          >
+            <Button type="text" aria-label={`Thêm tuỳ chọn cho ${member.name}`} icon={<MoreOutlined />} />
+          </Dropdown>
         )
       }
     >
@@ -365,13 +481,7 @@ function MemberCard({
             </Button>
           )}
         </Flex>
-        <Flex gap={6} wrap>
-          {counts.map(([label, value]) => (
-            <Tag key={label}>
-              {label}: {value}
-            </Tag>
-          ))}
-        </Flex>
+        <Typography.Text>{counts.map(([label, value]) => `${value} ${label}`).join(" · ")}</Typography.Text>
       </Space>
     </Card>
   );
@@ -522,12 +632,14 @@ function GivePageDrawer({
   target,
   onClose,
   onDone,
+  onGive,
 }: {
   target: { department: Department; member: DepartmentMember } | null;
   onClose: () => void;
   onDone: () => Promise<void>;
+  onGive: (department: Department, member: DepartmentMember, pageId: number, after: () => void) => Promise<void>;
 }) {
-  const { message, modal } = App.useApp();
+  const { message } = App.useApp();
   const [free, setFree] = useState<Fanpage[]>([]);
   const [choice, setChoice] = useState<number>();
   const [busy, setBusy] = useState(false);
@@ -540,28 +652,14 @@ function GivePageDrawer({
       .catch((err) => message.error(err instanceof ApiError ? err.message : String(err)));
   }, [open, message]);
 
-  /** Reads what the move does, asks, and only then gives the Page. */
   async function submit() {
     if (!target || choice === undefined) return;
-    const base = `/departments/${target.department.id}/members/${target.member.id}/pages`;
     setBusy(true);
-    try {
-      const preview = await api<PageHandover>(`${base}/${choice}/handover`);
-      confirmHandover(modal, preview, "Gán Page", async () => {
-        try {
-          await api(base, "POST", { fanpage_id: choice });
-          message.success("Đã gán Page");
-          setChoice(undefined);
-          await onDone();
-        } catch (err) {
-          message.error(err instanceof ApiError ? err.message : String(err));
-        }
-      });
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await onGive(target.department, target.member, choice, () => {
+      setChoice(undefined);
+      void onDone();
+    });
+    setBusy(false);
   }
 
   return (
@@ -804,5 +902,132 @@ function PageMap({ rows }: { rows: DepartmentPageRow[] }) {
         },
       ]}
     />
+  );
+}
+
+const TILE_TITLES = ["Nhân viên", "Đã kết nối Muse", "Page đã giao", "Video cả phòng 7 ngày"];
+
+/** The four numbers over the whole department (api `totals`). */
+function Totals({ department }: { department: Department }) {
+  const totals = department.totals!;
+  const values = [
+    `${totals.members}/${department.seats}`,
+    `${totals.connected}/${totals.members}`,
+    `${totals.pages_given}/${totals.pages_all}`,
+    String(totals.published_7d),
+  ];
+  return (
+    <Row gutter={[12, 12]} style={{ marginBottom: 16 }} data-testid="muse-totals">
+      {TILE_TITLES.map((title, index) => (
+        <Col key={title} xs={12} md={6}>
+          <Card size="small">
+            <Statistic title={title} value={values[index]} />
+          </Card>
+        </Col>
+      ))}
+    </Row>
+  );
+}
+
+/** The director's own Pages nobody has been given yet, each with "Giao cho…" over the members who have room. */
+function FreePages({
+  department,
+  onGive,
+}: {
+  department: Department;
+  onGive: (member: DepartmentMember, page: DepartmentPage) => void;
+}) {
+  const pages = department.director_pages ?? [];
+  if (pages.length === 0) return null;
+  const takers = department.members.filter((member) => member.pages.length < department.page_limit);
+  return (
+    <section style={{ marginTop: 20 }} data-testid="muse-free-pages">
+      <Typography.Title level={5}>Page của giám đốc chưa giao</Typography.Title>
+      <Row gutter={[12, 12]}>
+        {pages.map((page) => (
+          <Col key={page.id} xs={24} md={12} xl={8}>
+            <Card size="small">
+              <Flex align="center" gap={10}>
+                <Avatar src={page.picture_url ?? undefined}>{page.name.slice(0, 1)}</Avatar>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Typography.Text strong ellipsis style={{ display: "block" }}>
+                    {page.name}
+                  </Typography.Text>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {page.followers === null
+                      ? "Chưa có số theo dõi"
+                      : `${page.followers.toLocaleString("vi-VN")} theo dõi`}
+                  </Typography.Text>
+                </div>
+                <Dropdown
+                  trigger={["click"]}
+                  disabled={takers.length === 0}
+                  menu={{
+                    items: takers.map((member) => ({
+                      key: member.id,
+                      label: member.name,
+                      onClick: () => onGive(member, page),
+                    })),
+                  }}
+                >
+                  <Tooltip title={takers.length === 0 ? "Không nhân viên nào còn chỗ" : undefined}>
+                    <Button disabled={takers.length === 0}>Giao cho…</Button>
+                  </Tooltip>
+                </Dropdown>
+              </Flex>
+            </Card>
+          </Col>
+        ))}
+      </Row>
+    </section>
+  );
+}
+
+/** "Số ghế": how many chairs the chart draws, at least the people sitting. */
+function SeatsModal({
+  department,
+  onClose,
+  onDone,
+}: {
+  department: Department | null;
+  onClose: () => void;
+  onDone: () => Promise<void>;
+}) {
+  const { message } = App.useApp();
+  const [seats, setSeats] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const min = Math.max(department?.members.length ?? 1, 1);
+
+  async function save() {
+    if (!department) return;
+    setBusy(true);
+    try {
+      await api(`/departments/${department.id}/seats`, "PUT", { seats: seats ?? department.seats });
+      message.success("Đã đổi số ghế");
+      await onDone();
+    } catch (err) {
+      message.error(err instanceof ApiError ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      title="Số ghế của phòng"
+      open={department !== null}
+      onCancel={onClose}
+      onOk={save}
+      okText="Lưu"
+      cancelText="Không"
+      confirmLoading={busy}
+      destroyOnHidden
+      afterClose={() => setSeats(null)}
+    >
+      <InputNumber min={min} max={20} value={seats ?? department?.seats} onChange={setSeats} />
+      <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
+        Từ {min} (số người đang trong phòng) đến 20 ghế. Ghế trống hiện trên sơ đồ.
+      </Typography.Paragraph>
+    </Modal>
   );
 }

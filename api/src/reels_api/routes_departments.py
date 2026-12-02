@@ -1,6 +1,8 @@
 """Departments: the director makes one, adds members and gives each of them Pages; /muse reads it
 (docs/decisions/2026-12-02-departments.md)."""
 
+from datetime import UTC, datetime, timedelta
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -85,7 +87,82 @@ def _connection_payload(row: McpConnection) -> dict:
     }
 
 
-def _overview(db: DbSession, department: Department, only: int | None = None) -> dict:
+SEATS_MAX = 20
+WEEK = timedelta(days=7)
+
+
+def _is_muse(row: McpConnection) -> bool:
+    return app_of(registered(row.client.redirect_uri)[0]) == "Muse"
+
+
+def _director_part(db: DbSession, department: Department, viewer: User, members: list[dict]) -> dict:
+    """The director's own box on the chart, the numbers over the whole department and the director's Pages not yet
+    given (docs/decisions/2026-12-02-muse-org-chart.md). Only the director sees more than the name."""
+    director = viewer if viewer.is_director else db.get(User, department.created_by_id or 0)
+    if director is None:
+        return {"director": None}
+    named = {
+        "id": director.id,
+        "name": director.name,
+        "email": director.email,
+        "initial": avatar_initial(director.name),
+    }
+    if not viewer.is_director:
+        return {"director": named}
+    now = datetime.now(UTC)
+    mine = db.scalars(
+        select(Fanpage).where(Fanpage.owner_id == viewer.id, Fanpage.active.is_(True)).order_by(Fanpage.id)
+    ).all()
+    connections = [
+        row
+        for row in db.scalars(
+            select(McpConnection)
+            .join(Session, Session.id == McpConnection.session_id)
+            .where(Session.user_id == viewer.id)
+            .order_by(McpConnection.last_used_at.desc().nulls_last(), McpConnection.id.desc())
+        )
+        if _is_muse(row)
+    ]
+    given = sum(len(member["pages"]) for member in members)
+    connected = sum(
+        1
+        for member in members
+        if any(
+            row["app"] == "Muse" and datetime.fromisoformat(row["expires_at"]) > now for row in member["connections"]
+        )
+    )
+    ids = [viewer.id] + [member["id"] for member in members]
+    posted = (
+        db.scalar(
+            select(func.count())
+            .select_from(Publication)
+            .where(
+                Publication.created_by_id.in_(ids),
+                Publication.video_id.is_not(None),
+                Publication.status == "published",
+                Publication.published_at >= now - WEEK,
+            )
+        )
+        or 0
+    )
+    return {
+        "director": {
+            **named,
+            "pages": len(mine),
+            "connections": [_connection_payload(row) for row in connections],
+        },
+        "director_pages": [_page_payload(page) for page in mine],
+        "totals": {
+            "members": len(members),
+            "connected": connected,
+            "pages_given": given,
+            "pages_all": given + len(mine),
+            "published_7d": posted,
+        },
+    }
+
+
+def _overview(db: DbSession, department: Department, viewer: User, only: int | None = None) -> dict:
     members = db.scalars(
         select(User).where(User.department_id == department.id).order_by(User.created_at, User.id)
     ).all()
@@ -129,32 +206,33 @@ def _overview(db: DbSession, department: Department, only: int | None = None) ->
             .group_by(Publication.created_by_id, Publication.status)
         ).all()
     }
+    cards = [
+        {
+            "id": member.id,
+            "name": member.name,
+            "email": member.email,
+            "initial": avatar_initial(member.name),
+            "is_active": member.is_active,
+            "pages": [_page_payload(page) for page in pages.get(member.id, [])],
+            "muse_use": muse_use[member.id],
+            "tasks": {status: task_counts.get(member.id, {}).get(status, 0) for status in ("pending", "doing", "done")},
+            "connections": [_connection_payload(row) for row in connections.get(member.id, [])],
+            "videos": {
+                "made": made.get(member.id, 0),
+                "rendered": rendered.get(member.id, 0),
+                "scheduled": posts.get((member.id, "scheduled"), 0),
+                "published": posts.get((member.id, "published"), 0),
+            },
+        }
+        for member in members
+    ]
     return {
         "id": department.id,
         "name": department.name,
         "page_limit": departments.PAGE_LIMIT,
-        "members": [
-            {
-                "id": member.id,
-                "name": member.name,
-                "email": member.email,
-                "initial": avatar_initial(member.name),
-                "is_active": member.is_active,
-                "pages": [_page_payload(page) for page in pages.get(member.id, [])],
-                "muse_use": muse_use[member.id],
-                "tasks": {
-                    status: task_counts.get(member.id, {}).get(status, 0) for status in ("pending", "doing", "done")
-                },
-                "connections": [_connection_payload(row) for row in connections.get(member.id, [])],
-                "videos": {
-                    "made": made.get(member.id, 0),
-                    "rendered": rendered.get(member.id, 0),
-                    "scheduled": posts.get((member.id, "scheduled"), 0),
-                    "published": posts.get((member.id, "published"), 0),
-                },
-            }
-            for member in members
-        ],
+        "seats": department.seats,
+        "members": cards,
+        **_director_part(db, department, viewer, cards),
     }
 
 
@@ -163,11 +241,35 @@ def list_departments(me: Session = Depends(current_member), db: DbSession = Depe
     """The director reads every department; a member reads only their own, with only their own card."""
     if me.user.is_director:
         rows = db.scalars(select(Department).order_by(Department.id)).all()
-        return {"is_director": True, "departments": [_overview(db, row) for row in rows]}
+        return {"is_director": True, "departments": [_overview(db, row, me.user) for row in rows]}
     if me.user.department_id is None:
         return {"is_director": False, "departments": []}
     row = _department(db, me.user.department_id)
-    return {"is_director": False, "departments": [_overview(db, row, only=me.user_id)]}
+    return {"is_director": False, "departments": [_overview(db, row, me.user, only=me.user_id)]}
+
+
+def _headcount(db: DbSession, department: Department) -> int:
+    return db.scalar(select(func.count()).select_from(User).where(User.department_id == department.id)) or 0
+
+
+class SeatsBody(BaseModel):
+    seats: int
+
+
+@router.put("/{department_id}/seats")
+def set_seats(
+    department_id: int, body: SeatsBody, me: Session = Depends(current_director), db: DbSession = Depends(get_db)
+) -> dict:
+    """The director sets how many chairs the chart draws: at least the people sitting, at most SEATS_MAX."""
+    row = _department(db, department_id)
+    seated = _headcount(db, row)
+    if not max(seated, 1) <= body.seats <= SEATS_MAX:
+        raise ApiError(
+            422, "invalid_value", f"Số ghế phải từ {max(seated, 1)} (số người đang trong phòng) đến {SEATS_MAX}"
+        )
+    row.seats = body.seats
+    db.commit()
+    return _overview(db, row, me.user)
 
 
 @router.post("", status_code=201)
@@ -175,7 +277,7 @@ def create_department(body: NameBody, me: Session = Depends(current_director), d
     row = Department(name=_clean_department_name(body.name), created_by_id=me.user_id)
     db.add(row)
     db.commit()
-    return _overview(db, row)
+    return _overview(db, row, me.user)
 
 
 @router.patch("/{department_id}")
@@ -185,7 +287,7 @@ def rename_department(
     row = _department(db, department_id)
     row.name = _clean_department_name(body.name)
     db.commit()
-    return _overview(db, row)
+    return _overview(db, row, me.user)
 
 
 @router.delete("/{department_id}")
@@ -205,6 +307,8 @@ def add_member(
 ) -> dict:
     """Adds a member who exists (`user_id`) or makes one (`email`, `name`, `password`, as on Người dùng)."""
     row = _department(db, department_id)
+    if _headcount(db, row) >= row.seats:
+        raise ApiError(409, "seats_full", f"Phòng đã đủ {row.seats} ghế, hãy tăng số ghế hoặc bớt một người")
     if body.user_id is not None:
         user = db.get(User, body.user_id)
         if user is None or not user.is_active:
@@ -225,7 +329,7 @@ def add_member(
         add_user(db, NewUserBody(email=body.email, name=body.name, password=body.password), me.user_id, row.id)
     else:
         raise ApiError(422, "invalid_value", "Hãy chọn một người có sẵn, hoặc nhập email, tên và mật khẩu tạm")
-    return _overview(db, row)
+    return _overview(db, row, me.user)
 
 
 @router.delete("/{department_id}/members/{user_id}")
@@ -235,7 +339,7 @@ def remove_member(
     row = _department(db, department_id)
     _member(db, row, user_id).department_id = None
     db.commit()
-    return _overview(db, row)
+    return _overview(db, row, me.user)
 
 
 def _page_of(db: DbSession, fanpage_id: int) -> Fanpage:
@@ -290,7 +394,7 @@ def give_page(
         departments.ensure_room_for_page(db, member)
         departments.hand_page(db, page, member, me.user)
     db.commit()
-    return _overview(db, row)
+    return _overview(db, row, me.user)
 
 
 @router.delete("/{department_id}/members/{user_id}/pages/{fanpage_id}")
@@ -309,7 +413,7 @@ def recall_page(
         raise ApiError(409, "page_not_of_member", f"Fanpage “{page.name}” không thuộc người này")
     departments.hand_page(db, page, me.user, me.user)
     db.commit()
-    return _overview(db, row)
+    return _overview(db, row, me.user)
 
 
 class LabelBody(BaseModel):
@@ -335,7 +439,7 @@ def rename_connection(
         raise ApiError(404, "connection_not_found", "Không tìm thấy kết nối của người này")
     connection.label = clean_label(body.label)
     db.commit()
-    return _overview(db, row)
+    return _overview(db, row, me.user)
 
 
 @router.get("/{department_id}/pages")

@@ -89,7 +89,33 @@ export type MuseTask = {
   started_at: string | null;
   done_at: string | null;
 };
-export type Department = { id: number; name: string; page_limit: number; members: DepartmentMember[] };
+/** The director's box on the chart; the Pages, assistant connections and totals only come to the director. */
+export type DepartmentDirector = {
+  id: number;
+  name: string;
+  email: string;
+  initial: string;
+  pages?: number;
+  connections?: DepartmentConnection[];
+};
+export type DepartmentTotals = {
+  members: number;
+  connected: number;
+  pages_given: number;
+  pages_all: number;
+  published_7d: number;
+};
+export type Department = {
+  id: number;
+  name: string;
+  page_limit: number;
+  seats: number;
+  members: DepartmentMember[];
+  director: DepartmentDirector | null;
+  /** The director's own Pages not given to anyone, and the numbers over the department: director only. */
+  director_pages?: DepartmentPage[];
+  totals?: DepartmentTotals;
+};
 export type Departments = { is_director: boolean; departments: Department[] };
 /** What the director reads before a Page changes hands (GET .../pages/{id}/handover). */
 export type PageHandover = {
