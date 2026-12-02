@@ -4,7 +4,7 @@ same publish, unpublish and check jobs as a video's, and its affiliate comment i
 The rules are the reel's (docs/decisions.md): never posted twice (what was sent is stamped before Facebook is asked,
 and a retry looks for that post on the Page first), the Page is chosen when posting, affiliate links go only in the
 comment. Two of its own: the same caption is never posted twice on one Page, and posting it on a second Page asks
-first; a post within two hours of a reel scheduled on the same Page asks first too.
+first; a post within 30 minutes of a reel scheduled on the same Page asks first too.
 """
 
 import unicodedata
@@ -28,7 +28,7 @@ from .videos import LIVE_POST_STATUSES, OPEN_POST_STATUSES, is_published, live_a
 
 MAX_PRODUCTS = 2
 PRODUCT_LINE = "Link sản phẩm mình để ở bình luận ghim."
-REEL_GAP = timedelta(hours=2)
+REEL_GAP = timedelta(minutes=30)
 # An article's post that fails for a passing reason is tried again this many minutes later, then "Đăng lỗi"
 # (decisions 2026-11-15, "article posting retries").
 RETRY_MINUTES = (1, 5, 15)
@@ -117,7 +117,7 @@ def repeats(db: DbSession, article: Article, fanpage_id: int) -> tuple[bool, lis
 
 
 def reels_near(db: DbSession, fanpage_id: int, at: datetime) -> list[Publication]:
-    """The reels on this Page going out within two hours of `at`."""
+    """The reels on this Page going out within REEL_GAP of `at`."""
     when = Publication.scheduled_at
     return list(
         db.scalars(
