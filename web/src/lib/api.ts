@@ -1444,6 +1444,27 @@ export type VideoOptions = {
    * trên/dưới", px (0–300), for those that set none of their own. */
   inset_width_pct: number;
   inset_gap_px: number;
+  /** "Hiệu ứng" (api reels_render.grade): the colour look, "Tự cân sáng", "Làm đều sáng giữa các cảnh", film grain and a
+   * vignette. All off in a new video. */
+  color_look: ColorLook;
+  auto_brightness: boolean;
+  normalize_scenes: boolean;
+  grain: GrainLevel;
+  vignette: boolean;
+};
+
+export type ColorLook = "none" | "product_true" | "lookbook_warm" | "editorial_clean" | "vintage_film";
+export type GrainLevel = "off" | "light" | "medium" | "strong";
+
+/** One of the team's "Hiệu ứng" styles (Cài đặt, shared); a video copies its values. */
+export type EffectPreset = {
+  id: string;
+  name: string;
+  color_look: ColorLook;
+  auto_brightness: boolean;
+  normalize_scenes: boolean;
+  grain: GrainLevel;
+  vignette: boolean;
 };
 
 /** One of the team's text box styles (Cài đặt, shared); a video copies its colours. */

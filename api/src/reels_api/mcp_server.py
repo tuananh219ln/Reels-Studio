@@ -2799,6 +2799,15 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         inset_gap_px: Annotated[
             int | None, Field(description="“Lề trên/dưới của ảnh chèn”, px, 0–300; mặc định 86")
         ] = None,
+        color_look: Annotated[str | None, one_of("color_look")] = None,
+        auto_brightness: Annotated[
+            bool | None, Field(description="Tự cân sáng: đưa từng cảnh về cùng độ sáng chuẩn")
+        ] = None,
+        normalize_scenes: Annotated[
+            bool | None, Field(description="Làm đều sáng trong từng cảnh (video ghép cảnh sáng tối chênh nhau)")
+        ] = None,
+        grain: Annotated[str | None, one_of("grain")] = None,
+        vignette: Annotated[bool | None, Field(description="Viền tối nhẹ quanh khung hình")] = None,
     ) -> dict:
         """Đổi tuỳ chọn dựng của một video như tab "Thiết lập" trên web: chỉ các trường được truyền, trường khác
         giữ nguyên; một giá trị sai thì không lưu gì. Giá trị hợp lệ có trong "Đọc lựa chọn dựng video", mục
@@ -2848,6 +2857,11 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             logo_size=logo_size,
             inset_width_pct=inset_width_pct,
             inset_gap_px=inset_gap_px,
+            color_look=color_look,
+            auto_brightness=auto_brightness,
+            normalize_scenes=normalize_scenes,
+            grain=grain,
+            vignette=vignette,
         )
         if reset_logo:
             changes["logo_position"] = changes["logo_size"] = None
