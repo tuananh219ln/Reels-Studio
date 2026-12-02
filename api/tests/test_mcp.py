@@ -1230,3 +1230,32 @@ def test_a_tool_call_notes_when_the_connection_was_last_used(mcp_client, db):
     assert rpc(mcp_client, tokens["access_token"], "tools/list").status_code == 200
     call(mcp_client, tokens["access_token"], "get_whats_new")
     assert mcp_client.get("/api/mcp/connections").json()[0]["last_used_at"] is not None
+
+
+# --- Tasks the director gives (migration 0156) ---
+
+
+def test_an_assistant_reads_and_reports_its_members_tasks(mcp_client, db):
+    from reels_api.models import Department, MuseTask
+
+    user, _, tokens, _ = grant(mcp_client, db)
+    department = Department(name="Phòng Muse")
+    db.add(department)
+    db.flush()
+    user.department_id = department.id
+    other = make_user(db, email="khac@doi.vn", name="Khác")
+    other.department_id = department.id
+    mine = MuseTask(department_id=department.id, assignee_id=user.id, kind="custom", body="Làm A")
+    theirs = MuseTask(department_id=department.id, assignee_id=other.id, kind="custom", body="Của người khác")
+    db.add_all([mine, theirs])
+    db.commit()
+    token = tokens["access_token"]
+    listed = payload(call(mcp_client, token, "list_my_tasks"))["tasks"]
+    assert [task["body"] for task in listed] == ["Làm A"]
+    started = call(mcp_client, token, "update_my_task", task_id=mine.id, status="doing")
+    assert payload(started)["status"] == "doing"
+    finished = call(mcp_client, token, "update_my_task", task_id=mine.id, status="done", result="Xong")
+    assert payload(finished)["result"] == "Xong"
+    assert payload(call(mcp_client, token, "list_my_tasks"))["tasks"] == []
+    refused = call(mcp_client, token, "update_my_task", task_id=theirs.id, status="done")
+    assert refused["isError"] is True

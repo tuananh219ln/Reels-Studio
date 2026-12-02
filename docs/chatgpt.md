@@ -469,6 +469,7 @@ and never a Page token.
   `voice_format.clean`); the tool asks the assistant to change it only when the member asked and named each role's voice.
 - `set_video_title` (`reels:write`): the title scene's text from a suggestion (`option`, from 1), typed (`text`), or
   `no_title` ("Không dùng tiêu đề"); exactly one. `update_scene` also takes `video_loop` ("Lặp clip").
+- `list_my_tasks` (`reels:read`): the tasks the director gave this member (`status`: `open` by default), each with its kind, body, count, Page and video; `update_my_task` (`reels:write`): the member starts (`doing`) or finishes (`done`, with a note) one of their own ([decision](decisions/2026-12-02-muse-tasks.md)).
 - `get_whats_new` (`reels:read`): "Có gì mới", the changes the web lists after each deploy (title, detail, kind, when
   merged and deployed, the screens and in-app guides they touched), newest first, optionally only after `since`. Read
   from the web's `changelog.json` (CHANGELOG_URL, else next to MCP_PUBLIC_URL); an error until the first deploy wrote it.

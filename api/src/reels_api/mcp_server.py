@@ -27,6 +27,7 @@ from pydantic import AnyHttpUrl, BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session as DbSession
+from sqlalchemy.orm import joinedload
 from starlette.concurrency import run_in_threadpool
 
 from reels_render.effects import COLOR_PRESETS, SCENE_TRANSITIONS
@@ -53,6 +54,7 @@ from . import (
     mcp_competitors,
     media_tags,
     motion,
+    muse_tasks,
     qc_config,
     remote_media,
     review,
@@ -95,6 +97,7 @@ from .models import (
     Fanpage,
     Job,
     KnowledgeTopic,
+    MuseTask,
     PageQueueItem,
     Publication,
     Scene,
@@ -1293,6 +1296,63 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
                 raise ApiError(422, "bad_link", "Link phải bắt đầu bằng https://")
             telegram.tell(db.get(User, me.user_id), text, link)
             return {"sent": True}
+
+        return await run_in_threadpool(invoke, operation, True)
+
+    def my_task_payload(task) -> dict:
+        found = muse_tasks.payload(task)
+        found.pop("assignee")
+        if task.video_id:
+            found["editor_url"] = resource.removesuffix("/api/mcp") + f"/videos/{task.video_id}"
+        return found
+
+    @tool("Việc được giao cho tôi", read=True)
+    async def list_my_tasks(
+        status: Annotated[
+            str,
+            Field(description="open (chờ và đang làm, mặc định), pending, doing, done hoặc cancelled"),
+        ] = "open",
+    ) -> dict:
+        """Các việc giám đốc giao riêng cho thành viên này (làm video theo chủ đề cho một Page, bổ sung tư liệu, sửa
+        một video, việc khác), mới nhất trước. Mỗi việc có loại (kind), nội dung (body), số video (count), Page
+        (fanpage), video liên quan (video_id, editor_url) và trạng thái. Đọc khi bắt đầu phiên làm việc; làm từng việc
+        bằng các công cụ khác trong phạm vi quyền của kết nối, rồi báo bằng “Cập nhật việc được giao”."""
+
+        def operation(db, me):
+            query = (
+                select(MuseTask)
+                .options(joinedload(MuseTask.assignee), joinedload(MuseTask.fanpage))
+                .where(MuseTask.assignee_id == me.user_id)
+                .order_by(MuseTask.id.desc())
+                .limit(50)
+            )
+            if status == "open":
+                query = query.where(MuseTask.status.in_(muse_tasks.OPEN))
+            elif status in muse_tasks.STATUSES:
+                query = query.where(MuseTask.status == status)
+            else:
+                raise ApiError(422, "invalid_value", "Trạng thái là open, pending, doing, done hoặc cancelled")
+            return {"tasks": [my_task_payload(task) for task in db.scalars(query)]}
+
+        return await run_in_threadpool(invoke, operation)
+
+    @tool("Cập nhật việc được giao", read=False)
+    async def update_my_task(
+        task_id: Annotated[int, Field(description="ID việc (lấy ở “Việc được giao cho tôi”)")],
+        status: Annotated[str, Field(description="doing: bắt đầu làm; done: đã xong")],
+        result: Annotated[
+            str,
+            Field(
+                description="Khi done: kết quả ngắn (video nào đã làm, cảnh nào chưa xong và vì sao), tối đa 1000 ký tự"
+            ),
+        ] = "",
+    ) -> dict:
+        """Báo một việc được giao: “doing” khi bắt đầu, “done” khi xong kèm ghi chú kết quả. Chỉ đổi được việc của
+        thành viên này, việc đã xong hoặc bị giám đốc huỷ thì không đổi nữa."""
+
+        def operation(db, me):
+            task = muse_tasks.own_task(db, me.user_id, task_id)
+            return my_task_payload(muse_tasks.advance(db, task, status, result))
 
         return await run_in_threadpool(invoke, operation, True)
 

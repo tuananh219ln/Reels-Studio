@@ -13,10 +13,30 @@ import {
   type DepartmentMember,
   type Departments,
   type Fanpage,
+  type MuseTask,
+  type MuseTaskKind,
+  type MuseTaskStatus,
 } from "@/lib/api";
 import { usePolling } from "@/lib/polling";
 import { PlusOutlined } from "@ant-design/icons";
-import { App, Badge, Button, Card, Col, Flex, Form, Input, Row, Select, Space, Tag, Tooltip, Typography } from "antd";
+import {
+  App,
+  Badge,
+  Button,
+  Card,
+  Col,
+  Flex,
+  Form,
+  Input,
+  InputNumber,
+  Row,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+} from "antd";
 import { useCallback, useEffect, useState } from "react";
 
 const REFRESH_MS = 60_000;
@@ -29,6 +49,19 @@ const TOKEN: Record<"ok" | "error" | "unchecked", { status: "success" | "error" 
 
 type NewMember = { email: string; name: string; password: string };
 
+const KIND_OPTIONS: { value: MuseTaskKind; label: string }[] = [
+  { value: "make_videos", label: "Làm video" },
+  { value: "fill_footage", label: "Bổ sung tư liệu" },
+  { value: "fix_video", label: "Sửa video" },
+  { value: "custom", label: "Việc khác" },
+];
+const STATUS: Record<MuseTaskStatus, { color: string; text: string }> = {
+  pending: { color: "gold", text: "Chờ làm" },
+  doing: { color: "blue", text: "Đang làm" },
+  done: { color: "green", text: "Xong" },
+  cancelled: { color: "default", text: "Đã huỷ" },
+};
+
 /** "Muse": the director's department, one card per member with their Pages and what they made
  * (docs/decisions/2026-12-02-departments.md). A member sees only their own card. */
 export default function MusePage() {
@@ -37,10 +70,14 @@ export default function MusePage() {
   const [adding, setAdding] = useState<Department | null>(null);
   const [giving, setGiving] = useState<{ department: Department; member: DepartmentMember } | null>(null);
   const [naming, setNaming] = useState(false);
+  const [tasks, setTasks] = useState<MuseTask[]>([]);
+  const [assigning, setAssigning] = useState<DepartmentMember | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setData(await api<Departments>("/departments"));
+      const [departments, list] = await Promise.all([api<Departments>("/departments"), api<MuseTask[]>("/muse-tasks")]);
+      setData(departments);
+      setTasks(list);
     } catch (err) {
       message.error(err instanceof ApiError ? err.message : String(err));
     }
@@ -105,6 +142,7 @@ export default function MusePage() {
                   limit={department.page_limit}
                   director={data.is_director}
                   onGive={() => setGiving({ department, member })}
+                  onAssign={() => setAssigning(member)}
                   onRename={(connectionId, label) =>
                     act(
                       () =>
@@ -123,6 +161,26 @@ export default function MusePage() {
           </Row>
         </section>
       ))}
+      {tasks.length > 0 && (
+        <section style={{ marginBottom: 28 }}>
+          <Typography.Title level={4}>Việc đã giao</Typography.Title>
+          <TaskTable
+            tasks={tasks}
+            director={data?.is_director ?? false}
+            onUpdate={(task, status, result) =>
+              act(() => api(`/muse-tasks/${task.id}`, "PATCH", { status, result }), "Đã cập nhật việc")
+            }
+          />
+        </section>
+      )}
+      <AssignDrawer
+        member={assigning}
+        onClose={() => setAssigning(null)}
+        onDone={async () => {
+          setAssigning(null);
+          await load();
+        }}
+      />
       <NameDrawer
         open={naming}
         onClose={() => setNaming(false)}
@@ -153,6 +211,7 @@ function MemberCard({
   limit,
   director,
   onGive,
+  onAssign,
   onRename,
   onRemove,
 }: {
@@ -160,6 +219,7 @@ function MemberCard({
   limit: number;
   director: boolean;
   onGive: () => void;
+  onAssign: () => void;
   onRename: (connectionId: number, label: string) => void;
   onRemove: () => void;
 }) {
@@ -233,6 +293,16 @@ function MemberCard({
             </Flex>
           ))
         )}
+        <Flex gap={6} wrap align="center">
+          <Tag color="gold">Chờ: {member.tasks.pending}</Tag>
+          <Tag color="blue">Đang làm: {member.tasks.doing}</Tag>
+          <Tag color="green">Xong: {member.tasks.done}</Tag>
+          {director && (
+            <Button size="small" type="primary" ghost icon={<PlusOutlined />} onClick={onAssign}>
+              Giao việc
+            </Button>
+          )}
+        </Flex>
         <Flex gap={6} wrap>
           {counts.map(([label, value]) => (
             <Tag key={label}>
@@ -395,6 +465,176 @@ function GivePageDrawer({
         options={free.map((page) => ({ value: page.id, label: page.name }))}
         notFoundContent="Không còn Page nào chưa có chủ"
       />
+    </FormDrawer>
+  );
+}
+
+function TaskTable({
+  tasks,
+  director,
+  onUpdate,
+}: {
+  tasks: MuseTask[];
+  director: boolean;
+  onUpdate: (task: MuseTask, status: "doing" | "done" | "cancelled", result: string) => void;
+}) {
+  const { modal } = App.useApp();
+
+  function finish(task: MuseTask) {
+    let note = "";
+    modal.confirm({
+      title: "Báo xong việc",
+      content: (
+        <Input.TextArea
+          rows={3}
+          maxLength={1000}
+          placeholder="Kết quả ngắn"
+          onChange={(e) => (note = e.target.value)}
+        />
+      ),
+      okText: "Xong",
+      cancelText: "Huỷ",
+      onOk: () => onUpdate(task, "done", note),
+    });
+  }
+
+  return (
+    <Table<MuseTask>
+      rowKey="id"
+      size="small"
+      pagination={false}
+      dataSource={tasks}
+      columns={[
+        { title: "Người làm", dataIndex: ["assignee", "name"], width: 130 },
+        {
+          title: "Việc",
+          render: (_, task) => (
+            <div>
+              <strong>{task.kind_label}</strong>
+              {task.count ? ` ×${task.count}` : ""}
+              {task.fanpage ? ` · ${task.fanpage.name}` : ""}
+              {task.body && <div>{task.body}</div>}
+              {task.result && <Typography.Text type="secondary">Kết quả: {task.result}</Typography.Text>}
+            </div>
+          ),
+        },
+        {
+          title: "Trạng thái",
+          width: 110,
+          render: (_, task) => <Tag color={STATUS[task.status].color}>{STATUS[task.status].text}</Tag>,
+        },
+        {
+          title: "",
+          width: 190,
+          render: (_, task) =>
+            task.status === "pending" || task.status === "doing" ? (
+              <Space>
+                {task.status === "pending" && (
+                  <Button size="small" onClick={() => onUpdate(task, "doing", "")}>
+                    Bắt đầu
+                  </Button>
+                )}
+                <Button size="small" type="primary" onClick={() => finish(task)}>
+                  Xong
+                </Button>
+                {director && (
+                  <Button size="small" danger onClick={() => onUpdate(task, "cancelled", "")}>
+                    Huỷ
+                  </Button>
+                )}
+              </Space>
+            ) : null,
+        },
+      ]}
+    />
+  );
+}
+
+function AssignDrawer({
+  member,
+  onClose,
+  onDone,
+}: {
+  member: DepartmentMember | null;
+  onClose: () => void;
+  onDone: () => Promise<void>;
+}) {
+  const { message } = App.useApp();
+  const [form] = Form.useForm<{
+    kind: MuseTaskKind;
+    body: string;
+    fanpage_id?: number;
+    count?: number;
+    video_id?: number;
+  }>();
+  const [busy, setBusy] = useState(false);
+  const kind = Form.useWatch("kind", form);
+
+  async function submit(values: {
+    kind: MuseTaskKind;
+    body: string;
+    fanpage_id?: number;
+    count?: number;
+    video_id?: number;
+  }) {
+    if (!member) return;
+    setBusy(true);
+    try {
+      await api("/muse-tasks", "POST", { ...values, assignee_id: member.id });
+      message.success("Đã giao việc");
+      await onDone();
+    } catch (err) {
+      message.error(err instanceof ApiError ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <FormDrawer
+      title={`Giao việc cho ${member?.name ?? ""}`}
+      open={member !== null}
+      onClose={onClose}
+      onOk={() => form.submit()}
+      okText="Giao"
+      confirmLoading={busy}
+      destroyOnHidden
+    >
+      <Form
+        form={form}
+        layout="vertical"
+        requiredMark={false}
+        onFinish={submit}
+        initialValues={{ kind: "make_videos" }}
+      >
+        <Form.Item label="Loại việc" name="kind">
+          <Select options={KIND_OPTIONS} />
+        </Form.Item>
+        {kind === "make_videos" && (
+          <Form.Item label="Số video" name="count">
+            <InputNumber min={1} max={20} />
+          </Form.Item>
+        )}
+        <Form.Item label="Page" name="fanpage_id">
+          <Select
+            allowClear
+            placeholder="Không chọn"
+            options={(member?.pages ?? []).map((page) => ({ value: page.id, label: page.name }))}
+          />
+        </Form.Item>
+        {kind === "fix_video" && (
+          <Form.Item
+            label="Mã video"
+            name="video_id"
+            rules={[{ required: true, message: "Nhập mã video (số trong địa chỉ /videos/…)" }]}
+          >
+            <InputNumber min={1} />
+          </Form.Item>
+        )}
+        <Form.Item label="Nội dung" name="body">
+          <Input.TextArea rows={4} maxLength={1000} />
+        </Form.Item>
+      </Form>
     </FormDrawer>
   );
 }
