@@ -4,8 +4,9 @@ guarded where it is written (affiliate.may_carry)."""
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
+from sqlalchemy.orm import object_session
 
-from . import affiliate
+from . import affiliate, stock_owner
 from .errors import ApiError
 from .models import (
     AffiliateProduct,
@@ -14,6 +15,7 @@ from .models import (
     Fanpage,
     PageQueueItem,
     Publication,
+    User,
     Video,
     VideoAffiliateProduct,
 )
@@ -32,7 +34,8 @@ def refusal(page: Fanpage, products: list[AffiliateProduct]) -> str | None:
     if page.owner is None:
         return f"Page “{page.name}” chưa có chủ nên chưa gắn được sản phẩm: hãy bấm “Nhận Page” ở Quản lý kênh"
     names = ", ".join(f"“{one.name}” (của {one.created_by.name})" for one in wrong)
-    return f"Page “{page.name}” chỉ nhận sản phẩm trong kho của {page.owner.name}. Hãy gỡ hoặc đổi: {names}"
+    keeper = object_session(page).get(User, stock_owner.of_page(page)) or page.owner
+    return f"Page “{page.name}” chỉ nhận sản phẩm trong kho của {keeper.name}. Hãy gỡ hoặc đổi: {names}"
 
 
 def destined_pages(db: DbSession, video_id: int | None = None, article_id: int | None = None) -> list[Fanpage]:
@@ -67,7 +70,10 @@ def ensure_fit(
 
 def _rows(db: DbSession, target, link, title_of_target, kind: str) -> list[dict]:
     """The open posts (and queue places) of one kind of target whose attached products are not the Page owner's."""
-    wrong = (AffiliateProduct.platform == "shopee", AffiliateProduct.created_by_id.is_distinct_from(Fanpage.owner_id))
+    wrong = (
+        AffiliateProduct.platform == "shopee",
+        stock_owner.sql(AffiliateProduct.created_by_id).is_distinct_from(stock_owner.sql(Fanpage.owner_id)),
+    )
     linked = getattr(link, f"{kind}_id")
     posted = (
         select(target, Fanpage, AffiliateProduct, Publication)

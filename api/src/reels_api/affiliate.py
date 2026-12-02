@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from sqlalchemy import ColumnElement, case, delete, func, select
 from sqlalchemy.orm import Session as DbSession
 
-from . import crypto, pinned, shopee
+from . import crypto, pinned, shopee, stock_owner
 from .models import (
     AffiliateAccount,
     AffiliateLink,
@@ -197,7 +197,7 @@ def page_account(db: DbSession, page: Fanpage | None) -> AffiliateAccount | None
     if page is None or page.shopee_account_id is None:
         return None
     account = db.get(AffiliateAccount, page.shopee_account_id)
-    if account is None or account.owner_id != page.owner_id or credentials(account) is None:
+    if account is None or account.owner_id != stock_owner.of_page(page) or credentials(account) is None:
         return None
     return account
 
@@ -262,8 +262,9 @@ def article_products(db: DbSession, article_id: int) -> list[AffiliateProduct]:
 
 def of_owner(product: AffiliateProduct, page: Fanpage) -> bool:
     """Whether a Shopee product is in the stock of the Page's owner: theirs to add, so its link earns them. A Page
-    nobody owns has no stock (decision 2026-11-30)."""
-    return page.owner_id is not None and product.created_by_id == page.owner_id
+    nobody owns has no stock (decision 2026-11-30). A muse's Page and a muse's product both count as the director's
+    (stock_owner.py)."""
+    return page.owner_id is not None and stock_owner.of_user(product.created_by) == stock_owner.of_page(page)
 
 
 def may_carry(product: AffiliateProduct, page: Fanpage | None, written: str, own_names: set[str]) -> bool:
