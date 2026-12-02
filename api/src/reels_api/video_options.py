@@ -7,6 +7,7 @@ code defaults below render exactly the original template.
 
 from sqlalchemy.orm import Session as DbSession
 
+from reels_render.grade import COLOR_LOOKS, GRAIN_STRENGTH
 from reels_render.inset import GAP_DEFAULT, GAP_MAX, GAP_MIN, WIDTH_DEFAULT, WIDTH_MAX, WIDTH_MIN
 from reels_render.layout import DEFAULT_PROFILE, LOGO_MAX_SIZE, LOGO_MIN_SIZE, PROFILES
 from reels_render.markup import TEXT_CASES
@@ -101,7 +102,17 @@ DEFAULTS: dict = {
     # frame's width, and "Lề trên/dưới", px, for the ones that set none of their own.
     "inset_width_pct": WIDTH_DEFAULT,
     "inset_gap_px": GAP_DEFAULT,
+    # "Hiệu ứng" (reels_render.grade): the video's colour look, "Tự cân sáng" (each scene's brightness brought to a
+    # standard one), "Làm đều sáng" (the light levelled within each scene), film grain and a vignette. All off.
+    "color_look": "none",
+    "auto_brightness": False,
+    "normalize_scenes": False,
+    "grain": "off",
+    "vignette": False,
 }
+# The "Hiệu ứng" fields a team effect preset keeps (routes_effect_presets): never a measured value.
+EFFECT_FIELDS = ("color_look", "auto_brightness", "normalize_scenes", "grain", "vignette")
+EFFECT_SWITCHES = ("auto_brightness", "normalize_scenes", "vignette")
 # Their limits, the same for a video's setting and a scene's own.
 INSET_LIMITS = {"inset_width_pct": (WIDTH_MIN, WIDTH_MAX), "inset_gap_px": (GAP_MIN, GAP_MAX)}
 # The topic group the "Ẩn chữ sau X giây" setting is for. Its new videos start with PC_SHOPEE_TEXT_HOLD; every other
@@ -165,6 +176,8 @@ CHOICES = {
     "scene_text_layout": ("box", "two_tier"),
     "pc_title_style": PC_STYLES,
     "layout_profile": tuple(PROFILES),
+    "color_look": tuple(COLOR_LOOKS),
+    "grain": tuple(GRAIN_STRENGTH),
 }
 
 
@@ -204,6 +217,11 @@ LABELS = {
     "layout_profile": "Vùng an toàn",
     "inset_width_pct": "Cỡ ảnh chèn",
     "inset_gap_px": "Lề trên/dưới của ảnh chèn",
+    "color_look": "Mẫu màu",
+    "auto_brightness": "Tự cân sáng",
+    "normalize_scenes": "Làm đều sáng giữa các cảnh",
+    "grain": "Hạt phim",
+    "vignette": "Viền tối nhẹ",
 }
 
 
@@ -289,7 +307,7 @@ def clean(values: dict, allow_video_fields: bool = False) -> dict:
         elif name in ("voice_volume", "music_volume"):
             if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 100:
                 raise OptionError("Âm lượng phải từ 0 đến 100%")
-        elif name in ("ducking", "voice_enabled", "text_shade", "title_effects"):
+        elif name in ("ducking", "voice_enabled", "text_shade", "title_effects", *EFFECT_SWITCHES):
             if not isinstance(value, bool):
                 raise OptionError(f"“{LABELS[name]}” chỉ nhận bật hoặc tắt")
         elif name in ("text_position", "title_text_position"):
@@ -364,6 +382,7 @@ def choices() -> dict:
             "ducking": [True, False],
             "text_shade": [True, False],
             "title_effects": [True, False],
+            **{name: [True, False] for name in EFFECT_SWITCHES},
             "text_hold_sec": {
                 "min": TEXT_HOLD_MIN,
                 "max": TEXT_HOLD_MAX,
@@ -528,6 +547,11 @@ def render_options(video: Video) -> RenderOptions:
         layout_profile=values["layout_profile"],
         logo_position=tuple(values["logo_position"]) if values.get("logo_position") else None,
         logo_size=values.get("logo_size"),
+        color_look=values["color_look"],
+        auto_brightness=values["auto_brightness"],
+        normalize_scenes=values["normalize_scenes"],
+        grain=values["grain"],
+        vignette=values["vignette"],
         **{name: values[name] for name in LOOK_FIELDS},
     )
 
@@ -555,6 +579,7 @@ def look_signature(video: Video) -> dict | None:
         "pc_title_style",
         "title_effects",
         "layout_profile",
+        *EFFECT_FIELDS,
     ):
         if changed[name] == DEFAULTS[name]:
             del changed[name]
