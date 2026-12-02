@@ -85,6 +85,7 @@ class User(Base):
     assistant_avatar_key: Mapped[str | None] = mapped_column(Text)
 
     sessions: Mapped[list["Session"]] = relationship(back_populates="user")
+    department: Mapped["Department | None"] = relationship(foreign_keys=[department_id])
 
 
 class MuseTask(Base):

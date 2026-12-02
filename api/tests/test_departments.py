@@ -272,12 +272,13 @@ def test_the_director_gives_a_page_of_his_own_and_its_setup_stays(boss, db, dire
     assert [p["name"] for p in given.json()["members"][0]["pages"]] == ["Của giám đốc"]
     db.refresh(row)
     assert row.owner_id == member
-    # The old owner's own accounts go; the token, times, comment settings and Instagram link stay.
+    # A muse's Page carries the director's stock and accounts (director-owns-muse-pages), so they stay with the token,
+    # times, comment settings and Instagram link.
     assert (row.shopee_account_id, row.tiktok_account_id, row.youtube_channel_id, row.youtube_auto) == (
-        None,
-        None,
-        None,
-        False,
+        shopee.id,
+        tiktok.id,
+        channel.id,
+        True,
     )
     assert (row.post_times, row.instagram_user_id, row.aff_settings) == (["08:00", "20:00"], "ig1", {"delay": 60})
     assert row.token_tail == "1234"
@@ -445,7 +446,8 @@ def test_the_confirmation_lists_what_stays_what_goes_and_the_products_that_no_lo
     row = page(db, "661", "Page giao đi", owner=director)
     row.tiktok_account_id = db_add(db, AffiliateAccount(platform="tiktok", owner_id=director.id, name="TikTok GĐ"))
     video = make_video(db, storage, director, scene_count=1)
-    mine, theirs = add_product(db, director, "Đệm của giám đốc"), add_product(db, db.get(User, member), "Gối của muse")
+    outsider = make_user(db, email="ngoai2@doi.vn", name="Người Ngoài")
+    mine, theirs = add_product(db, director, "Đệm của giám đốc"), add_product(db, outsider, "Gối của người ngoài")
     db.add_all(
         [
             VideoAffiliateProduct(video_id=video.id, product_id=mine.id),
@@ -465,10 +467,10 @@ def test_the_confirmation_lists_what_stays_what_goes_and_the_products_that_no_lo
     db.commit()
     seen = boss.get(f"{URL}/{department['id']}/members/{member}/pages/{row.id}/handover").json()
     assert (seen["page"], seen["from"], seen["to"]) == ("Page giao đi", "Giám Đốc", "Muse 1")
-    assert (seen["scheduled"], seen["queued"], seen["cleared"]) == (1, 1, ["tài khoản TikTok"])
-    # Only the director's product no longer fits the new owner's Page; the muse's own product does.
+    # The director's accounts stay on a muse's Page, so nothing is cleared; his product still fits, a stranger's does not.
+    assert (seen["scheduled"], seen["queued"], seen["cleared"]) == (1, 1, [])
     assert seen["affected_total"] == 1
-    assert seen["affected"][0]["id"] == video.id and seen["affected"][0]["products"] == ["Đệm của giám đốc"]
+    assert seen["affected"][0]["id"] == queued.id and seen["affected"][0]["products"] == ["Gối của người ngoài"]
     assert db.get(Fanpage, row.id).owner_id == director.id
 
 

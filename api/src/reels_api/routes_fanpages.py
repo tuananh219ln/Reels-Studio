@@ -17,6 +17,7 @@ from . import (
     facebook,
     fanpages,
     page_dashboard,
+    stock_owner,
     tiktok_connections,
     youtube_connections,
 )
@@ -93,20 +94,20 @@ def _pages_of(token: str) -> list[dict]:
 
 def _shopee_account(db: DbSession, row: Fanpage, me: Session) -> dict | None:
     """The Page's Shopee account, shown only to the Page's owner: a member's affiliate accounts are their own."""
-    if row.owner_id != me.user_id or row.shopee_account_id is None:
+    if not stock_owner.may_act(row, me.user_id) or row.shopee_account_id is None:
         return None
     account = db.get(AffiliateAccount, row.shopee_account_id)
-    if account is None or account.owner_id != me.user_id:
+    if account is None or account.owner_id != stock_owner.of_page(row):
         return None
     return {"id": account.id, "name": account.name, "usable": affiliate.credentials(account) is not None}
 
 
 def _tiktok_account(db: DbSession, row: Fanpage, me: Session) -> dict | None:
     """The Page's TikTok account, shown only to the Page's owner: a member's affiliate accounts are their own."""
-    if row.owner_id != me.user_id or row.tiktok_account_id is None:
+    if not stock_owner.may_act(row, me.user_id) or row.tiktok_account_id is None:
         return None
     account = db.get(AffiliateAccount, row.tiktok_account_id)
-    if account is None or account.owner_id != me.user_id:
+    if account is None or account.owner_id != stock_owner.of_page(row):
         return None
     connection = db.scalar(select(TikTokConnection).where(TikTokConnection.affiliate_account_id == account.id))
     return {
@@ -118,13 +119,13 @@ def _tiktok_account(db: DbSession, row: Fanpage, me: Session) -> dict | None:
 
 def _youtube_channel(db: DbSession, row: Fanpage, me: Session) -> dict | None:
     """The Page's YouTube channel, shown only to the Page's owner, who connected it."""
-    if row.owner_id != me.user_id or row.youtube_channel_id is None:
+    if not stock_owner.may_act(row, me.user_id) or row.youtube_channel_id is None:
         return None
     channel = db.get(Channel, row.youtube_channel_id)
     connection = youtube_connections.of_channel(db, row.youtube_channel_id)
     if channel is None:
         return None
-    mine = connection is not None and connection.owner_id == me.user_id
+    mine = connection is not None and connection.owner_id == stock_owner.of_page(row)
     return {
         "id": channel.id,
         "name": channel.name,
@@ -281,11 +282,11 @@ def set_shopee_account(
 ) -> list[dict]:
     """The Shopee account whose links the Page's comments carry: one of its owner's own."""
     row = _fanpage(db, fanpage_id)
-    if row.owner_id != me.user_id:
+    if not stock_owner.may_act(row, me.user_id):
         raise ApiError(403, "not_page_owner", "Chỉ chủ của Fanpage mới gắn được tài khoản Shopee")
     if body.account_id is not None:
         account = db.get(AffiliateAccount, body.account_id)
-        if account is None or account.owner_id != me.user_id or account.platform != "shopee":
+        if account is None or account.owner_id != stock_owner.of_page(row) or account.platform != "shopee":
             raise invalid("Hãy chọn một tài khoản Shopee của bạn")
         if not account.active:
             raise invalid(f"Tài khoản “{account.name}” đang ngừng dùng")
@@ -300,11 +301,11 @@ def set_tiktok_account(
 ) -> list[dict]:
     """The TikTok account the Page's videos open with on their Đăng TikTok card: one of its owner's own."""
     row = _fanpage(db, fanpage_id)
-    if row.owner_id != me.user_id:
+    if not stock_owner.may_act(row, me.user_id):
         raise ApiError(403, "not_page_owner", "Chỉ chủ của Fanpage mới gắn được tài khoản TikTok")
     if body.account_id is not None:
         account = db.get(AffiliateAccount, body.account_id)
-        if account is None or account.owner_id != me.user_id or account.platform != "tiktok":
+        if account is None or account.owner_id != stock_owner.of_page(row) or account.platform != "tiktok":
             raise invalid("Hãy chọn một tài khoản TikTok của bạn")
         if not account.active:
             raise invalid(f"Tài khoản “{account.name}” đang ngừng dùng")
@@ -319,11 +320,11 @@ def set_youtube_channel(
 ) -> list[dict]:
     """The YouTube channel the Page's videos open with on their "Tải lên YouTube": one its owner connected."""
     row = _fanpage(db, fanpage_id)
-    if row.owner_id != me.user_id:
+    if not stock_owner.may_act(row, me.user_id):
         raise ApiError(403, "not_page_owner", "Chỉ chủ của Fanpage mới gắn được kênh YouTube")
     if body.channel_id is not None:
         connection = youtube_connections.of_channel(db, body.channel_id)
-        if connection is None or connection.owner_id != me.user_id:
+        if connection is None or connection.owner_id != stock_owner.of_page(row):
             raise invalid("Hãy chọn một kênh YouTube bạn đã kết nối")
     row.youtube_channel_id = body.channel_id
     db.commit()
@@ -336,7 +337,7 @@ def set_tiktok_auto_mode(
 ) -> list[dict]:
     """What the worker sends to TikTok when a video of the Page goes live on Facebook: a draft, or a public post."""
     row = _fanpage(db, fanpage_id)
-    if row.owner_id != me.user_id:
+    if not stock_owner.may_act(row, me.user_id):
         raise ApiError(403, "not_page_owner", "Chỉ chủ của Fanpage mới đổi được cách tự đăng TikTok")
     row.tiktok_auto_mode = body.mode
     db.commit()
@@ -349,7 +350,7 @@ def set_instagram_auto(
 ) -> list[dict]:
     """Whether a video of the Page that goes live on Facebook at its slot is also posted to its linked Instagram."""
     row = _fanpage(db, fanpage_id)
-    if row.owner_id != me.user_id:
+    if not stock_owner.may_act(row, me.user_id):
         raise ApiError(403, "not_page_owner", "Chỉ chủ của Fanpage mới đổi được cách tự đăng Instagram")
     if body.auto and not row.instagram_user_id:
         raise invalid("Page chưa liên kết tài khoản Instagram, hãy liên kết rồi bật lại")
@@ -364,13 +365,13 @@ def set_youtube_auto(
 ) -> list[dict]:
     """Whether a video of the Page that goes live on Facebook at its slot is also uploaded, private, to its channel."""
     row = _fanpage(db, fanpage_id)
-    if row.owner_id != me.user_id:
+    if not stock_owner.may_act(row, me.user_id):
         raise ApiError(403, "not_page_owner", "Chỉ chủ của Fanpage mới đổi được cách tự đăng YouTube")
     if body.auto:
         if row.youtube_channel_id is None:
             raise invalid("Page chưa chọn kênh YouTube, hãy chọn kênh rồi bật lại")
         connection = youtube_connections.of_channel(db, row.youtube_channel_id)
-        if connection is None or connection.owner_id != me.user_id:
+        if connection is None or connection.owner_id != stock_owner.of_page(row):
             raise invalid("Page chưa chọn kênh YouTube, hãy chọn kênh rồi bật lại")
         if youtube_connections.needs_reconnect(connection):
             raise invalid(youtube_connections.RECONNECT)
