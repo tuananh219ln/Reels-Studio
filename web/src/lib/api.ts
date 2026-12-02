@@ -16,9 +16,35 @@ export type Me = {
   name: string;
   initial: string;
   must_change_password: boolean;
+  /** The director makes and runs departments; `department_id` is the one the member works in (/muse). */
+  is_director: boolean;
+  department_id: number | null;
   /** "Có gì mới": when the newest change they were shown was merged (components/WhatsNew). */
   changelog_seen_at: string | null;
 };
+
+/** A department as /muse shows it (api routes_departments `_overview`): a member's card is their Pages and counts. */
+export type DepartmentPage = {
+  id: number;
+  name: string;
+  picture_url: string | null;
+  active: boolean;
+  token: "ok" | "error" | "unchecked";
+  token_error: string | null;
+  checked_at: string | null;
+  followers: number | null;
+};
+export type DepartmentMember = {
+  id: number;
+  name: string;
+  email: string;
+  initial: string;
+  is_active: boolean;
+  pages: DepartmentPage[];
+  videos: { made: number; rendered: number; scheduled: number; published: number };
+};
+export type Department = { id: number; name: string; page_limit: number; members: DepartmentMember[] };
+export type Departments = { is_director: boolean; departments: Department[] };
 
 export type UserRow = {
   id: number;

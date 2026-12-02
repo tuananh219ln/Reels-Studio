@@ -49,6 +49,8 @@ def me_payload(user: User) -> dict:
         "name": user.name,
         "initial": avatar_initial(user.name),
         "must_change_password": user.must_change_password,
+        "is_director": user.is_director,
+        "department_id": user.department_id,
         "changelog_seen_at": user.changelog_seen_at.isoformat() if user.changelog_seen_at else None,
     }
 

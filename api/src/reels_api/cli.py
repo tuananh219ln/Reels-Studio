@@ -22,7 +22,7 @@ class _VietnameseParser(argparse.ArgumentParser):
     def error(self, message: str):
         # argparse's own usage errors are English; keep every CLI error Vietnamese.
         print(
-            "Lỗi: lệnh không hợp lệ. Dùng: python -m reels_api create-user | worker | seed-media-tags | storage-report | media-cleanup",
+            "Lỗi: lệnh không hợp lệ. Dùng: python -m reels_api create-user | set-director | worker | seed-media-tags | storage-report | media-cleanup",
             file=sys.stderr,
         )
         sys.exit(2)
@@ -39,6 +39,11 @@ def main(argv: list[str] | None = None, ask: Ask = input, ask_secret: Ask = getp
         "create-user",
         help="tạo người dùng; với email đã có thì đặt lại mật khẩu, kích hoạt lại và đăng xuất mọi phiên",
     )
+    director = commands.add_parser(
+        "set-director", help="đặt hoặc bỏ quyền giám đốc (lập và quản lý phòng) của một email"
+    )
+    director.add_argument("email")
+    director.add_argument("--off", action="store_true", help="bỏ quyền giám đốc")
     commands.add_parser("worker", help="chạy worker nhận job (viết kịch bản, render)")
     # Started by the worker for each job, in its own process group; not meant to be run by hand.
     run_job = commands.add_parser("run-job")
@@ -77,6 +82,8 @@ def main(argv: list[str] | None = None, ask: Ask = input, ask_secret: Ask = getp
         from .worker import run_job_command
 
         return run_job_command(args.job_id)
+    if args.command == "set-director":
+        return set_director_command(args.email, not args.off)
     if args.command == "seed-media-tags":
         return seed_media_tags(args.dry_run)
     if args.command == "media-cleanup":
@@ -104,6 +111,31 @@ def main(argv: list[str] | None = None, ask: Ask = input, ask_secret: Ask = getp
             file=sys.stderr,
         )
         return 1
+
+
+def set_director_command(email: str, on: bool) -> int:
+    try:
+        with sessionmaker(get_engine(), expire_on_commit=False)() as db:
+            return set_director(db, email, on)
+    except (ConfigError, SQLAlchemyError) as err:
+        print(f"Lỗi: {err}", file=sys.stderr)
+        return 1
+
+
+def set_director(db: DbSession, email: str, on: bool) -> int:
+    try:
+        email = clean_email(email)
+    except RuleError as err:
+        print(f"Lỗi: {err.message}", file=sys.stderr)
+        return 1
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None:
+        print(f"Lỗi: chưa có người dùng {email}", file=sys.stderr)
+        return 1
+    user.is_director = on
+    db.commit()
+    print(f"Đã {'đặt' if on else 'bỏ'} quyền giám đốc của {email}.")
+    return 0
 
 
 def create_or_reset_user(db: DbSession, ask: Ask, ask_secret: Ask) -> int:

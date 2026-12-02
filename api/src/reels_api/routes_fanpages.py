@@ -9,7 +9,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import joinedload
 
-from . import aff_sets, affiliate, brands, facebook, fanpages, page_dashboard, tiktok_connections, youtube_connections
+from . import (
+    aff_sets,
+    affiliate,
+    brands,
+    departments,
+    facebook,
+    fanpages,
+    page_dashboard,
+    tiktok_connections,
+    youtube_connections,
+)
 from .db import get_db
 from .errors import ApiError
 from .models import AffiliateAccount, Brand, Channel, Fanpage, FanpageFollowers, Session, TikTokConnection
@@ -258,6 +268,8 @@ def claim(fanpage_id: int, me: Session = Depends(current_member), db: DbSession 
     row = _fanpage(db, fanpage_id)
     if row.owner_id is not None and row.owner_id != me.user_id:
         raise ApiError(409, "page_has_owner", f"Fanpage “{row.name}” đã thuộc một thành viên khác")
+    if row.owner_id is None:
+        departments.ensure_room_for_page(db, me.user)
     row.owner_id = me.user_id
     db.commit()
     return _rows(db, me)

@@ -75,7 +75,24 @@ class User(Base):
     telegram_link_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     telegram_muted: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
 
+    # The director (migration 0154, docs/decisions/2026-12-02-departments.md): set by `python -m reels_api set-director`,
+    # makes and runs departments. The department the member works in, if any: one at most.
+    is_director: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), index=True)
+
     sessions: Mapped[list["Session"]] = relationship(back_populates="user")
+
+
+class Department(Base):
+    """A group of members (the director's "muse") that the director runs from /muse; each member has at most
+    `departments.PAGE_LIMIT` Pages (departments.py)."""
+
+    __tablename__ = "departments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Session(Base):

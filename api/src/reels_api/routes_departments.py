@@ -1,0 +1,234 @@
+"""Departments: the director makes one, adds members and gives each of them Pages; /muse reads it
+(docs/decisions/2026-12-02-departments.md)."""
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session as DbSession
+
+from . import departments
+from .db import get_db
+from .errors import ApiError
+from .models import Department, Fanpage, Publication, Session, User, Video
+from .routes_auth import rule_error
+from .routes_users import NewUserBody, add_user
+from .rules import RuleError, avatar_initial, clean_name
+from .sessions import current_member
+
+router = APIRouter(prefix="/api/departments")
+
+
+class NameBody(BaseModel):
+    name: str
+
+
+class MemberBody(BaseModel):
+    user_id: int | None = None
+    email: str | None = None
+    name: str | None = None
+    password: str | None = None
+
+
+class PageBody(BaseModel):
+    fanpage_id: int
+
+
+def current_director(me: Session = Depends(current_member)) -> Session:
+    if not me.user.is_director:
+        raise ApiError(403, "director_only", "Chỉ giám đốc mới làm được việc này")
+    return me
+
+
+def _clean_department_name(name: str) -> str:
+    try:
+        return clean_name(name)
+    except RuleError as err:
+        raise rule_error(err) from None
+
+
+def _department(db: DbSession, department_id: int) -> Department:
+    row = db.get(Department, department_id)
+    if row is None:
+        raise ApiError(404, "department_not_found", "Không tìm thấy phòng")
+    return row
+
+
+def _member(db: DbSession, department: Department, user_id: int) -> User:
+    user = db.get(User, user_id)
+    if user is None or user.department_id != department.id:
+        raise ApiError(404, "member_not_found", "Người này không thuộc phòng")
+    return user
+
+
+def _page_payload(page: Fanpage) -> dict:
+    return {
+        "id": page.id,
+        "name": page.name,
+        "picture_url": page.picture_url,
+        "active": page.active,
+        "token": departments.token_state(page),
+        "token_error": page.check_error,
+        "checked_at": page.checked_at.isoformat() if page.checked_at else None,
+        "followers": page.followers_count,
+    }
+
+
+def _overview(db: DbSession, department: Department, only: int | None = None) -> dict:
+    members = db.scalars(
+        select(User).where(User.department_id == department.id).order_by(User.created_at, User.id)
+    ).all()
+    if only is not None:
+        members = [member for member in members if member.id == only]
+    ids = [member.id for member in members]
+    pages: dict[int, list[Fanpage]] = {}
+    for page in db.scalars(select(Fanpage).where(Fanpage.owner_id.in_(ids)).order_by(Fanpage.id)):
+        pages.setdefault(page.owner_id, []).append(page)
+    made = dict(
+        db.execute(
+            select(Video.created_by_id, func.count()).where(Video.created_by_id.in_(ids)).group_by(Video.created_by_id)
+        ).all()
+    )
+    rendered = dict(
+        db.execute(
+            select(Video.created_by_id, func.count())
+            .where(Video.created_by_id.in_(ids), Video.mp4_key.is_not(None))
+            .group_by(Video.created_by_id)
+        ).all()
+    )
+    posts: dict[tuple[int, str], int] = {
+        (user_id, status): count
+        for user_id, status, count in db.execute(
+            select(Publication.created_by_id, Publication.status, func.count())
+            .where(
+                Publication.created_by_id.in_(ids),
+                Publication.video_id.is_not(None),
+                Publication.status.in_(("scheduled", "published")),
+            )
+            .group_by(Publication.created_by_id, Publication.status)
+        ).all()
+    }
+    return {
+        "id": department.id,
+        "name": department.name,
+        "page_limit": departments.PAGE_LIMIT,
+        "members": [
+            {
+                "id": member.id,
+                "name": member.name,
+                "email": member.email,
+                "initial": avatar_initial(member.name),
+                "is_active": member.is_active,
+                "pages": [_page_payload(page) for page in pages.get(member.id, [])],
+                "videos": {
+                    "made": made.get(member.id, 0),
+                    "rendered": rendered.get(member.id, 0),
+                    "scheduled": posts.get((member.id, "scheduled"), 0),
+                    "published": posts.get((member.id, "published"), 0),
+                },
+            }
+            for member in members
+        ],
+    }
+
+
+@router.get("")
+def list_departments(me: Session = Depends(current_member), db: DbSession = Depends(get_db)) -> dict:
+    """The director reads every department; a member reads only their own, with only their own card."""
+    if me.user.is_director:
+        rows = db.scalars(select(Department).order_by(Department.id)).all()
+        return {"is_director": True, "departments": [_overview(db, row) for row in rows]}
+    if me.user.department_id is None:
+        return {"is_director": False, "departments": []}
+    row = _department(db, me.user.department_id)
+    return {"is_director": False, "departments": [_overview(db, row, only=me.user_id)]}
+
+
+@router.post("", status_code=201)
+def create_department(body: NameBody, me: Session = Depends(current_director), db: DbSession = Depends(get_db)) -> dict:
+    row = Department(name=_clean_department_name(body.name), created_by_id=me.user_id)
+    db.add(row)
+    db.commit()
+    return _overview(db, row)
+
+
+@router.patch("/{department_id}")
+def rename_department(
+    department_id: int, body: NameBody, me: Session = Depends(current_director), db: DbSession = Depends(get_db)
+) -> dict:
+    row = _department(db, department_id)
+    row.name = _clean_department_name(body.name)
+    db.commit()
+    return _overview(db, row)
+
+
+@router.delete("/{department_id}")
+def delete_department(
+    department_id: int, me: Session = Depends(current_director), db: DbSession = Depends(get_db)
+) -> dict:
+    """Its members belong to no department after; their Pages and videos stay as they are."""
+    row = _department(db, department_id)
+    db.delete(row)
+    db.commit()
+    return {"deleted": department_id}
+
+
+@router.post("/{department_id}/members", status_code=201)
+def add_member(
+    department_id: int, body: MemberBody, me: Session = Depends(current_director), db: DbSession = Depends(get_db)
+) -> dict:
+    """Adds a member who exists (`user_id`) or makes one (`email`, `name`, `password`, as on Người dùng)."""
+    row = _department(db, department_id)
+    if body.user_id is not None:
+        user = db.get(User, body.user_id)
+        if user is None or not user.is_active:
+            raise ApiError(404, "user_not_found", "Không tìm thấy người dùng")
+        if user.department_id == row.id:
+            raise ApiError(409, "already_member", "Người này đã ở trong phòng")
+        if user.department_id is not None:
+            raise ApiError(409, "in_other_department", "Người này đang ở phòng khác, hãy bớt khỏi phòng đó trước")
+        if departments.pages_owned(db, user.id) > departments.PAGE_LIMIT:
+            raise ApiError(
+                409,
+                "page_limit",
+                f"Người này đang giữ hơn {departments.PAGE_LIMIT} Page, hãy nhả bớt trước khi vào phòng",
+            )
+        user.department_id = row.id
+        db.commit()
+    elif body.email is not None and body.name is not None and body.password is not None:
+        add_user(db, NewUserBody(email=body.email, name=body.name, password=body.password), me.user_id, row.id)
+    else:
+        raise ApiError(422, "invalid_value", "Hãy chọn một người có sẵn, hoặc nhập email, tên và mật khẩu tạm")
+    return _overview(db, row)
+
+
+@router.delete("/{department_id}/members/{user_id}")
+def remove_member(
+    department_id: int, user_id: int, me: Session = Depends(current_director), db: DbSession = Depends(get_db)
+) -> dict:
+    row = _department(db, department_id)
+    _member(db, row, user_id).department_id = None
+    db.commit()
+    return _overview(db, row)
+
+
+@router.post("/{department_id}/members/{user_id}/pages")
+def give_page(
+    department_id: int,
+    user_id: int,
+    body: PageBody,
+    me: Session = Depends(current_director),
+    db: DbSession = Depends(get_db),
+) -> dict:
+    """Gives a member a Page nobody owns yet. A Page that has an owner is not moved: its Shopee and TikTok accounts
+    are the owner's, so the owner lets go of it first."""
+    row = _department(db, department_id)
+    member = _member(db, row, user_id)
+    page = db.get(Fanpage, body.fanpage_id)
+    if page is None:
+        raise ApiError(404, "fanpage_not_found", "Không tìm thấy Fanpage")
+    if page.owner_id is not None:
+        raise ApiError(409, "page_has_owner", f"Fanpage “{page.name}” đã thuộc một thành viên")
+    departments.ensure_room_for_page(db, member)
+    page.owner_id = member.id
+    db.commit()
+    return _overview(db, row)

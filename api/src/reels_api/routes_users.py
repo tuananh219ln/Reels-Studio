@@ -122,8 +122,8 @@ def list_users(q: str = "", me: Session = Depends(current_member), db: DbSession
     return [_user_payload(user, count, me, last.get(user.id)) for user, count in db.execute(query).all()]
 
 
-@router.post("", status_code=201)
-def create_user(body: NewUserBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)) -> dict:
+def add_user(db: DbSession, body: NewUserBody, created_by_id: int, department_id: int | None = None) -> User:
+    """Makes and commits a member with a temporary password (changed at the first sign-in); 409 for a taken email."""
     try:
         email = clean_email(body.email)
         name = clean_name(body.name)
@@ -139,14 +139,20 @@ def create_user(body: NewUserBody, me: Session = Depends(current_member), db: Db
         password_hash=hash_password(body.password),
         must_change_password=True,
         is_active=True,
-        created_by_id=me.user_id,
+        created_by_id=created_by_id,
+        department_id=department_id,
     )
     db.add(user)
     try:
         db.commit()
     except IntegrityError:
         raise email_taken from None
-    return _user_payload(user, 0, me)
+    return user
+
+
+@router.post("", status_code=201)
+def create_user(body: NewUserBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)) -> dict:
+    return _user_payload(add_user(db, body, me.user_id), 0, me)
 
 
 @router.post("/{user_id}/disable")
