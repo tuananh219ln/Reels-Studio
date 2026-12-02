@@ -112,3 +112,67 @@ def test_text_that_cannot_be_drawn_is_refused_with_its_reason():
         draw_text("   ")
     with pytest.raises(InputError, match="quá dài"):
         draw_text("rất dài " * 80)
+
+
+def grey_source(folder, level: int):
+    path = folder / f"grey{level}.mp4"
+    colour = f"0x{level:02x}{level:02x}{level:02x}"
+    ffmpeg("-f", "lavfi", "-i", f"color=c={colour}:size=540x960:rate=10:duration=4", "-c:v", "libx264", path)
+    return path
+
+
+def test_effects_alone_re_encode_the_picture_and_leave_the_sound_alone(tmp_path):
+    video = source(tmp_path, audio=True)
+    options = RenderOptions(color_look="lookbook_warm", grain="light", vignette=True)
+    done = finish_mp4(video, tmp_path / "out.mp4", tmp_path, [], options=options)
+    found = streams(done)
+    assert picture_hash(done) != picture_hash(video)
+    assert found["audio"]["codec_name"] == "aac" and found["seconds"] == pytest.approx(4, abs=0.2)
+
+
+def test_with_no_effects_the_picture_is_still_copied_untouched(tmp_path):
+    video = source(tmp_path)
+    done = finish_mp4(video, tmp_path / "out.mp4", tmp_path, [], options=RenderOptions(), music=song(tmp_path))
+    assert picture_hash(done) == picture_hash(video)
+
+
+def test_effects_go_on_the_picture_and_not_on_the_text(tmp_path):
+    video = source(tmp_path)
+    box = draw_text("Mua ngay")
+    options = RenderOptions(color_look="vintage_film", vignette=True)
+    done = finish_mp4(video, tmp_path / "out.mp4", tmp_path, [Overlay("Mua ngay", "middle", 1.0, 2.0)], options=options)
+    x, y = (1080 - box.width) // 4 + 8, 480
+    inside = pixel(done, 1.5, x, y)
+    # The yellow box keeps its colour: a look that tinted the text as well would pull it away from this.
+    assert inside[0] > 180 and inside[1] > 150 and inside[2] < 90, f"yellow box expected, got {inside}"
+
+
+@pytest.mark.parametrize("level", [70, 190])
+def test_auto_brightness_brings_a_dark_and_a_bright_video_toward_the_standard(tmp_path, level):
+    from reels_render.grade import clip_yavg
+
+    video = grey_source(tmp_path, level)
+    done = finish_mp4(video, tmp_path / "out.mp4", tmp_path, [], options=RenderOptions(auto_brightness=True))
+    before, after = clip_yavg("ffmpeg", video, 0, 4), clip_yavg("ffmpeg", done, 0, 4)
+    assert abs(after - 125) < abs(before - 125) - 8, (before, after)  # the gamma limits cap how far it goes
+
+
+def test_a_file_that_cannot_be_measured_renders_as_shot_with_a_warning(tmp_path, monkeypatch):
+    from reels_render import finish
+    from reels_render.errors import FFmpegError
+
+    def broken(*args):
+        raise FFmpegError("không đo được", "")
+
+    monkeypatch.setattr(finish, "clip_yavg", broken)
+    warnings: list[str] = []
+    video = source(tmp_path)
+    done = finish_mp4(
+        video,
+        tmp_path / "out.mp4",
+        tmp_path,
+        [],
+        options=RenderOptions(auto_brightness=True, grain="light"),
+        on_warning=warnings.append,
+    )
+    assert done.exists() and any("Không đo được độ sáng" in warning for warning in warnings)

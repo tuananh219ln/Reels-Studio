@@ -7,13 +7,15 @@ scaled to the video's own size. Without text the picture is copied untouched, so
 loses nothing.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from PIL import Image
 
 from . import ffmpeg
-from .errors import InputError
+from .errors import FFmpegError, InputError
+from .grade import GRAIN_CRF, GRAIN_RATE_LIMIT, clip_yavg, compute_gamma, effects_filter, has_normalize
 from .graph import AUDIO_RATE, MUSIC_FADE_SECONDS
 from .layout import FRAME_HEIGHT, FRAME_WIDTH, Profile, place_box
 from .markup import MarkupError, parse_scene_text
@@ -93,6 +95,28 @@ def _box_picture(overlay: Overlay, options: RenderOptions, size: tuple[int, int]
     )
 
 
+def _effects(
+    ffmpeg_path: str, source: Path, seconds: float, options: RenderOptions, on_warning: Callable[[str], None] | None
+) -> str | None:
+    """The video's "Hiệu ứng" as one filter chain, or None when it adds nothing. "Tự cân sáng" measures the sent file's
+    median brightness (twice a second); a file that cannot be measured is left as shot, with a warning."""
+    if not options.graded:
+        return None
+    gamma = 1.0
+    if options.auto_brightness:
+        try:
+            gamma = compute_gamma(clip_yavg(ffmpeg_path, source, 0.0, seconds))
+        except FFmpegError:
+            if on_warning is not None:
+                on_warning("Không đo được độ sáng, video giữ nguyên độ sáng gốc")
+    normalize = options.normalize_scenes
+    if normalize and not has_normalize(ffmpeg_path):
+        normalize = False
+        if on_warning is not None:
+            on_warning("FFmpeg trên máy này không có bộ lọc làm đều sáng, đã bỏ qua")
+    return effects_filter(options.color_look, gamma, normalize, options.vignette, options.grain)
+
+
 def finish_mp4(
     source: Path,
     output: Path,
@@ -102,8 +126,10 @@ def finish_mp4(
     music: Path | None = None,
     music_volume: float = 0.25,
     music_start: float = 0.0,
+    on_warning: Callable[[str], None] | None = None,
 ) -> Path:
-    """`source` with the overlays drawn over it and the music mixed under its sound, written to `output`."""
+    """`source` with the video's "Hiệu ứng" (grade.py) and the overlays drawn over it and the music mixed under its
+    sound, written to `output`. The effects go on the picture first, so the text keeps its own colours."""
     if any(one.position not in POSITIONS for one in overlays):
         raise InputError("Vị trí chữ phải là trên, giữa hoặc dưới")
     tools = ffmpeg.find_tools()
@@ -112,7 +138,12 @@ def finish_mp4(
     argv = [tools.ffmpeg, "-hide_banner", "-nostdin", "-v", "error", "-y", "-i", str(source)]
     chains: list[str] = []
 
+    effects = _effects(tools.ffmpeg, source, seconds, options, on_warning)
     previous = "0:v:0"
+    if effects:
+        # 10-bit and HDR sources are brought to 8-bit 4:2:0 first, so every filter below sees the same thing.
+        chains.append(f"[0:v:0]format=yuv420p,{effects}[fx]")
+        previous = "fx"
     shown = [one for one in overlays if one.start < seconds]
     for index, overlay in enumerate(shown):
         picture = work_dir / f"text-{index:02d}.png"
@@ -123,7 +154,7 @@ def finish_mp4(
             f"[{previous}][{index + 1}:v]overlay={x}:{y}:enable='between(t,{overlay.start:.3f},{end:.3f})'[t{index}]"
         )
         previous = f"t{index}"
-    if shown:
+    if shown or effects:
         # Even sides, which H.264's 4:2:0 needs.
         chains.append(f"[{previous}]scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[vout]")
 
@@ -146,8 +177,10 @@ def finish_mp4(
 
     if chains:
         argv += ["-filter_complex", ";".join(chains)]
-    if shown:
-        argv += ["-map", "[vout]", "-c:v", "libx264", "-preset", "medium", "-crf", "20"]
+    if shown or effects:
+        grain = options.grain != "off"
+        argv += ["-map", "[vout]", "-c:v", "libx264", "-preset", "medium", "-crf", str(GRAIN_CRF if grain else 20)]
+        argv += list(GRAIN_RATE_LIMIT) if grain else []
     else:
         argv += ["-map", "0:v:0", "-c:v", "copy"]
     if music is not None:
