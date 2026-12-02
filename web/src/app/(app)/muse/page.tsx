@@ -14,6 +14,7 @@ import {
   type DepartmentPageRow,
   type Departments,
   type Fanpage,
+  type PageHandover,
   type MuseTask,
   type MuseTaskKind,
   type MuseTaskStatus,
@@ -68,7 +69,7 @@ const STATUS: Record<MuseTaskStatus, { color: string; text: string }> = {
 /** "Muse": the director's department, one card per member with their Pages and what they made
  * (docs/decisions/2026-12-02-departments.md). A member sees only their own card. */
 export default function MusePage() {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const [data, setData] = useState<Departments | null>(null);
   const [adding, setAdding] = useState<Department | null>(null);
   const [giving, setGiving] = useState<{ department: Department; member: DepartmentMember } | null>(null);
@@ -107,6 +108,17 @@ export default function MusePage() {
       await run();
       message.success(done);
       await load();
+    } catch (err) {
+      message.error(err instanceof ApiError ? err.message : String(err));
+    }
+  }
+
+  /** "Thu hồi": reads what the move does, asks, then takes the Page back to the director. */
+  async function recall(department: Department, member: DepartmentMember, page: { id: number; name: string }) {
+    const base = `/departments/${department.id}/members/${member.id}/pages/${page.id}`;
+    try {
+      const preview = await api<PageHandover>(`${base}/handover?recall=true`);
+      confirmHandover(modal, preview, "Thu hồi Page", () => act(() => api(base, "DELETE"), "Đã thu hồi Page"));
     } catch (err) {
       message.error(err instanceof ApiError ? err.message : String(err));
     }
@@ -169,6 +181,7 @@ export default function MusePage() {
                     limit={department.page_limit}
                     director={data.is_director}
                     onGive={() => setGiving({ department, member })}
+                    onRecall={(page) => void recall(department, member, page)}
                     onAssign={() => setAssigning(member)}
                     onRename={(connectionId, label) =>
                       act(
@@ -246,6 +259,7 @@ function MemberCard({
   limit,
   director,
   onGive,
+  onRecall,
   onAssign,
   onRename,
   onRemove,
@@ -254,6 +268,7 @@ function MemberCard({
   limit: number;
   director: boolean;
   onGive: () => void;
+  onRecall: (page: { id: number; name: string }) => void;
   onAssign: () => void;
   onRename: (connectionId: number, label: string) => void;
   onRemove: () => void;
@@ -291,9 +306,16 @@ function MemberCard({
         {member.pages.map((page) => (
           <Flex key={page.id} justify="space-between" align="center" gap={8}>
             <Typography.Text ellipsis>{page.name}</Typography.Text>
-            <Tooltip title={page.token_error ?? TOKEN[page.token].text}>
-              <Badge status={TOKEN[page.token].status} text={TOKEN[page.token].text} />
-            </Tooltip>
+            <Flex align="center" gap={8}>
+              <Tooltip title={page.token_error ?? TOKEN[page.token].text}>
+                <Badge status={TOKEN[page.token].status} text={TOKEN[page.token].text} />
+              </Tooltip>
+              {director && (
+                <Button size="small" type="link" onClick={() => onRecall(page)}>
+                  Thu hồi
+                </Button>
+              )}
+            </Flex>
           </Flex>
         ))}
         {director && (
@@ -444,6 +466,58 @@ function AddMemberDrawer({
   );
 }
 
+const pageOption = (page: Fanpage) => ({ value: page.id, label: page.name });
+
+/** The confirmation before a Page changes hands: what goes with it, what stays, and the videos whose products no longer
+ * fit its new owner (docs/decisions/2026-12-02-director-moves-pages.md). */
+function confirmHandover(
+  modal: ReturnType<typeof App.useApp>["modal"],
+  preview: PageHandover,
+  okText: string,
+  onOk: () => void | Promise<unknown>,
+) {
+  modal.confirm({
+    title: `${okText}: “${preview.page}”`,
+    width: 560,
+    okText,
+    cancelText: "Không",
+    content: (
+      <Space direction="vertical" size={8}>
+        <Typography.Text>
+          {preview.from ?? "Chưa có chủ"} → <b>{preview.to}</b>
+        </Typography.Text>
+        <Typography.Text>
+          <b>Đi theo Page:</b> token Facebook, nhóm chủ đề, giờ đăng, bộ bình luận, liên kết Instagram, logo.{" "}
+          {preview.scheduled} bài đã hẹn và {preview.queued} video trong hàng chờ giữ nguyên lịch.
+        </Typography.Text>
+        <Typography.Text>
+          <b>Ở lại với {preview.from ?? "người cũ"}:</b> các video, bài và số liệu đã làm
+          {preview.cleared.length > 0
+            ? `; ${preview.cleared.join(", ")} gắn với Page bị gỡ, ${preview.to} tự chọn lại của mình`
+            : ""}
+          .
+        </Typography.Text>
+        {preview.affected_total > 0 && (
+          <div>
+            <Typography.Text type="warning">
+              {preview.affected_total} video/bài có sản phẩm không thuộc kho của {preview.to}: link sản phẩm đó không
+              được ghi vào bình luận, video trong hàng chờ sẽ chờ tới khi đổi sản phẩm.
+            </Typography.Text>
+            <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+              {preview.affected.map((row) => (
+                <li key={`${row.kind}-${row.id}`}>
+                  {row.title} ({row.products.join(", ")})
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Space>
+    ),
+    onOk,
+  });
+}
+
 function GivePageDrawer({
   target,
   onClose,
@@ -453,7 +527,7 @@ function GivePageDrawer({
   onClose: () => void;
   onDone: () => Promise<void>;
 }) {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const [free, setFree] = useState<Fanpage[]>([]);
   const [choice, setChoice] = useState<number>();
   const [busy, setBusy] = useState(false);
@@ -462,20 +536,27 @@ function GivePageDrawer({
   useEffect(() => {
     if (!open) return;
     void api<Fanpage[]>("/fanpages")
-      .then((rows) => setFree(rows.filter((row) => row.owner === null)))
+      .then((rows) => setFree(rows.filter((row) => row.active && (row.owner === null || row.mine))))
       .catch((err) => message.error(err instanceof ApiError ? err.message : String(err)));
   }, [open, message]);
 
+  /** Reads what the move does, asks, and only then gives the Page. */
   async function submit() {
     if (!target || choice === undefined) return;
+    const base = `/departments/${target.department.id}/members/${target.member.id}/pages`;
     setBusy(true);
     try {
-      await api(`/departments/${target.department.id}/members/${target.member.id}/pages`, "POST", {
-        fanpage_id: choice,
+      const preview = await api<PageHandover>(`${base}/${choice}/handover`);
+      confirmHandover(modal, preview, "Gán Page", async () => {
+        try {
+          await api(base, "POST", { fanpage_id: choice });
+          message.success("Đã gán Page");
+          setChoice(undefined);
+          await onDone();
+        } catch (err) {
+          message.error(err instanceof ApiError ? err.message : String(err));
+        }
       });
-      message.success("Đã gán Page");
-      setChoice(undefined);
-      await onDone();
     } catch (err) {
       message.error(err instanceof ApiError ? err.message : String(err));
     } finally {
@@ -495,15 +576,18 @@ function GivePageDrawer({
       destroyOnHidden
     >
       <Typography.Paragraph type="secondary">
-        Chỉ gán được Page chưa có chủ. Page đã có chủ thì chủ cũ nhả ra trước.
+        Gán được Page của bạn hoặc Page chưa có chủ. Page của nhân viên khác thì bấm “Thu hồi” trước.
       </Typography.Paragraph>
       <Select
         style={{ width: "100%" }}
         placeholder="Chọn Page"
         value={choice}
         onChange={setChoice}
-        options={free.map((page) => ({ value: page.id, label: page.name }))}
-        notFoundContent="Không còn Page nào chưa có chủ"
+        options={[
+          { label: "Page của bạn", options: free.filter((page) => page.mine).map(pageOption) },
+          { label: "Chưa có chủ", options: free.filter((page) => !page.mine).map(pageOption) },
+        ].filter((group) => group.options.length > 0)}
+        notFoundContent="Không có Page nào để gán"
       />
     </FormDrawer>
   );

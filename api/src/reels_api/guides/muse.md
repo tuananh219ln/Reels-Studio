@@ -6,7 +6,13 @@ Màn **Muse** là phòng của giám đốc: mỗi nhân viên (muse) một th�
 ## Giám đốc
 - **Tạo phòng:** bấm **Tạo phòng**, đặt tên. Quyền giám đốc do chủ tool đặt cho một tài khoản bằng lệnh `python -m reels_api set-director <email>`.
 - **Thêm nhân viên:** bấm **Thêm nhân viên**, nhập email, tên và mật khẩu tạm (gửi cho họ, họ đổi ở lần đăng nhập đầu).
-- **Gán Page:** bấm **Gán Page** trên thẻ. Mỗi nhân viên có tối đa **2 Page**; đủ 2 thì nút mờ đi. Chỉ gán được Page chưa có chủ; Page đã có chủ thì chủ cũ nhả ra trước.
+- **Gán Page:** bấm **Gán Page** trên thẻ, chọn Page trong nhóm **Page của bạn** (Page bạn đang sở hữu) hoặc **Chưa có chủ**. Mỗi nhân viên có tối đa **2 Page**; đủ 2 thì nút mờ đi. Page của nhân viên khác thì **Thu hồi** trước rồi mới gán lại.
+- **Thu hồi:** bấm **Thu hồi** cạnh Page trên thẻ nhân viên, Page về lại tài khoản của bạn.
+- **Hộp xác nhận** hiện trước khi gán hoặc thu hồi:
+  - **Đi theo Page:** token Facebook, nhóm chủ đề, giờ đăng, bộ bình luận, liên kết Instagram, logo. Bài đã hẹn và video trong hàng chờ giữ nguyên lịch.
+  - **Ở lại với người cũ:** các video, bài và số liệu họ đã làm (thẻ chỉ đếm video của người đó). Tài khoản **Shopee, TikTok và kênh YouTube** gắn với Page bị gỡ vì là của chủ cũ; chủ mới tự chọn lại của mình.
+  - **Cảnh báo sản phẩm:** Page chỉ nhận sản phẩm trong kho của chủ Page. Video hoặc bài đang gắn sản phẩm của người cũ được liệt kê; link sản phẩm đó không được ghi vào bình luận, và video trong hàng chờ sẽ chờ tới khi đổi sang sản phẩm của chủ mới.
+- Mỗi lần đổi chủ đều được ghi lại (ai làm, lúc nào, từ ai sang ai).
 - **Bớt khỏi phòng** chỉ đưa người đó ra khỏi phòng: Page và video của họ vẫn giữ nguyên.
 
 ## Đặt tên cho kết nối Muse

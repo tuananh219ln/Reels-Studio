@@ -238,6 +238,40 @@ def remove_member(
     return _overview(db, row)
 
 
+def _page_of(db: DbSession, fanpage_id: int) -> Fanpage:
+    page = db.get(Fanpage, fanpage_id)
+    if page is None:
+        raise ApiError(404, "fanpage_not_found", "Không tìm thấy Fanpage")
+    return page
+
+
+@router.get("/{department_id}/members/{user_id}/pages/{fanpage_id}/handover")
+def handover(
+    department_id: int,
+    user_id: int,
+    fanpage_id: int,
+    recall: bool = False,
+    me: Session = Depends(current_director),
+    db: DbSession = Depends(get_db),
+) -> dict:
+    """What the confirmation says before giving the member the Page (`recall` false), or taking it back from them."""
+    member = _member(db, _department(db, department_id), user_id)
+    page = _page_of(db, fanpage_id)
+    if recall:
+        if page.owner_id != member.id:
+            raise ApiError(409, "page_not_of_member", f"Fanpage “{page.name}” không thuộc người này")
+        return departments.handover_preview(db, page, me.user)
+    _check_giveable(page, me.user_id)
+    return departments.handover_preview(db, page, member)
+
+
+def _check_giveable(page: Fanpage, director_id: int) -> None:
+    """The director gives a Page nobody owns or one of their own; a member's or a stranger's Page is not moved (its
+    owner, or a recall, lets go of it first)."""
+    if page.owner_id is not None and page.owner_id != director_id:
+        raise ApiError(409, "page_has_owner", f"Fanpage “{page.name}” đã thuộc một thành viên")
+
+
 @router.post("/{department_id}/members/{user_id}/pages")
 def give_page(
     department_id: int,
@@ -246,17 +280,34 @@ def give_page(
     me: Session = Depends(current_director),
     db: DbSession = Depends(get_db),
 ) -> dict:
-    """Gives a member a Page nobody owns yet. A Page that has an owner is not moved: its Shopee and TikTok accounts
-    are the owner's, so the owner lets go of it first."""
+    """Gives a member a Page nobody owns or one of the director's own. A Page of another member is not moved: the
+    director takes it back (`DELETE`) first. At most PAGE_LIMIT a member."""
     row = _department(db, department_id)
     member = _member(db, row, user_id)
-    page = db.get(Fanpage, body.fanpage_id)
-    if page is None:
-        raise ApiError(404, "fanpage_not_found", "Không tìm thấy Fanpage")
-    if page.owner_id is not None:
-        raise ApiError(409, "page_has_owner", f"Fanpage “{page.name}” đã thuộc một thành viên")
-    departments.ensure_room_for_page(db, member)
-    page.owner_id = member.id
+    page = _page_of(db, body.fanpage_id)
+    _check_giveable(page, me.user_id)
+    if page.owner_id != member.id:
+        departments.ensure_room_for_page(db, member)
+        departments.hand_page(db, page, member, me.user)
+    db.commit()
+    return _overview(db, row)
+
+
+@router.delete("/{department_id}/members/{user_id}/pages/{fanpage_id}")
+def recall_page(
+    department_id: int,
+    user_id: int,
+    fanpage_id: int,
+    me: Session = Depends(current_director),
+    db: DbSession = Depends(get_db),
+) -> dict:
+    """ "Thu hồi": the member's Page goes back to the director."""
+    row = _department(db, department_id)
+    member = _member(db, row, user_id)
+    page = _page_of(db, fanpage_id)
+    if page.owner_id != member.id:
+        raise ApiError(409, "page_not_of_member", f"Fanpage “{page.name}” không thuộc người này")
+    departments.hand_page(db, page, me.user, me.user)
     db.commit()
     return _overview(db, row)
 

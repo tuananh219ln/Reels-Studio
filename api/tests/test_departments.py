@@ -1,9 +1,22 @@
 """Departments: the director runs one, each member has at most two Pages (docs/decisions/2026-12-02-departments.md)."""
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from conftest import PASSWORD, client_for, login, make_user, make_video
+from test_article_posts import add_product
+from test_page_queue import queue_item
 
-from reels_api.models import Fanpage, User
+from reels_api.models import (
+    AffiliateAccount,
+    Channel,
+    EditLog,
+    Fanpage,
+    PageQueueItem,
+    Publication,
+    User,
+    VideoAffiliateProduct,
+)
 
 URL = "/api/departments"
 DEPARTMENTS_URL = URL
@@ -228,6 +241,180 @@ def test_the_director_cannot_rename_a_connection_of_someone_else(boss, db):
     row = a_connection(db, db.get(User, second))
     refused = boss.patch(f"{URL}/{department['id']}/members/{first}/connections/{row.id}", json={"label": "Lạ"})
     assert refused.status_code == 404
+
+
+# The director moves his own Pages (docs/decisions/2026-12-02-director-moves-pages.md)
+
+
+def give(boss, department, member, row):
+    return boss.post(f"{URL}/{department['id']}/members/{member}/pages", json={"fanpage_id": row.id})
+
+
+def recall(boss, department, member, row):
+    return boss.delete(f"{URL}/{department['id']}/members/{member}/pages/{row.id}")
+
+
+def test_the_director_gives_a_page_of_his_own_and_its_setup_stays(boss, db, director):
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    row = page(db, "601", "Của giám đốc", owner=director)
+    row.post_times, row.instagram_user_id, row.aff_settings = ["08:00", "20:00"], "ig1", {"delay": 60}
+    shopee = AffiliateAccount(platform="shopee", owner_id=director.id, name="Shopee GĐ")
+    tiktok = AffiliateAccount(platform="tiktok", owner_id=director.id, name="TikTok GĐ")
+    channel = Channel(platform="youtube", handle="@gd", name="Kênh GĐ", url="u", created_by_id=director.id)
+    db.add_all([shopee, tiktok, channel])
+    db.commit()
+    row.shopee_account_id, row.tiktok_account_id, row.youtube_channel_id = shopee.id, tiktok.id, channel.id
+    row.youtube_auto = True
+    db.commit()
+    given = give(boss, department, member, row)
+    assert given.status_code == 200, given.json()
+    assert [p["name"] for p in given.json()["members"][0]["pages"]] == ["Của giám đốc"]
+    db.refresh(row)
+    assert row.owner_id == member
+    # The old owner's own accounts go; the token, times, comment settings and Instagram link stay.
+    assert (row.shopee_account_id, row.tiktok_account_id, row.youtube_channel_id, row.youtube_auto) == (
+        None,
+        None,
+        None,
+        False,
+    )
+    assert (row.post_times, row.instagram_user_id, row.aff_settings) == (["08:00", "20:00"], "ig1", {"delay": 60})
+    assert row.token_tail == "1234"
+    entry = db.query(EditLog).filter_by(entity_type="fanpage", entity_id=row.id).one()
+    assert entry.user_id == director.id
+    assert entry.changes == {"owner": {"old": "Giám Đốc", "new": "Muse 1"}}
+
+
+def test_the_director_still_gives_a_page_nobody_owns_and_it_is_logged(boss, db):
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    free = page(db, "602", "Chưa có chủ")
+    assert give(boss, department, member, free).status_code == 200
+    entry = db.query(EditLog).filter_by(entity_type="fanpage", entity_id=free.id).one()
+    assert entry.changes == {"owner": {"old": None, "new": "Muse 1"}}
+
+
+def test_the_limit_of_two_holds_for_the_directors_own_pages_too(boss, db, director):
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    pages = [page(db, f"61{n}", f"GĐ {n}", owner=director) for n in range(3)]
+    assert [give(boss, department, member, row).status_code for row in pages] == [200, 200, 409]
+    assert give(boss, department, member, pages[2]).json()["code"] == "page_limit"
+    assert db.get(Fanpage, pages[2].id).owner_id == director.id
+
+
+def test_a_page_of_another_member_is_recalled_before_it_is_given(boss, db):
+    department = make_department(boss)
+    first, second = new_muse(boss, department["id"], 1), new_muse(boss, department["id"], 2)
+    row = page(db, "621", "Của Muse 1")
+    assert give(boss, department, first, row).status_code == 200
+    refused = give(boss, department, second, row)
+    assert refused.status_code == 409 and refused.json()["code"] == "page_has_owner"
+    assert recall(boss, department, second, row).json()["code"] == "page_not_of_member"
+    assert recall(boss, department, first, row).status_code == 200
+    assert give(boss, department, second, row).status_code == 200
+
+
+def test_recalling_gives_the_page_back_and_keeps_its_posts_and_queue(boss, db, director, storage):
+    department = make_department(boss)
+    member_id = new_muse(boss, department["id"])
+    member = db.get(User, member_id)
+    row = page(db, "631", "Page giao đi", owner=director)
+    video = make_video(db, storage, director, scene_count=1)
+    post = Publication(
+        video_id=video.id,
+        platform="facebook",
+        fanpage_id=row.id,
+        status="scheduled",
+        scheduled_at=datetime.now(UTC) + timedelta(hours=5),
+        created_by_id=director.id,
+    )
+    db.add(post)
+    queued = make_video(db, storage, director, scene_count=1)
+    item = queue_item(db, row, queued, director)
+    db.commit()
+    assert give(boss, department, member_id, row).status_code == 200
+    back = recall(boss, department, member_id, row)
+    assert back.status_code == 200 and back.json()["members"][0]["pages"] == []
+    db.refresh(row)
+    assert row.owner_id == director.id
+    db.refresh(post)
+    assert (post.status, post.fanpage_id) == ("scheduled", row.id) and post.created_by_id == director.id
+    assert db.get(PageQueueItem, item.id).fanpage_id == row.id
+    entries = db.query(EditLog).filter_by(entity_type="fanpage", entity_id=row.id).order_by(EditLog.id).all()
+    assert [e.changes["owner"] for e in entries] == [
+        {"old": "Giám Đốc", "new": member.name},
+        {"old": member.name, "new": "Giám Đốc"},
+    ]
+
+
+def test_only_the_director_gives_or_recalls_a_page(boss, db, director):
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    row = page(db, "641", "Của giám đốc", owner=director)
+    assert give(boss, department, member, row).status_code == 200
+    muse = client_for(boss.app)
+    db.get(User, member).must_change_password = False
+    db.commit()
+    login(muse, "muse1@doi.vn")
+    own = f"{URL}/{department['id']}/members/{member}/pages"
+    assert muse.post(own, json={"fanpage_id": row.id}).status_code == 403
+    assert muse.delete(f"{own}/{row.id}").status_code == 403
+    assert muse.get(f"{own}/{row.id}/handover").status_code == 403
+    assert db.get(Fanpage, row.id).owner_id == member
+
+
+def test_pages_go_only_to_members_of_the_directors_department(boss, db, director):
+    department = make_department(boss)
+    other = make_user(db, email="ngoai@doi.vn", name="Người Ngoài")
+    row = page(db, "651", "Của giám đốc", owner=director)
+    refused = give(boss, department, other.id, row)
+    assert refused.status_code == 404 and refused.json()["code"] == "member_not_found"
+    assert db.get(Fanpage, row.id).owner_id == director.id
+    outside = page(db, "652", "Của người ngoài", owner=other)
+    member = new_muse(boss, department["id"])
+    assert recall(boss, department, member, outside).status_code == 409
+    assert db.get(Fanpage, outside.id).owner_id == other.id
+
+
+def test_the_confirmation_lists_what_stays_what_goes_and_the_products_that_no_longer_fit(boss, db, director, storage):
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    row = page(db, "661", "Page giao đi", owner=director)
+    row.tiktok_account_id = db_add(db, AffiliateAccount(platform="tiktok", owner_id=director.id, name="TikTok GĐ"))
+    video = make_video(db, storage, director, scene_count=1)
+    mine, theirs = add_product(db, director, "Đệm của giám đốc"), add_product(db, db.get(User, member), "Gối của muse")
+    db.add_all(
+        [
+            VideoAffiliateProduct(video_id=video.id, product_id=mine.id),
+            Publication(
+                video_id=video.id,
+                platform="facebook",
+                fanpage_id=row.id,
+                status="scheduled",
+                scheduled_at=datetime.now(UTC) + timedelta(hours=5),
+                created_by_id=director.id,
+            ),
+        ]
+    )
+    queued = make_video(db, storage, director, scene_count=1)
+    queue_item(db, row, queued, director)
+    db.add(VideoAffiliateProduct(video_id=queued.id, product_id=theirs.id))
+    db.commit()
+    seen = boss.get(f"{URL}/{department['id']}/members/{member}/pages/{row.id}/handover").json()
+    assert (seen["page"], seen["from"], seen["to"]) == ("Page giao đi", "Giám Đốc", "Muse 1")
+    assert (seen["scheduled"], seen["queued"], seen["cleared"]) == (1, 1, ["tài khoản TikTok"])
+    # Only the director's product no longer fits the new owner's Page; the muse's own product does.
+    assert seen["affected_total"] == 1
+    assert seen["affected"][0]["id"] == video.id and seen["affected"][0]["products"] == ["Đệm của giám đốc"]
+    assert db.get(Fanpage, row.id).owner_id == director.id
+
+
+def db_add(db, row) -> int:
+    db.add(row)
+    db.commit()
+    return row.id
 
 
 # --- The Page map and Muse's share (step 4) ---
