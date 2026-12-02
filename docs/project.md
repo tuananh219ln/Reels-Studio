@@ -111,7 +111,7 @@ app replaces CapCut, so the output is a finished MP4.
    a white logo for dark photos, a switch and place per photo), a pinned comment and up to 2 approved Shopee products, found from the AI's product ideas through
    Shopee's search as on a video, or by a pasted link. "Đăng" posts it to a Page chosen then, now or at a time; the
    worker writes the pinned comment and the products' links under it (pinned by hand). The same caption is never posted twice
-   on one Page, and a second Page or a reel within two hours asks first. Posts are taken down and checked like reels,
+   on one Page, and a second Page or a reel within 30 minutes asks first. Posts are taken down and checked like reels,
    visitors' comments under them can be answered by a new article, and their numbers are read at 48 hours: reach, shares,
    comments, reactions, against the Page's median reach of articles. "Làm reel từ bài này" starts a video draft on
    its topic. Articles are not in "Bài đăng", a Page's dashboard or its posting queue. Each Page has a 30-day plan of

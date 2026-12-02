@@ -152,7 +152,7 @@ def test_the_same_caption_is_refused_on_its_page_and_asks_first_on_another(an, d
     assert confirmed.status_code == 200 and confirmed.json()["posts"][0]["fanpage"] == "Trang Hai"
 
 
-def test_a_reel_scheduled_within_two_hours_on_the_page_asks_first(an, db, me, storage):
+def test_a_reel_scheduled_within_30_minutes_on_the_page_asks_first(an, db, me, storage):
     pid = page_id(db, me)
     video = make_video(db, storage, me, scene_count=1)
     at = datetime.now(UTC) + timedelta(hours=3)
@@ -168,10 +168,10 @@ def test_a_reel_scheduled_within_two_hours_on_the_page_asks_first(an, db, me, st
     )
     db.commit()
     article = add_article(db, me)
-    near = (at + timedelta(minutes=90)).isoformat()
+    near = (at + timedelta(minutes=20)).isoformat()
     asked = an.post(f"/api/articles/{article.id}/publish", json={"fanpage_id": pid, "scheduled_at": near})
-    assert asked.json()["message"] == "Page này có reel hẹn giờ trong vòng 2 giờ quanh giờ đăng bài."
-    far = (at + timedelta(hours=2, minutes=5)).isoformat()
+    assert asked.json()["message"] == "Page này có reel hẹn giờ trong vòng 30 phút quanh giờ đăng bài."
+    far = (at + timedelta(minutes=35)).isoformat()
     assert (
         an.post(f"/api/articles/{article.id}/publish", json={"fanpage_id": pid, "scheduled_at": far}).status_code == 200
     )
