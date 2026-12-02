@@ -49,8 +49,27 @@ export type DepartmentMember = {
   is_active: boolean;
   pages: DepartmentPage[];
   tasks: { pending: number; doing: number; done: number };
+  /** Of the videos they made in the last 30 days, how many Muse made; `percent` is null with none. */
+  muse_use: { videos: number; muse: number; percent: number | null };
   connections: DepartmentConnection[];
   videos: { made: number; rendered: number; scheduled: number; published: number };
+};
+/** One row of a department's Page map (api departments `page_map`). */
+export type DepartmentPageRow = {
+  id: number;
+  name: string;
+  picture_url: string | null;
+  active: boolean;
+  owner: { id: number; name: string } | null;
+  group: string | null;
+  token: "ok" | "error" | "unchecked";
+  token_error: string | null;
+  followers: number | null;
+  queue: number;
+  slots: number;
+  posted_today: number;
+  scheduled_today: number;
+  use_percent: number | null;
 };
 export type MuseTaskKind = "make_videos" | "fill_footage" | "fix_video" | "custom";
 export type MuseTaskStatus = "pending" | "doing" | "done" | "cancelled";
