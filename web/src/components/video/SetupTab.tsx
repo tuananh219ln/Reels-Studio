@@ -9,6 +9,7 @@ import { useMe } from "@/components/MeContext";
 import { api, errorMessage, formatDateTime, type VideoDefaults, type VideoDetail } from "@/lib/api";
 import { narration } from "@/lib/narration";
 import { useEditor } from "./AutoSaveField";
+import EffectsCard, { effectsSummary } from "./EffectsCard";
 import LayoutCard from "./LayoutCard";
 import LogoCard from "./LogoCard";
 import MusicCard from "./MusicCard";
@@ -23,7 +24,7 @@ import {
   textSummary,
 } from "./VideoSettings";
 
-type Section = "audio" | "music" | "motion" | "text";
+type Section = "audio" | "music" | "effects" | "motion" | "text";
 // "Âm thanh" is open the first time; the member's own choice is remembered after that.
 const FIRST_OPEN: Section[] = ["audio"];
 const storageKey = (memberId: number) => `video-setup-open:${memberId}`;
@@ -157,6 +158,12 @@ export default function SetupTab({ video }: { video: VideoDetail }) {
             </Flex>,
           ),
           panel("music", "Nhạc nền", musicSummary, <MusicCard video={video} />),
+          panel(
+            "effects",
+            "Hiệu ứng",
+            effectsSummary(values),
+            <EffectsCard values={values} onChange={change} disabled={disabled} />,
+          ),
           panel(
             "motion",
             "Hình ảnh",

@@ -10,6 +10,7 @@ from pathlib import Path
 from .blur import ffmpeg_blur
 from .effects import COLOR_PRESETS, SCENE_TRANSITIONS
 from .framing import BACKDROP_ZOOM_SHARE, PHOTO_ZOOM_SHARE
+from .grade import GRAIN_CRF, GRAIN_RATE_LIMIT, effects_filter
 from .layers import ANIMATION_SECONDS, SLIDE_UP_PX
 from .logo import Placement
 from .options import DEFAULT_OPTIONS, RenderOptions
@@ -59,6 +60,8 @@ class SceneInput:
     # "Ẩn chữ sau X giây": the text box shows for this many seconds from the scene's start, then fades out; None: the
     # whole scene. Not applied to the title scene or the last one (hold_seconds).
     text_hold: float | None = None
+    # "Tự cân sáng": the `eq` gamma that brings this scene's picture to the standard brightness (grade.compute_gamma).
+    gamma: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -243,9 +246,19 @@ def _seconds(frames: int) -> str:
     return f"{frames / FPS:.6f}"
 
 
-def _graded(color: str | None) -> str:
-    """The scene's colour preset as a filter step, graded on the picture alone (the text box goes on after)."""
-    return f"{COLOR_PRESETS[color].filter}," if color else ""
+def _graded(color: str | None, options: RenderOptions = DEFAULT_OPTIONS, gamma: float = 1.0) -> str:
+    """The scene's colour preset and the video's "Hiệu ứng" as a filter step, graded on the picture alone (the text box
+    goes on after): brightness fix, normalize, the scene's own colour preset or else the video's colour look, vignette,
+    grain (grade.effects_filter)."""
+    chain = effects_filter(
+        options.color_look,
+        gamma if options.auto_brightness else 1.0,
+        options.normalize_scenes,
+        options.vignette,
+        options.grain,
+        COLOR_PRESETS[color].filter if color else None,
+    )
+    return f"{chain}," if chain else ""
 
 
 def _photo_chain(
@@ -257,6 +270,7 @@ def _photo_chain(
     span: tuple[int, int] | None = None,
     zoom_share: float = 1.0,
     size: tuple[int, int] = (FRAME_WIDTH, FRAME_HEIGHT),
+    gamma: float = 1.0,
 ) -> str:
     """A photo filling `size` (the frame, or a framed photo's box) and moving with the video's motion, at
     `zoom_share` of the video's zoom."""
@@ -269,12 +283,19 @@ def _photo_chain(
         f"crop={scale_w}:{scale_h},format=yuv420p,setsar=1,"
         f"zoompan=z='{zoom}':x='{_pan_x(frames, options.motion, span)}':y='{_pan_y(frames, options.motion, span)}'"
         f":d={frames}:s={width}x{height}:fps={FPS},"
-        f"{_graded(color)}format=yuv420p[{label}]"
+        f"{_graded(color, options, gamma)}format=yuv420p[{label}]"
     )
 
 
 def _framed_chains(
-    source: int, picture: int, framed: FramedInput, frames: int, label: str, options: RenderOptions, color: str | None
+    source: int,
+    picture: int,
+    framed: FramedInput,
+    frames: int,
+    label: str,
+    options: RenderOptions,
+    color: str | None,
+    gamma: float = 1.0,
 ) -> list[str]:
     """A framed photo: its blurred copy (input `source`) and the photo (input `picture`) each with its own share of
     the motion, the photo laid in its box, then graded as one picture."""
@@ -283,12 +304,19 @@ def _framed_chains(
         _photo_chain(
             picture, frames, f"{label}p", options, zoom_share=PHOTO_ZOOM_SHARE, size=(framed.width, framed.height)
         ),
-        f"[{label}c][{label}p]overlay=x={framed.left}:y={framed.top},{_graded(color)}format=yuv420p[{label}]",
+        f"[{label}c][{label}p]overlay=x={framed.left}:y={framed.top},{_graded(color, options, gamma)}format=yuv420p[{label}]",
     ]
 
 
 def _clip_chain(
-    source: int, frames: int, label: str, speed: float = 1.0, color: str | None = None, blur: tuple = ()
+    source: int,
+    frames: int,
+    label: str,
+    speed: float = 1.0,
+    color: str | None = None,
+    blur: tuple = (),
+    options: RenderOptions = DEFAULT_OPTIONS,
+    gamma: float = 1.0,
 ) -> str:
     """A clip already moves, so it gets no zoom. `setpts` first plays it at its speed, then `fps` turns it, like
     phone footage with a variable frame rate, into constant 30 fps; `tpad` holds the last frame when the clip ends
@@ -301,7 +329,7 @@ def _clip_chain(
         f"scale={FRAME_WIDTH}:{FRAME_HEIGHT}:force_original_aspect_ratio=increase:out_range=tv,"
         f"crop={FRAME_WIDTH}:{FRAME_HEIGHT},format=yuv420p,setsar=1"
     )
-    rest = f"{_graded(color)}tpad=stop_mode=clone:stop_duration={_seconds(frames)},trim=end_frame={frames}[{label}]"
+    rest = f"{_graded(color, options, gamma)}tpad=stop_mode=clone:stop_duration={_seconds(frames)},trim=end_frame={frames}[{label}]"
     if not blur:
         return f"{framed},{rest}"
     # Blurred on the 1080x1920 frame, before the grade, so the boxes are where the member drew them.
@@ -347,6 +375,7 @@ def build_filter_graph(
     logo: LogoInput | None = None,
     framed: list[FramedInput | None] | None = None,
     holds: list[float | None] | None = None,
+    gammas: list[float] | None = None,
 ) -> str:
     """Inputs are ordered image 0, text box 0, image 1, text box 1, …, then the music if any, then the
     narration of each scene that has one (`voices` says which do), then the caption images, the layers' and last
@@ -354,7 +383,8 @@ def build_filter_graph(
     its text box. A scene that `clips`
     marks has a video clip in its image's place, played at its `speeds` entry; the clip's own sound is heard only
     when `clip_sounds` marks the scene, on the narration's track, so the music ducks under it as under a voice.
-    A scene's `transitions` entry replaces the video's transition into it, and its `colors` entry grades it.
+    A scene's `transitions` entry replaces the video's transition into it, and its `colors` entry grades it; its
+    `gammas` entry is the brightness fix the video's "Tự cân sáng" measured for it (grade.py).
     The `layers` pictures come last among the inputs and go on top, after the captions. The `sounds` are made in
     the graph itself and mixed over the music and narration; a scene's `music_levels` entry sets the music's level
     for its seconds. With `options.backdrop` ("Video xuyên suốt") the scenes join by hard cuts whatever their
@@ -376,18 +406,27 @@ def build_filter_graph(
     insets = insets or [()] * count
     framed = framed or [None] * count
     holds = holds or [None] * count
+    gammas = gammas or [1.0] * count
     first_caption = 2 * len(box_positions) + (music_volume is not None) + sum(voices or [])
     next_inset = first_caption + len(captions) + len(layers or [])
     chains: list[str] = []
     for index, ((box_x, box_y), frames) in enumerate(zip(box_positions, lengths)):
         image, box = 2 * index, 2 * index + 1
         if clips[index]:
-            chains.append(_clip_chain(image, frames, f"bg{index}", speeds[index], colors[index], blurs[index]))
+            chains.append(
+                _clip_chain(
+                    image, frames, f"bg{index}", speeds[index], colors[index], blurs[index], options, gammas[index]
+                )
+            )
         elif framed[index] is not None:
-            chains += _framed_chains(image, next_inset, framed[index], frames, f"bg{index}", options, colors[index])
+            chains += _framed_chains(
+                image, next_inset, framed[index], frames, f"bg{index}", options, colors[index], gammas[index]
+            )
             next_inset += 1
         else:
-            chains.append(_photo_chain(image, frames, f"bg{index}", options, colors[index], spans[index]))
+            chains.append(
+                _photo_chain(image, frames, f"bg{index}", options, colors[index], spans[index], gamma=gammas[index])
+            )
         under = f"bg{index}"
         for number, inset in enumerate(insets[index]):
             shown = f"between(t,{inset.start:.3f},{inset.end:.3f})"
@@ -649,6 +688,7 @@ def build_ffmpeg_args(
         logo,
         [scene.framed for scene in scenes],
         [scene.text_hold for scene in scenes],
+        [scene.gamma for scene in scenes],
     )
     argv += [
         "-filter_complex",
@@ -662,7 +702,8 @@ def build_ffmpeg_args(
         "-preset",
         "medium",
         "-crf",
-        "20",
+        str(GRAIN_CRF if options.grain != "off" else 20),
+        *(GRAIN_RATE_LIMIT if options.grain != "off" else ()),
         "-pix_fmt",
         "yuv420p",
         "-r",

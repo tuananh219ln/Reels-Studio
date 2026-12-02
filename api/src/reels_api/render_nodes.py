@@ -153,6 +153,16 @@ def options_dict(options) -> dict:
     for name in ("logo_position", "logo_size"):
         if values[name] is None:
             del values[name]
+    # Likewise "Hiệu ứng" (reels_render.grade), each only when on: an older machine would render without it.
+    for name, default in (
+        ("color_look", "none"),
+        ("auto_brightness", False),
+        ("normalize_scenes", False),
+        ("grain", "off"),
+        ("vignette", False),
+    ):
+        if values[name] == default:
+            del values[name]
     # Likewise the text boxes' font, unless it is the original.
     if values["text_font"] == "be_vietnam":
         del values["text_font"]

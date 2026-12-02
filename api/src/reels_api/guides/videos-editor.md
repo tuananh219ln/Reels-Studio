@@ -20,6 +20,15 @@ Bật **Ảnh chèn** ở thẻ cảnh: ảnh của cảnh nằm **hết bề ng
 - Cảnh báo vàng hiện khi chữ đặt quá thấp (ảnh không đủ chỗ) hoặc ảnh quá nhỏ (phóng to hơn 2 lần sẽ mờ).
 - **Cảnh cuối** cũng nằm full ngang như các cảnh khác. **Ảnh chèn đã bật từ trước** giữ hình vuông; muốn đổi, bấm **Dùng bố cục full ngang**.
 
+## Hiệu ứng (mẫu màu, hạt phim, tự cân sáng)
+Tab **Thiết lập** có mục **Hiệu ứng**, nằm dưới **Nhạc nền**; mặc định tắt hết, video cũ không đổi.
+- **Mẫu màu:** **Chuẩn màu SP** (màu vải đúng, hợp video bán hàng), **Lookbook ấm** (áo dài, đồ truyền thống), **Editorial trong** (đồ công sở, váy sáng), **Vintage film** (hoài cổ, không nên dùng cho clip chốt đơn vì lệch màu sản phẩm). Chọn một mẫu thì **Tự cân sáng** tự bật theo.
+- **Tự cân sáng:** đưa từng cảnh tối hoặc sáng về cùng một độ sáng chuẩn, nên các cảnh ra đồng đều. **Làm đều sáng giữa các cảnh** dùng khi một cảnh có chỗ sáng chỗ tối chênh nhiều.
+- **Hạt phim** (Nhẹ, Vừa, Rõ) và **Viền tối nhẹ** làm hình bớt "nhựa". Hạt phim làm file xuất nặng hơn một chút.
+- Hiệu ứng chỉ phủ lên hình, **chữ giữ nguyên màu**. Bản xem trước trong trình sửa chưa hiện hiệu ứng; xem trên file MP4 xuất ra.
+- **Lưu thành kiểu của đội:** lưu bộ hiệu ứng đang dùng với một tên (ví dụ "Áo dài – Hồ Gươm"); video khác chọn kiểu đó là điền sẵn cả bộ. Sửa hoặc xoá kiểu không làm đổi video đã dùng.
+- Đổi hiệu ứng thì video báo cần xuất lại.
+
 ## Phông chữ của hộp chữ
 Tab **Thiết lập** có ô **Phông chữ**: **Be Vietnam Pro** (chữ gốc) hoặc **Bungee** (chữ to, vuông, kiểu game). Áp cho chữ tiêu đề và chữ các cảnh. Muốn cả nhóm (như Sức khỏe) dùng Bungee, chọn ở thẻ **Chữ & phụ đề** của nhóm đó trong Kho kiến thức; video mới của nhóm sẽ bắt đầu bằng phông đó.
 

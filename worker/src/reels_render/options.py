@@ -7,6 +7,7 @@ Colours may also be any "#RRGGBB" (the page warns about faint ones); sizes stay 
 from dataclasses import dataclass
 
 from .errors import InputError
+from .grade import COLOR_LOOKS, GRAIN_STRENGTH
 from .layout import DEFAULT_PROFILE, PROFILES, Profile
 from .markup import TEXT_CASES
 from .pc_text import PC_STYLES
@@ -97,6 +98,13 @@ class RenderOptions:
     # The channel logo's own place (its ring's top-left corner) and diameter; None: the profile's.
     logo_position: tuple[int, int] | None = None
     logo_size: int | None = None
+    # "Hiệu ứng" (grade.py): a colour look, an automatic brightness fix per scene, a levelling of the light within each
+    # scene, film grain and a vignette. Each is sent to a render machine only when on, so one on older code refuses it.
+    color_look: str = "none"
+    auto_brightness: bool = False
+    normalize_scenes: bool = False
+    grain: str = "off"
+    vignette: bool = False
 
     def __post_init__(self) -> None:
         for name, value, allowed in (
@@ -119,6 +127,8 @@ class RenderOptions:
             ("text_font", self.text_font, TEXT_FONTS),
             ("text_case", self.text_case, TEXT_CASES),
             ("title_text_case", self.title_text_case, TEXT_CASES),
+            ("color_look", self.color_look, tuple(COLOR_LOOKS)),
+            ("grain", self.grain, tuple(GRAIN_STRENGTH)),
         ):
             if value not in allowed:
                 raise InputError(f"Tuỳ chọn {name} không hợp lệ: {value!r} (chọn một trong {', '.join(allowed)})")
@@ -136,6 +146,9 @@ class RenderOptions:
             ("backdrop", self.backdrop),
             ("text_shade", self.text_shade),
             ("title_effects", self.title_effects),
+            ("auto_brightness", self.auto_brightness),
+            ("normalize_scenes", self.normalize_scenes),
+            ("vignette", self.vignette),
         ):
             if not isinstance(flag, bool):
                 raise InputError(f"Tuỳ chọn {name} phải là true hoặc false (đang là {flag!r})")
@@ -149,6 +162,17 @@ class RenderOptions:
         volume = self.voice_volume
         if isinstance(volume, bool) or not isinstance(volume, (int, float)) or not 0 <= volume <= 1:
             raise InputError(f"Âm lượng giọng đọc phải là số từ 0 đến 1 (đang là {volume})")
+
+    @property
+    def graded(self) -> bool:
+        """Whether any of "Hiệu ứng" is on, so the scenes' pictures get a look of their own."""
+        return (
+            self.color_look != "none"
+            or self.auto_brightness
+            or self.normalize_scenes
+            or self.vignette
+            or self.grain != "off"
+        )
 
     @property
     def zoom_end(self) -> float:
