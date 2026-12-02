@@ -159,6 +159,22 @@ def connection_for(db: DbSession, token: str) -> tuple[McpConnection, Session] |
     return (connection, session) if session else None
 
 
+TOUCH_EVERY = timedelta(seconds=60)
+
+
+def touch(db: DbSession, connection: McpConnection) -> None:
+    """Notes that a tool ran through the connection, for "Dùng lần cuối" on /muse: a write at most once a minute."""
+    moment = now()
+    if connection.last_used_at is None or moment - connection.last_used_at >= TOUCH_EVERY:
+        connection.last_used_at = moment
+        db.commit()
+
+
+def clean_label(value: str) -> str:
+    """A connection's name as typed: spaces squeezed, at most 60 characters."""
+    return " ".join(value.split())[:60]
+
+
 def rotate_tokens(connection: McpConnection) -> dict:
     access, refresh = new_session_token(), new_session_token()
     connection.access_hash, connection.refresh_hash = hash_session_token(access), hash_session_token(refresh)

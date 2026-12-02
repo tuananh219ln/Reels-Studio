@@ -161,3 +161,69 @@ def test_the_card_counts_the_members_videos(boss, db, storage):
     make_video(db, storage, db.get(User, member))
     card = boss.get(URL).json()["departments"][0]["members"][0]
     assert card["videos"]["made"] == 1
+
+
+# --- Connection names (migration 0155) ---
+
+
+def a_connection(db, user, label="", used=None):
+    from datetime import UTC, datetime, timedelta
+
+    from reels_api.models import McpClient, McpConnection, Session
+    from reels_api.security import hash_session_token
+
+    session = Session(
+        user_id=user.id,
+        token_hash=hash_session_token(f"s-{user.id}-{label}"),
+        expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+    client = db.get(McpClient, "muse-test") or McpClient(
+        id="muse-test", redirect_uri="https://agent.meta.ai/api/hatch/oauth/callback"
+    )
+    db.add_all([session, client])
+    db.flush()
+    row = McpConnection(
+        session_id=session.id,
+        client_id=client.id,
+        scopes="reels:read",
+        resource="https://x",
+        access_hash=hash_session_token(f"a-{user.id}-{label}"),
+        refresh_hash=hash_session_token(f"r-{user.id}-{label}"),
+        access_expires_at=datetime.now(UTC) + timedelta(hours=1),
+        expires_at=datetime.now(UTC) + timedelta(days=30),
+        label=label,
+        last_used_at=used,
+    )
+    db.add(row)
+    db.commit()
+    return row
+
+
+def test_a_card_lists_the_members_connections_and_the_director_renames_one(boss, db):
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    row = a_connection(db, db.get(User, member))
+    card = boss.get(URL).json()["departments"][0]["members"][0]
+    assert card["connections"] == [
+        {
+            "id": row.id,
+            "app": "Muse",
+            "label": "",
+            "expires_at": card["connections"][0]["expires_at"],
+            "last_used_at": None,
+        }
+    ]
+    renamed = boss.patch(
+        f"{URL}/{department['id']}/members/{member}/connections/{row.id}", json={"label": "  Muse   1  "}
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["members"][0]["connections"][0]["label"] == "Muse 1"
+
+
+def test_the_director_cannot_rename_a_connection_of_someone_else(boss, db):
+    department = make_department(boss)
+    first = new_muse(boss, department["id"], 1)
+    second = new_muse(boss, department["id"], 2)
+    row = a_connection(db, db.get(User, second))
+    refused = boss.patch(f"{URL}/{department['id']}/members/{first}/connections/{row.id}", json={"label": "Lạ"})
+    assert refused.status_code == 404

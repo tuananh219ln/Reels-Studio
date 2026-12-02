@@ -6,7 +6,14 @@ import { useCallback, useEffect, useState } from "react";
 import { SettingsHeader } from "@/components/settings/SettingsBlocks";
 import { api, errorMessage, formatDateTime } from "@/lib/api";
 
-type Connection = { id: number; app: string; scopes: string; expires_at: string };
+type Connection = {
+  id: number;
+  app: string;
+  label: string;
+  scopes: string;
+  expires_at: string;
+  last_used_at: string | null;
+};
 type Consent = {
   ticket: string;
   email: string;
@@ -47,6 +54,15 @@ export default function ChatGptPage() {
     window.addEventListener("hashchange", load);
     return () => window.removeEventListener("hashchange", load);
   }, [load]);
+
+  async function rename(row: Connection, label: string) {
+    try {
+      const saved = await api<{ label: string }>(`/mcp/connections/${row.id}`, "PATCH", { label });
+      setConnections((rows) => rows.map((other) => (other.id === row.id ? { ...other, label: saved.label } : other)));
+    } catch (err) {
+      message.error(errorMessage(err));
+    }
+  }
 
   async function revoke(row: Connection) {
     setRevoking(row.id);
@@ -121,6 +137,12 @@ export default function ChatGptPage() {
             {/* A native form follows the OAuth redirect without exposing credentials to client-side code. */}
             <form method="post" action="/api/mcp/oauth/consent">
               <input type="hidden" name="ticket" value={consent.ticket} />
+              <Typography.Paragraph>
+                <label>
+                  Tên kết nối (tuỳ chọn, ví dụ “Muse 1”):{" "}
+                  <input type="text" name="label" maxLength={60} autoComplete="off" />
+                </label>
+              </Typography.Paragraph>
               <Flex wrap gap={8}>
                 <Button type="primary" htmlType="submit" name="decision" value="allow">
                   Cho phép kết nối
@@ -199,9 +221,17 @@ export default function ChatGptPage() {
                 {connections.map((row) => (
                   <Flex key={row.id} wrap gap={12} align="center" justify="space-between">
                     <div>
-                      <Typography.Text strong>
-                        {row.app}, kết nối #{row.id}
+                      <Typography.Text
+                        strong
+                        editable={{
+                          text: row.label,
+                          tooltip: "Đặt tên kết nối",
+                          onChange: (value) => void rename(row, value),
+                        }}
+                      >
+                        {row.label || `${row.app}, kết nối #${row.id}`}
                       </Typography.Text>{" "}
+                      <Typography.Text type="secondary">{row.label ? row.app : ""}</Typography.Text>{" "}
                       <Tag>
                         {row.scopes.includes("reels:publish")
                           ? "Đọc, sửa và đăng bài"
@@ -211,6 +241,7 @@ export default function ChatGptPage() {
                       </Tag>
                       <Typography.Text type="secondary" style={{ display: "block" }}>
                         Hết hạn {formatDateTime(row.expires_at)}
+                        {row.last_used_at ? `, dùng lần cuối ${formatDateTime(row.last_used_at)}` : ", chưa dùng"}
                       </Typography.Text>
                     </div>
                     <Popconfirm

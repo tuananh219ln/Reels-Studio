@@ -88,7 +88,7 @@ from . import videos as videos_module
 from .claude import ScriptOutputError, parse_output
 from .db import get_db
 from .errors import ApiError
-from .mcp_auth import app_of, connection_for, public_url, registered
+from .mcp_auth import app_of, connection_for, public_url, registered, touch
 from .models import (
     AffiliateProduct,
     Brand,
@@ -588,6 +588,7 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
                 if found is None:
                     raise ToolError("Kết nối đã bị thu hồi hoặc hết hạn")
                 connection, me = found
+                touch(db, connection)
                 CALLING_APP.set(app_of(registered(connection.client.redirect_uri)[0]))
                 edit_log.SOURCE.set("mcp")  # the video's and the group's "Lịch sử" say the edit came through MCP
                 if write and "reels:write" not in connection.scopes.split():

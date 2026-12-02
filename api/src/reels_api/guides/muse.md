@@ -9,6 +9,11 @@ Màn **Muse** là phòng của giám đốc: mỗi nhân viên (muse) một th�
 - **Gán Page:** bấm **Gán Page** trên thẻ. Mỗi nhân viên có tối đa **2 Page**; đủ 2 thì nút mờ đi. Chỉ gán được Page chưa có chủ; Page đã có chủ thì chủ cũ nhả ra trước.
 - **Bớt khỏi phòng** chỉ đưa người đó ra khỏi phòng: Page và video của họ vẫn giữ nguyên.
 
+## Đặt tên cho kết nối Muse
+- Khi cho phép Muse kết nối, màn hình đồng ý có ô **Tên kết nối** (ví dụ “Muse 1”). Có thể bỏ trống rồi đặt sau ở Cài đặt › Kết nối MCP.
+- Giám đốc đổi tên kết nối của nhân viên ngay trên thẻ (bấm biểu tượng bút cạnh tên). Email dưới tên là email tài khoản Reels Studio của người đó, không phải email tài khoản Meta.
+- Thẻ hiện **Dùng lần cuối** và ngày hết hạn của kết nối. Kết nối hết hạn sau tối đa 30 ngày thì duyệt lại một lần.
+
 ## Đọc thẻ
 - Chấm **Token** của mỗi Page là kết quả lần kiểm tra gần nhất ở Quản lý kênh: ổn, lỗi (rê chuột để xem lý do) hoặc chưa kiểm tra.
 - **Đã làm / Đã render / Đã hẹn / Đã đăng** đếm video của người đó.

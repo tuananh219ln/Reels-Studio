@@ -34,6 +34,13 @@ export type DepartmentPage = {
   checked_at: string | null;
   followers: number | null;
 };
+export type DepartmentConnection = {
+  id: number;
+  app: string;
+  label: string;
+  expires_at: string;
+  last_used_at: string | null;
+};
 export type DepartmentMember = {
   id: number;
   name: string;
@@ -41,6 +48,7 @@ export type DepartmentMember = {
   initial: string;
   is_active: boolean;
   pages: DepartmentPage[];
+  connections: DepartmentConnection[];
   videos: { made: number; rendered: number; scheduled: number; published: number };
 };
 export type Department = { id: number; name: string; page_limit: number; members: DepartmentMember[] };

@@ -1160,3 +1160,73 @@ def test_update_scene_sets_the_photo_frame_and_auto_clears_it(mcp_client, db, st
     assert (scene.image_fit, scene.image_crop_offset) == (None, None)
     title = db.scalar(select(Scene).where(Scene.video_id == video.id, Scene.is_title))
     assert call(mcp_client, token, "update_scene", scene_id=title.id, image_fit="whole")["isError"]
+
+
+# --- Connection names (migration 0155) ---
+
+
+def grant_with_label(client, db, label):
+    make_user(db)
+    login(client)
+    client_id = register(client).json()["client_id"]
+    ticket = ticket_of(authorize(client, client_id))
+    approved = client.post(
+        "/api/mcp/oauth/consent",
+        data={"ticket": ticket, "decision": "allow", "label": label},
+        follow_redirects=False,
+    )
+    code = parse_qs(urlparse(callback_of(approved)).query)["code"][0]
+    tokens = client.post(
+        "/api/mcp/oauth/token",
+        data={
+            "grant_type": "authorization_code",
+            "client_id": client_id,
+            "redirect_uri": CALLBACK,
+            "code": code,
+            "code_verifier": VERIFIER,
+            "resource": PUBLIC,
+        },
+        headers={"Origin": "https://chatgpt.com"},
+    )
+    assert tokens.status_code == 200, tokens.text
+    return client_id, tokens.json()
+
+
+def test_the_consent_screen_asks_for_a_name(mcp_client, db):
+    make_user(db)
+    login(mcp_client)
+    client_id = register(mcp_client).json()["client_id"]
+    assert 'name="label"' in authorize(mcp_client, client_id).text
+
+
+def test_a_connection_keeps_the_name_given_at_consent_through_a_refresh(mcp_client, db):
+    client_id, tokens = grant_with_label(mcp_client, db, "  Muse   1 ")
+    assert [row["label"] for row in mcp_client.get("/api/mcp/connections").json()] == ["Muse 1"]
+    refreshed = mcp_client.post(
+        "/api/mcp/oauth/token",
+        data={
+            "grant_type": "refresh_token",
+            "client_id": client_id,
+            "refresh_token": tokens["refresh_token"],
+            "resource": PUBLIC,
+        },
+    )
+    assert refreshed.status_code == 200
+    assert [row["label"] for row in mcp_client.get("/api/mcp/connections").json()] == ["Muse 1"]
+
+
+def test_a_member_renames_their_connection_and_a_name_is_cut_to_60(mcp_client, db):
+    grant_with_label(mcp_client, db, "")
+    connection_id = mcp_client.get("/api/mcp/connections").json()[0]["id"]
+    renamed = mcp_client.patch(f"/api/mcp/connections/{connection_id}", json={"label": "x" * 100})
+    assert renamed.status_code == 200
+    assert renamed.json()["label"] == "x" * 60
+    assert mcp_client.patch("/api/mcp/connections/999999", json={"label": "a"}).status_code == 400
+
+
+def test_a_tool_call_notes_when_the_connection_was_last_used(mcp_client, db):
+    _, tokens = grant_with_label(mcp_client, db, "Muse 1")
+    assert mcp_client.get("/api/mcp/connections").json()[0]["last_used_at"] is None
+    assert rpc(mcp_client, tokens["access_token"], "tools/list").status_code == 200
+    call(mcp_client, tokens["access_token"], "get_whats_new")
+    assert mcp_client.get("/api/mcp/connections").json()[0]["last_used_at"] is not None

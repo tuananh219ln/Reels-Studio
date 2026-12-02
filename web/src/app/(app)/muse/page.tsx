@@ -5,7 +5,15 @@ import FormDrawer from "@/components/FormDrawer";
 import GuideButton from "@/components/GuideButton";
 import PageHeader from "@/components/PageHeader";
 import UserAvatar from "@/components/UserAvatar";
-import { ApiError, api, type Department, type DepartmentMember, type Departments, type Fanpage } from "@/lib/api";
+import {
+  ApiError,
+  api,
+  formatDateTime,
+  type Department,
+  type DepartmentMember,
+  type Departments,
+  type Fanpage,
+} from "@/lib/api";
 import { usePolling } from "@/lib/polling";
 import { PlusOutlined } from "@ant-design/icons";
 import { App, Badge, Button, Card, Col, Flex, Form, Input, Row, Select, Space, Tag, Tooltip, Typography } from "antd";
@@ -97,6 +105,15 @@ export default function MusePage() {
                   limit={department.page_limit}
                   director={data.is_director}
                   onGive={() => setGiving({ department, member })}
+                  onRename={(connectionId, label) =>
+                    act(
+                      () =>
+                        api(`/departments/${department.id}/members/${member.id}/connections/${connectionId}`, "PATCH", {
+                          label,
+                        }),
+                      "Đã đổi tên kết nối",
+                    )
+                  }
                   onRemove={() =>
                     act(() => api(`/departments/${department.id}/members/${member.id}`, "DELETE"), "Đã bớt khỏi phòng")
                   }
@@ -136,12 +153,14 @@ function MemberCard({
   limit,
   director,
   onGive,
+  onRename,
   onRemove,
 }: {
   member: DepartmentMember;
   limit: number;
   director: boolean;
   onGive: () => void;
+  onRename: (connectionId: number, label: string) => void;
   onRemove: () => void;
 }) {
   const full = member.pages.length >= limit;
@@ -188,6 +207,31 @@ function MemberCard({
               Gán Page ({member.pages.length}/{limit})
             </Button>
           </Tooltip>
+        )}
+        {member.connections.length === 0 ? (
+          <Typography.Text type="secondary">Chưa kết nối Muse</Typography.Text>
+        ) : (
+          member.connections.map((connection) => (
+            <Flex key={connection.id} justify="space-between" align="center" gap={8} wrap>
+              <Typography.Text
+                editable={
+                  director
+                    ? {
+                        text: connection.label,
+                        tooltip: "Đặt tên kết nối",
+                        onChange: (value) => onRename(connection.id, value),
+                      }
+                    : false
+                }
+              >
+                {connection.label || connection.app}
+              </Typography.Text>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {connection.last_used_at ? `Dùng ${formatDateTime(connection.last_used_at)}` : "Chưa dùng"} · hết hạn{" "}
+                {formatDateTime(connection.expires_at)}
+              </Typography.Text>
+            </Flex>
+          ))
         )}
         <Flex gap={6} wrap>
           {counts.map(([label, value]) => (

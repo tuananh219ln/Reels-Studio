@@ -318,6 +318,10 @@ need a normal browser login. Listing has a maximum page size of 50; use `offset`
   extend the underlying login session, and the connection still ends with it.
 - All tickets/codes/access/refresh tokens are stored only as SHA-256 hashes. The resource URL is
   bound to the authorization and connection; changing the configured URL requires reconnecting.
+- **A name for each connection** (migration 0155, [decision](decisions/2026-12-02-mcp-connection-labels.md)): the consent
+  screen has an optional "Tên kết nối" (for example "Muse 1"), kept through refreshes; a member renames it on **Cài đặt →
+  Kết nối MCP** and the director renames a member's on **Muse**. `last_used_at` is set when a tool runs through the
+  connection, at most once a minute, and is shown as "Dùng lần cuối".
 - **Cài đặt → Kết nối MCP → Thu hồi kết nối** revokes one of your connections. Other members
   cannot list or revoke it. Signing out of its originating browser session, signing out every
   device, disabling the user, or forcing a password change also prevents further access. A job
