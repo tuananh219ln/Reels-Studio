@@ -107,7 +107,7 @@ export function PostNumbers({ post, options }: { post: ArticlePost; options: Art
 }
 
 /** "Đăng": the Page is chosen here, now or at a time. Warnings from the api (the same caption on another Page, a reel
- * of the Page within two hours) are asked about, then sent again with `confirm`. */
+ * of the Page within 30 minutes) are asked about, then sent again with `confirm`. */
 export function PublishButton({
   article,
   options,
