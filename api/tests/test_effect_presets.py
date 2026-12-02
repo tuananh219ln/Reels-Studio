@@ -84,3 +84,12 @@ def test_effects_on_change_the_fingerprint_and_are_sent_to_the_render_machine():
         True,
     )
     assert "normalize_scenes" not in sent
+
+
+def test_an_upload_videos_fingerprint_changes_only_when_effects_are_on():
+    from reels_api.videos import upload_edits
+
+    plain = Video(mode="upload", options={}, source_mp4={"sha256": "abc"})
+    assert upload_edits(plain) == {}  # exported before "Hiệu ứng" existed: still current
+    graded = Video(mode="upload", options=EFFECTS, source_mp4={"sha256": "abc"})
+    assert upload_edits(graded) == {"effects": ["lookbook_warm", True, False, "medium", True]}

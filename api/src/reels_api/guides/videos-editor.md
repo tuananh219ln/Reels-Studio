@@ -21,7 +21,7 @@ Bật **Ảnh chèn** ở thẻ cảnh: ảnh của cảnh nằm **hết bề ng
 - **Cảnh cuối** cũng nằm full ngang như các cảnh khác. **Ảnh chèn đã bật từ trước** giữ hình vuông; muốn đổi, bấm **Dùng bố cục full ngang**.
 
 ## Hiệu ứng (mẫu màu, hạt phim, tự cân sáng)
-Tab **Thiết lập** có mục **Hiệu ứng**, nằm dưới **Nhạc nền**; mặc định tắt hết, video cũ không đổi.
+Mục **Hiệu ứng** nằm dưới **Nhạc nền** (tab **Thiết lập** của video dựng từ cảnh, cột giữa của video MP4 tải lên); mặc định tắt hết, video cũ không đổi.
 - **Mẫu màu:** **Chuẩn màu SP** (màu vải đúng, hợp video bán hàng), **Lookbook ấm** (áo dài, đồ truyền thống), **Editorial trong** (đồ công sở, váy sáng), **Vintage film** (hoài cổ, không nên dùng cho clip chốt đơn vì lệch màu sản phẩm). Chọn một mẫu thì **Tự cân sáng** tự bật theo.
 - **Tự cân sáng:** đưa từng cảnh tối hoặc sáng về cùng một độ sáng chuẩn, nên các cảnh ra đồng đều. **Làm đều sáng giữa các cảnh** dùng khi một cảnh có chỗ sáng chỗ tối chênh nhiều.
 - **Hạt phim** (Nhẹ, Vừa, Rõ) và **Viền tối nhẹ** làm hình bớt "nhựa". Hạt phim làm file xuất nặng hơn một chút.
@@ -49,6 +49,7 @@ Video dựng sẵn (Muse tải lên, hoặc **Import MP4**) không có cảnh ha
 - **Xem trước:** chữ hiện ngay trên video đúng như lúc xuất, đúng giây của nó. **Kéo chữ** trên video để đặt chỗ (ô vị trí đổi thành *Đã kéo*; bấm Trên, Giữa hay Dưới để bỏ chỗ đã kéo).
 - **Thiết lập chữ:** kiểu hộp chữ, màu chữ, chữ đánh dấu, nền, độ trong, cỡ, dạng chữ, phông và vùng an toàn, như cảnh tiêu đề. Áp dụng cho mọi chữ của video đó.
 - **Nhạc nền:** chọn từ thư viện hoặc tải MP3, chỉnh âm lượng và giây bắt đầu của bài. Tiếng có sẵn trong video được giữ, nhạc phát bên dưới.
+- **Hiệu ứng** (dưới Nhạc nền): mẫu màu, tự cân sáng, hạt phim, viền tối, như mục “Hiệu ứng” bên dưới. Hiệu ứng chỉ phủ lên hình, chữ thêm vào vẫn giữ màu kiểu; bấm **Xuất video** để áp. Bản xem trước bên cạnh chưa hiện hiệu ứng.
 - Bấm **Xuất video**, đợi xong rồi xem ở **Bản đã xuất** (nghe được nhạc ở đây) và **Duyệt**. Sửa chữ, kiểu chữ hoặc nhạc sau đó thì phải xuất và duyệt lại.
 - Bỏ hết chữ và nhạc rồi xuất: video trở về đúng file gốc. **Thay MP4** giữ nguyên chữ và nhạc, bạn chỉ cần xuất lại.
 

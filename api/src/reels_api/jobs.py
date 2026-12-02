@@ -1005,6 +1005,7 @@ def run_upload_export(db: DbSession, job: Job, storage: DirectoryStorage, video:
         edits = upload_edits(video)
         source = storage.copy_to(source_key, folder / "source.mp4")
         output = folder / "video.mp4" if edits else None
+        warnings: list[str] = []
         started = time.monotonic()
         if output is not None:
             music = _checked_music(video, storage, folder)
@@ -1018,13 +1019,14 @@ def run_upload_export(db: DbSession, job: Job, storage: DirectoryStorage, video:
                     music=music,
                     music_volume=video.music_volume / 100,
                     music_start=video.music_start,
+                    on_warning=warnings.append,
                 )
             except FFmpegError as err:
                 raise JobFailure("FFmpeg lỗi khi ghép chữ và nhạc", err.stderr_tail) from None
             except RenderError as err:
                 raise JobFailure(str(err)) from None
         try:
-            upload_mp4.save_export(db, storage, video, output, source, time.monotonic() - started, signature)
+            upload_mp4.save_export(db, storage, video, output, source, time.monotonic() - started, signature, warnings)
         except ApiError as err:
             raise JobFailure(err.message) from None
     finally:

@@ -821,11 +821,23 @@ def sound_payload(sound: SceneSound) -> dict:
     }
 
 
+def effects_of(video: Video) -> list | None:
+    """The video's "Hiệu ứng" (reels_render.grade) as they join an upload's fingerprint; None while all are off, so
+    uploads exported before they existed stay current."""
+    options = render_options(video)
+    if not options.graded:
+        return None
+    return [options.color_look, options.auto_brightness, options.normalize_scenes, options.grain, options.vignette]
+
+
 def upload_edits(video: Video) -> dict:
     """What a member added over an "MP4 tải lên" (upload_mp4.py): its texts with the look they are drawn in (the
     video's title look), and the music; empty while there is neither."""
     source = video.source_mp4 or {}
     edits: dict = {}
+    effects = effects_of(video)
+    if effects:
+        edits["effects"] = effects
     if source.get("texts"):
         options = render_options(video)
         look = [asdict(options.title_palette()), options.title_text_size, options.title_text_case]

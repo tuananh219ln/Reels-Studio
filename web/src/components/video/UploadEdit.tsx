@@ -7,6 +7,7 @@ import { COLORS } from "@/app/theme";
 import { api, errorMessage, type UploadText, type VideoDetail } from "@/lib/api";
 import { useEditor } from "./AutoSaveField";
 import MusicCard from "./MusicCard";
+import UploadEffects from "./UploadEffects";
 import UploadTextSettings from "./UploadTextSettings";
 import type { TextPreviews } from "./useTextPreviews";
 
@@ -27,7 +28,7 @@ const endAfter = (start: number, seconds: number | null) =>
   seconds === null ? null : Math.min(MAX_SECONDS, tenth(start + seconds));
 const lasting = (text: UploadText) => (text.end === null ? null : tenth(text.end - text.start));
 
-/** All a finished MP4 can have added: words over the picture, their look and background music, put on the file by
+/** All a finished MP4 can have added: words over the picture, their look, background music and "Hiệu ứng", put on the file by
  * "Xuất video". The words are kept on the page until then; the look and the music save as they are chosen. */
 export default function UploadEdit({
   video,
@@ -204,6 +205,7 @@ export default function UploadEdit({
           )}
         </Flex>
       </Card>
+      <UploadEffects video={video} />
       {/* In view however far the settings are scrolled. */}
       <Flex
         vertical

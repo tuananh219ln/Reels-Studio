@@ -521,7 +521,9 @@ A scene may hold an uploaded video clip instead of a photo
   default. `graph._graded` puts them on each scene's picture before its text box (brightness, normalize, colour look
   or the scene's own colour, vignette, grain); `render.scene_gamma` measures each scene (photo mean, clip median YAVG)
   when `auto_brightness` is on. Grain encodes at CRF 18 with a rate cap. `render_nodes.options_dict` sends each only when
-  on. The team's saved sets are `app_settings.effect_presets` (`routes_effect_presets.py`).
+  on. The team's saved sets are `app_settings.effect_presets` (`routes_effect_presets.py`). On an "MP4 tải lên" video
+  `finish.finish_mp4` puts them on the sent file's picture before the texts and measures its brightness at each export
+  ([decision](decisions/2026-12-02-video-effects-on-uploads.md)).
 - **Cover stickers:** the MCP clip flow adds sticker layers over a blurred patch the scene's text leaves showing (start 0, 60 s, no entrance, one of `mcp_server.COVER_STICKERS`), which is how they are found and replaced when the blur is drawn again ([chatgpt.md](chatgpt.md)).
 - **Layers:** `scene_layers` (migration 0038; one row per text, sticker or photo layer, deleted with its scene) holds
   `kind`, `text` or `sticker`, `start` (seconds into the scene), `seconds`, `x`/`y` (the centre), `size`,
