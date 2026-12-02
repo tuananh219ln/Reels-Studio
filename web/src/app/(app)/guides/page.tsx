@@ -23,6 +23,7 @@ const SCREENS: Record<string, string> = {
   "whats-new": "Có gì mới",
   telegram: "Thông báo Telegram",
   competitors: "Phân tích đối thủ",
+  muse: "Muse",
 };
 const OTHER = "Khác";
 
