@@ -291,7 +291,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           justifyContent: rail ? "center" : "flex-start",
         }}
       >
-        <UserAvatar initial={me.initial} />
+        <UserAvatar initial={me.initial} src={me.avatar_url} />
         {/* A phone keeps only the avatar, so the logo and the menu button fit beside it. */}
         {screens.sm !== false && !rail && (
           <span

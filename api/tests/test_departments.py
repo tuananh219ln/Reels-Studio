@@ -544,7 +544,7 @@ def test_a_member_sees_who_the_director_is_and_nothing_more(boss, db):
     login(muse, "muse1@doi.vn")
     seen = muse.get(URL).json()["departments"][0]
     assert seen["director"]["name"] == "Giám Đốc"
-    assert set(seen["director"]) == {"id", "name", "email", "initial"}
+    assert set(seen["director"]) == {"id", "name", "email", "initial", "avatar_url", "assistant_avatar_url"}
     assert "totals" not in seen and "director_pages" not in seen
     assert muse.put(f"{URL}/{department['id']}/seats", json={"seats": 9}).status_code == 403
 
@@ -633,3 +633,99 @@ def test_the_card_says_how_many_of_the_members_videos_muse_made(boss, db, storag
     empty = new_muse(boss, department["id"], 2)
     assert empty
     assert boss.get(URL).json()["departments"][0]["members"][1]["muse_use"] == {"videos": 0, "muse": 0, "percent": None}
+
+
+# --- Name and picture of a member or of the director (migration 0158, docs/decisions/2026-12-02-member-avatar.md) ---
+
+
+def picture(size=(300, 200), kind="PNG", name="a.png"):
+    from conftest import photo_bytes
+
+    return {"file": (name, photo_bytes(size=size, kind=kind), f"image/{kind.lower()}")}
+
+
+def card(boss, member_id):
+    return next(m for m in boss.get(URL).json()["departments"][0]["members"] if m["id"] == member_id)
+
+
+def test_the_director_puts_a_picture_on_a_member_and_it_is_a_small_square(boss, db, storage):
+    from io import BytesIO
+
+    from PIL import Image
+
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    assert card(boss, member)["avatar_url"] is None
+    done = boss.post(f"{URL}/{department['id']}/members/{member}/avatar", files=picture())
+    assert done.status_code == 200, done.json()
+    url = next(m for m in done.json()["members"] if m["id"] == member)["avatar_url"]
+    assert url.startswith(f"/api/avatars/{member}?v=")
+    served = boss.get(url)
+    assert served.status_code == 200 and served.headers["content-type"] == "image/jpeg"
+    with Image.open(BytesIO(served.content)) as small:
+        assert small.size == (256, 256)
+    old_key = db.get(User, member).avatar_key
+    boss.post(f"{URL}/{department['id']}/members/{member}/avatar", files=picture(kind="JPEG", name="b.jpg"))
+    db.expire_all()
+    assert db.get(User, member).avatar_key != old_key and not storage.exists(old_key)  # the old copy goes
+    cleared = boss.delete(f"{URL}/{department['id']}/members/{member}/avatar")
+    assert next(m for m in cleared.json()["members"] if m["id"] == member)["avatar_url"] is None
+    assert boss.get(f"/api/avatars/{member}").status_code == 404
+
+
+def test_the_director_changes_their_own_name_and_picture_too(boss, db, director):
+    department = make_department(boss)
+    renamed = boss.patch(f"{URL}/{department['id']}/members/{director.id}", json={"name": "  Anh Tuấn  "})
+    assert renamed.status_code == 200 and renamed.json()["director"]["name"] == "Anh Tuấn"
+    done = boss.post(f"{URL}/{department['id']}/members/{director.id}/avatar", files=picture())
+    assert done.json()["director"]["avatar_url"].startswith(f"/api/avatars/{director.id}?v=")
+    assert boss.get("/api/me").json()["avatar_url"] == done.json()["director"]["avatar_url"]
+
+
+def test_the_director_renames_a_member_and_a_blank_name_is_refused(boss, db):
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    url = f"{URL}/{department['id']}/members/{member}"
+    assert boss.patch(url, json={"name": "Lan"}).status_code == 200
+    assert card(boss, member)["name"] == "Lan" and card(boss, member)["initial"] == "L"
+    assert boss.patch(url, json={"name": "   "}).status_code == 422
+    assert card(boss, member)["name"] == "Lan"
+
+
+def test_a_picture_must_be_an_image_and_only_the_director_changes_profiles(boss, db):
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    url = f"{URL}/{department['id']}/members/{member}"
+    bad = boss.post(f"{url}/avatar", files={"file": ("a.txt", b"not a picture", "text/plain")})
+    assert bad.status_code == 400 and bad.json()["code"] == "avatar_invalid"
+    other = new_muse(boss, department["id"], 2)
+    db.get(User, member).must_change_password = False
+    db.commit()
+    muse = client_for(boss.app)
+    login(muse, "muse1@doi.vn")
+    assert muse.post(f"{URL}/{department['id']}/members/{other}/avatar", files=picture()).status_code == 403
+    assert muse.patch(f"{URL}/{department['id']}/members/{other}", json={"name": "X"}).status_code == 403
+    stranger = make_user(db, email="ngoai2@doi.vn", name="Người Ngoài")
+    assert boss.post(f"{URL}/{department['id']}/members/{stranger.id}/avatar", files=picture()).status_code == 404
+    assert boss.patch(f"{URL}/{department['id']}/members/{stranger.id}", json={"name": "X"}).status_code == 404
+
+
+def test_the_directors_muse_assistant_has_its_own_picture(boss, db, director, storage):
+    department = make_department(boss)
+    url = f"{URL}/{department['id']}/members/{director.id}/assistant-avatar"
+    assert boss.get(URL).json()["departments"][0]["director"]["assistant_avatar_url"] is None
+    done = boss.post(url, files=picture())
+    assert done.status_code == 200, done.json()
+    seen = done.json()["director"]
+    assert seen["assistant_avatar_url"].startswith(f"/api/avatars/{director.id}/assistant?v=")
+    assert seen["avatar_url"] is None  # the person's own picture is a different one
+    served = boss.get(seen["assistant_avatar_url"])
+    assert served.status_code == 200 and served.headers["content-type"] == "image/jpeg"
+    assert boss.get(f"/api/avatars/{director.id}").status_code == 404
+    old_key = db.get(User, director.id).assistant_avatar_key
+    boss.post(url, files=picture(kind="JPEG", name="b.jpg"))
+    db.expire_all()
+    assert db.get(User, director.id).assistant_avatar_key != old_key and not storage.exists(old_key)
+    cleared = boss.delete(url)
+    assert cleared.json()["director"]["assistant_avatar_url"] is None
+    assert boss.post(url, files={"file": ("a.txt", b"no", "text/plain")}).status_code == 400

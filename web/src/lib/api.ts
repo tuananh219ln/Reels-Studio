@@ -15,6 +15,8 @@ export type Me = {
   email: string;
   name: string;
   initial: string;
+  /** The member's picture (api `avatars.url`); null shows the initial. */
+  avatar_url: string | null;
   must_change_password: boolean;
   /** The director makes and runs departments; `department_id` is the one the member works in (/muse). */
   is_director: boolean;
@@ -46,6 +48,7 @@ export type DepartmentMember = {
   name: string;
   email: string;
   initial: string;
+  avatar_url: string | null;
   is_active: boolean;
   pages: DepartmentPage[];
   tasks: { pending: number; doing: number; done: number };
@@ -95,6 +98,9 @@ export type DepartmentDirector = {
   name: string;
   email: string;
   initial: string;
+  avatar_url: string | null;
+  /** The picture of their own Muse assistant (the "Trợ lý riêng" box). */
+  assistant_avatar_url?: string | null;
   pages?: number;
   connections?: DepartmentConnection[];
 };
@@ -137,6 +143,7 @@ export type UserRow = {
   email: string;
   name: string;
   initial: string;
+  avatar_url: string | null;
   is_active: boolean;
   last_login_at: string | null;
   active_sessions: number;

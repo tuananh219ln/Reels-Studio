@@ -3,13 +3,13 @@
 
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import joinedload
 
-from . import departments, muse_tasks
+from . import avatars, departments, muse_tasks
 from .db import get_db
 from .errors import ApiError
 from .mcp_auth import app_of, clean_label, registered
@@ -18,6 +18,7 @@ from .routes_auth import rule_error
 from .routes_users import NewUserBody, add_user
 from .rules import RuleError, avatar_initial, clean_name
 from .sessions import current_member
+from .storage import DirectoryStorage, get_storage
 
 router = APIRouter(prefix="/api/departments")
 
@@ -106,6 +107,8 @@ def _director_part(db: DbSession, department: Department, viewer: User, members:
         "name": director.name,
         "email": director.email,
         "initial": avatar_initial(director.name),
+        "avatar_url": avatars.url(director),
+        "assistant_avatar_url": avatars.url(director, assistant=True),
     }
     if not viewer.is_director:
         return {"director": named}
@@ -212,6 +215,7 @@ def _overview(db: DbSession, department: Department, viewer: User, only: int | N
             "name": member.name,
             "email": member.email,
             "initial": avatar_initial(member.name),
+            "avatar_url": avatars.url(member),
             "is_active": member.is_active,
             "pages": [_page_payload(page) for page in pages.get(member.id, [])],
             "muse_use": muse_use[member.id],
@@ -453,6 +457,96 @@ def move_page(
     page = _page_of(db, fanpage_id)
     target = _check_movable(db, row, holder, page, body.to_user_id)
     departments.hand_page(db, page, target, me.user)
+    db.commit()
+    return _overview(db, row, me.user)
+
+
+def _profile_owner(db: DbSession, department: Department, me: Session, user_id: int) -> User:
+    """Whose profile the director edits: a member of the department they open, or their own."""
+    return me.user if user_id == me.user_id else _member(db, department, user_id)
+
+
+class ProfileBody(BaseModel):
+    name: str
+
+
+@router.patch("/{department_id}/members/{user_id}")
+def rename_member(
+    department_id: int,
+    user_id: int,
+    body: ProfileBody,
+    me: Session = Depends(current_director),
+    db: DbSession = Depends(get_db),
+) -> dict:
+    """Changes the name of a member, or of the director (`user_id` is their own id)."""
+    row = _department(db, department_id)
+    owner = _profile_owner(db, row, me, user_id)
+    try:
+        owner.name = clean_name(body.name)
+    except RuleError as err:
+        raise rule_error(err) from None
+    db.commit()
+    return _overview(db, row, me.user)
+
+
+@router.post("/{department_id}/members/{user_id}/avatar")
+def set_avatar(
+    department_id: int,
+    user_id: int,
+    file: UploadFile = File(...),
+    me: Session = Depends(current_director),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    """Puts a picture on a member, or on the director (`user_id` is their own id)."""
+    row = _department(db, department_id)
+    owner = _profile_owner(db, row, me, user_id)
+    avatars.save(storage, owner, file.file.read(avatars.MAX_BYTES + 1))
+    db.commit()
+    return _overview(db, row, me.user)
+
+
+@router.delete("/{department_id}/members/{user_id}/avatar")
+def clear_avatar(
+    department_id: int,
+    user_id: int,
+    me: Session = Depends(current_director),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    row = _department(db, department_id)
+    avatars.clear(storage, _profile_owner(db, row, me, user_id))
+    db.commit()
+    return _overview(db, row, me.user)
+
+
+@router.post("/{department_id}/members/{user_id}/assistant-avatar")
+def set_assistant_avatar(
+    department_id: int,
+    user_id: int,
+    file: UploadFile = File(...),
+    me: Session = Depends(current_director),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    """Puts a picture on the Muse assistant of a member, or of the director (the "Trợ lý riêng" box)."""
+    row = _department(db, department_id)
+    owner = _profile_owner(db, row, me, user_id)
+    avatars.save(storage, owner, file.file.read(avatars.MAX_BYTES + 1), assistant=True)
+    db.commit()
+    return _overview(db, row, me.user)
+
+
+@router.delete("/{department_id}/members/{user_id}/assistant-avatar")
+def clear_assistant_avatar(
+    department_id: int,
+    user_id: int,
+    me: Session = Depends(current_director),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    row = _department(db, department_id)
+    avatars.clear(storage, _profile_owner(db, row, me, user_id), assistant=True)
     db.commit()
     return _overview(db, row, me.user)
 

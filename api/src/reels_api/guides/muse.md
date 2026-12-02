@@ -12,6 +12,8 @@ Màn **Muse** là phòng của giám đốc: mỗi nhân viên (muse) một gh�
 - **Tạo phòng:** bấm **Tạo phòng**, đặt tên. Quyền giám đốc do chủ tool đặt cho một tài khoản bằng lệnh `python -m reels_api set-director <email>`.
 - **Thêm nhân viên:** bấm **Thêm nhân viên**, nhập email, tên và mật khẩu tạm (gửi cho họ, họ đổi ở lần đăng nhập đầu).
 - **Gán Page:** bấm **Gán Page** trên thẻ, chọn Page trong nhóm **Page của bạn** (Page bạn đang sở hữu) hoặc **Chưa có chủ**. Mỗi nhân viên có tối đa **2 Page**; đủ 2 thì nút mờ đi. Page của nhân viên khác thì **Chuyển** thẳng (bên dưới) hoặc **Thu hồi** trước rồi mới gán lại.
+- **Sửa tên và ảnh:** bấm ⋯ trên ghế (hoặc thẻ danh sách) của nhân viên, hoặc ⋯ trên hộp giám đốc, chọn **Sửa tên và ảnh**. Gõ tên mới, bấm **Chọn ảnh từ máy** (JPG, PNG hoặc WebP, tối đa 5 MB; ảnh được cắt vuông ở giữa) hoặc **Bỏ ảnh**, rồi **Lưu**. Ảnh hiện ở mọi nơi có tên người đó: góc trên bên phải, danh sách người dùng, “Đang ở đây” trên video. Chỉ giám đốc sửa được, cho nhân viên trong phòng và cho chính mình.
+- **Ảnh trợ lý riêng:** hộp **Trợ lý riêng** cạnh giám đốc trên sơ đồ có ảnh riêng (chưa đặt thì hiện biểu tượng robot). Bấm ⋯ trên hộp đó › **Đổi ảnh trợ lý**, chọn ảnh rồi **Lưu**.
 - **Thu hồi:** bấm **Thu hồi** cạnh Page trên thẻ nhân viên, Page về lại tài khoản của bạn.
 - **Chuyển Page giữa hai nhân viên:** bấm ⋯ cạnh Page, chọn **Chuyển cho …** (chỉ hiện người còn chỗ). Hộp xác nhận hiện như khi gán Page; liên kết Shopee, TikTok, YouTube của người cũ gỡ khỏi Page, người mới tự chọn lại.
 - **Kéo thả (sơ đồ):** kéo Page của bạn (mục **Page của giám đốc chưa giao**) hoặc Page của một nhân viên thả vào ô **Gán Page** còn trống của nhân viên khác. Thả xong vẫn hiện hộp xác nhận, bấm Không là Page ở nguyên chỗ cũ.

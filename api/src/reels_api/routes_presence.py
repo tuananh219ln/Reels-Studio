@@ -13,6 +13,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session as DbSession
 
+from . import avatars
 from .db import get_db
 from .models import Session, User, Video, VideoPresence
 from .rules import avatar_initial
@@ -57,13 +58,20 @@ def here(video_id: int, body: HereBody, me: Session = Depends(current_member), d
 
     others: dict[int, dict] = {}
     rows = db.execute(
-        select(User.id, User.name, VideoPresence.editing)
+        select(User.id, User.name, VideoPresence.editing, User.avatar_key)
         .join(User, User.id == VideoPresence.user_id)
         .where(VideoPresence.video_id == video_id, VideoPresence.user_id != me.user_id)
     )
-    for user_id, name, editing in rows:
+    for user_id, name, editing, avatar_key in rows:
         entry = others.setdefault(
-            user_id, {"id": user_id, "name": name, "initial": avatar_initial(name), "editing": False}
+            user_id,
+            {
+                "id": user_id,
+                "name": name,
+                "initial": avatar_initial(name),
+                "avatar_url": avatars.url_for(user_id, avatar_key),
+                "editing": False,
+            },
         )
         entry["editing"] = entry["editing"] or editing
     # Whoever is editing first, then by name.
