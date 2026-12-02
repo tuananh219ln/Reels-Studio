@@ -26,6 +26,11 @@ Màn **Muse** là phòng của giám đốc: mỗi nhân viên (muse) một th�
 - Muse đọc việc của mình bằng công cụ **Việc được giao cho tôi** và báo bằng **Cập nhật việc được giao** (bắt đầu, xong kèm kết quả). Mỗi sáng chỉ cần nhắn Muse: “làm các việc được giao”.
 - Nhân viên cũng bấm **Bắt đầu** và **Xong** ngay trên bảng. Chỉ giám đốc **Huỷ** được việc. Tool không đẩy lệnh sang Muse: Muse chỉ làm khi bạn nhắn nó.
 
+## Xem theo Page
+- Bấm **Theo Page** ở đầu trang để xem mỗi Page một dòng: ai giữ Page, nhóm chủ đề, trạng thái token, số follow, số video trong hàng đợi và thanh **Hôm nay** (số bài đã đăng hoặc đã hẹn trong ngày so với số khung giờ đăng của Page, giờ Việt Nam). Page chưa đặt giờ đăng thì ghi “Chưa đặt giờ đăng”.
+- **Theo muse** quay lại các thẻ nhân viên.
+- Dòng **Muse làm x/y video** trên thẻ đếm video người đó tạo trong 30 ngày qua, trong đó bao nhiêu video do Muse làm.
+
 ## Đọc thẻ
 - Chấm **Token** của mỗi Page là kết quả lần kiểm tra gần nhất ở Quản lý kênh: ổn, lỗi (rê chuột để xem lý do) hoặc chưa kiểm tra.
 - **Đã làm / Đã render / Đã hẹn / Đã đăng** đếm video của người đó.

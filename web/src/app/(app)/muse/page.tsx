@@ -11,6 +11,7 @@ import {
   formatDateTime,
   type Department,
   type DepartmentMember,
+  type DepartmentPageRow,
   type Departments,
   type Fanpage,
   type PageHandover,
@@ -30,7 +31,9 @@ import {
   Form,
   Input,
   InputNumber,
+  Progress,
   Row,
+  Segmented,
   Select,
   Space,
   Table,
@@ -72,13 +75,23 @@ export default function MusePage() {
   const [giving, setGiving] = useState<{ department: Department; member: DepartmentMember } | null>(null);
   const [naming, setNaming] = useState(false);
   const [tasks, setTasks] = useState<MuseTask[]>([]);
+  const [maps, setMaps] = useState<Record<number, DepartmentPageRow[]>>({});
+  const [view, setView] = useState<"muse" | "pages">("muse");
   const [assigning, setAssigning] = useState<DepartmentMember | null>(null);
 
   const load = useCallback(async () => {
     try {
       const [departments, list] = await Promise.all([api<Departments>("/departments"), api<MuseTask[]>("/muse-tasks")]);
+      const rows = await Promise.all(
+        departments.departments.map((department) =>
+          api<DepartmentPageRow[]>(`/departments/${department.id}/pages`).then(
+            (found) => [department.id, found] as const,
+          ),
+        ),
+      );
       setData(departments);
       setTasks(list);
+      setMaps(Object.fromEntries(rows));
     } catch (err) {
       message.error(err instanceof ApiError ? err.message : String(err));
     }
@@ -127,6 +140,17 @@ export default function MusePage() {
           </>
         }
       />
+      {data && data.departments.length > 0 && (
+        <Segmented
+          style={{ marginBottom: 16 }}
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "muse", label: "Theo muse" },
+            { value: "pages", label: "Theo Page" },
+          ]}
+        />
+      )}
       {data && data.departments.length === 0 && (
         <EmptyState
           description={
@@ -146,32 +170,43 @@ export default function MusePage() {
               </Button>
             )}
           </Flex>
-          <Row gutter={[16, 16]}>
-            {department.members.map((member) => (
-              <Col key={member.id} xs={24} md={12} xl={8}>
-                <MemberCard
-                  member={member}
-                  limit={department.page_limit}
-                  director={data.is_director}
-                  onGive={() => setGiving({ department, member })}
-                  onRecall={(page) => void recall(department, member, page)}
-                  onAssign={() => setAssigning(member)}
-                  onRename={(connectionId, label) =>
-                    act(
-                      () =>
-                        api(`/departments/${department.id}/members/${member.id}/connections/${connectionId}`, "PATCH", {
-                          label,
-                        }),
-                      "Đã đổi tên kết nối",
-                    )
-                  }
-                  onRemove={() =>
-                    act(() => api(`/departments/${department.id}/members/${member.id}`, "DELETE"), "Đã bớt khỏi phòng")
-                  }
-                />
-              </Col>
-            ))}
-          </Row>
+          {view === "pages" ? (
+            <PageMap rows={maps[department.id] ?? []} />
+          ) : (
+            <Row gutter={[16, 16]}>
+              {department.members.map((member) => (
+                <Col key={member.id} xs={24} md={12} xl={8}>
+                  <MemberCard
+                    member={member}
+                    limit={department.page_limit}
+                    director={data.is_director}
+                    onGive={() => setGiving({ department, member })}
+                    onRecall={(page) => void recall(department, member, page)}
+                    onAssign={() => setAssigning(member)}
+                    onRename={(connectionId, label) =>
+                      act(
+                        () =>
+                          api(
+                            `/departments/${department.id}/members/${member.id}/connections/${connectionId}`,
+                            "PATCH",
+                            {
+                              label,
+                            },
+                          ),
+                        "Đã đổi tên kết nối",
+                      )
+                    }
+                    onRemove={() =>
+                      act(
+                        () => api(`/departments/${department.id}/members/${member.id}`, "DELETE"),
+                        "Đã bớt khỏi phòng",
+                      )
+                    }
+                  />
+                </Col>
+              ))}
+            </Row>
+          )}
         </section>
       ))}
       {tasks.length > 0 && (
@@ -315,6 +350,11 @@ function MemberCard({
             </Flex>
           ))
         )}
+        <Typography.Text type="secondary">
+          {member.muse_use.percent === null
+            ? "Chưa có video trong 30 ngày"
+            : `Muse làm ${member.muse_use.muse}/${member.muse_use.videos} video (${member.muse_use.percent}%) trong 30 ngày`}
+        </Typography.Text>
         <Flex gap={6} wrap align="center">
           <Tag color="gold">Chờ: {member.tasks.pending}</Tag>
           <Tag color="blue">Đang làm: {member.tasks.doing}</Tag>
@@ -720,5 +760,49 @@ function AssignDrawer({
         </Form.Item>
       </Form>
     </FormDrawer>
+  );
+}
+
+/** The Page map: a row per Page with whose it is, its token and how much of today's posting slots are taken. */
+function PageMap({ rows }: { rows: DepartmentPageRow[] }) {
+  return (
+    <Table<DepartmentPageRow>
+      rowKey="id"
+      size="small"
+      pagination={false}
+      dataSource={rows}
+      locale={{ emptyText: "Chưa có Page nào được gán" }}
+      scroll={{ x: 760 }}
+      columns={[
+        { title: "Page", dataIndex: "name", render: (name: string, row) => (row.active ? name : `${name} (đã dừng)`) },
+        { title: "Chủ", render: (_, row) => row.owner?.name ?? "—", width: 120 },
+        { title: "Nhóm", render: (_, row) => row.group ?? "—", width: 140 },
+        {
+          title: "Token",
+          width: 120,
+          render: (_, row) => (
+            <Tooltip title={row.token_error ?? TOKEN[row.token].text}>
+              <Badge status={TOKEN[row.token].status} text={TOKEN[row.token].text} />
+            </Tooltip>
+          ),
+        },
+        { title: "Follow", dataIndex: "followers", width: 90, render: (value: number | null) => value ?? "—" },
+        { title: "Hàng đợi", dataIndex: "queue", width: 90 },
+        {
+          title: "Hôm nay",
+          width: 200,
+          render: (_, row) =>
+            row.use_percent === null ? (
+              "Chưa đặt giờ đăng"
+            ) : (
+              <Tooltip
+                title={`Đã đăng ${row.posted_today}, đã hẹn ${row.scheduled_today}, tổng ${row.slots} khung giờ`}
+              >
+                <Progress percent={row.use_percent} size="small" />
+              </Tooltip>
+            ),
+        },
+      ]}
+    />
   );
 }

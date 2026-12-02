@@ -19,6 +19,7 @@ from reels_api.models import (
 )
 
 URL = "/api/departments"
+DEPARTMENTS_URL = URL
 
 
 @pytest.fixture
@@ -414,3 +415,89 @@ def db_add(db, row) -> int:
     db.add(row)
     db.commit()
     return row.id
+
+
+# --- The Page map and Muse's share (step 4) ---
+
+
+def test_the_page_map_reads_each_page_of_the_department(boss, db, storage):
+    from datetime import timedelta
+
+    from reels_api import departments
+    from reels_api.models import PageQueueItem, Publication
+
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    user = db.get(User, member)
+    row = page(db, "601", "Page A", owner=user)
+    row.post_times = ["07:00", "11:30", "17:00", "20:00"]
+    row.check_error = "Token hết hạn"
+    page(db, "602", "Của người ngoài phòng", owner=make_user(db, email="ngoai@doi.vn", name="Ngoài"))
+    videos = [make_video(db, storage, user) for _ in range(3)]
+    start, _ = departments.today_bounds()
+    db.add_all(
+        [
+            Publication(
+                video_id=videos[0].id,
+                platform="facebook",
+                fanpage_id=row.id,
+                status="published",
+                published_at=start + timedelta(hours=1),
+                created_by_id=user.id,
+            ),
+            Publication(
+                video_id=videos[1].id,
+                platform="facebook",
+                fanpage_id=row.id,
+                status="scheduled",
+                scheduled_at=start + timedelta(hours=2),
+                created_by_id=user.id,
+            ),
+            PageQueueItem(fanpage_id=row.id, video_id=videos[2].id, position=1, added_by_id=user.id),
+        ]
+    )
+    db.commit()
+    rows = boss.get(f"{DEPARTMENTS_URL}/{department['id']}/pages").json()
+    assert [r["name"] for r in rows] == ["Page A"]
+    found = rows[0]
+    assert found["owner"]["name"] == "Muse 1"
+    assert (found["token"], found["token_error"]) == ("error", "Token hết hạn")
+    assert (found["slots"], found["queue"]) == (4, 1)
+    assert (found["posted_today"], found["scheduled_today"], found["use_percent"]) == (1, 1, 50)
+
+
+def test_a_member_reads_only_their_pages_on_the_map(boss, db):
+    department = make_department(boss)
+    first = new_muse(boss, department["id"], 1)
+    second = new_muse(boss, department["id"], 2)
+    page(db, "701", "Của 1", owner=db.get(User, first))
+    page(db, "702", "Của 2", owner=db.get(User, second))
+    for email in ("muse1@doi.vn", "muse2@doi.vn"):
+        db.query(User).filter_by(email=email).one().must_change_password = False
+    db.commit()
+    muse = client_for(boss.app)
+    login(muse, "muse1@doi.vn")
+    assert [r["name"] for r in muse.get(f"{DEPARTMENTS_URL}/{department['id']}/pages").json()] == ["Của 1"]
+    assert len(boss.get(f"{DEPARTMENTS_URL}/{department['id']}/pages").json()) == 2
+
+
+def test_a_stranger_cannot_read_the_map(boss, db, client):
+    department = make_department(boss)
+    make_user(db, email="la@doi.vn", name="Lạ")
+    other = client_for(boss.app)
+    login(other, "la@doi.vn")
+    assert other.get(f"{DEPARTMENTS_URL}/{department['id']}/pages").status_code == 404
+
+
+def test_the_card_says_how_many_of_the_members_videos_muse_made(boss, db, storage):
+    department = make_department(boss)
+    member = new_muse(boss, department["id"])
+    user = db.get(User, member)
+    for app in ("Muse", "Muse", "Claude", ""):
+        make_video(db, storage, user).assistant_app = app
+    db.commit()
+    card = boss.get(URL).json()["departments"][0]["members"][0]
+    assert card["muse_use"] == {"videos": 4, "muse": 2, "percent": 50}
+    empty = new_muse(boss, department["id"], 2)
+    assert empty
+    assert boss.get(URL).json()["departments"][0]["members"][1]["muse_use"] == {"videos": 0, "muse": 0, "percent": None}
