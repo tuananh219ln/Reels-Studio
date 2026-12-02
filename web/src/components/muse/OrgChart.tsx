@@ -1,0 +1,345 @@
+"use client";
+
+import {
+  formatDateTime,
+  type Department,
+  type DepartmentConnection,
+  type DepartmentMember,
+  type DepartmentPage,
+} from "@/lib/api";
+import { CrownFilled, MoreOutlined, PlusOutlined } from "@ant-design/icons";
+import { Avatar, Badge, Button, Dropdown, Flex, Tooltip, Typography } from "antd";
+import Link from "next/link";
+import type { CSSProperties, ReactNode } from "react";
+
+/** The department seen from above (docs/decisions/2026-12-02-muse-org-chart.md): the director on top with their own
+ * assistant, a branch to a chair for each member, two Page boxes under each chair, and empty chairs. */
+
+const LINE = "#D2CFC8";
+const BORDER = "#E4E2DD";
+const ACCENT = "#C2410C";
+const SEAT_WIDTH = 216;
+const TOKEN: Record<DepartmentPage["token"], { status: "success" | "error" | "default"; text: string }> = {
+  ok: { status: "success", text: "Token ổn" },
+  error: { status: "error", text: "Token lỗi" },
+  unchecked: { status: "default", text: "Chưa kiểm tra token" },
+};
+
+const box: CSSProperties = { background: "#fff", border: `1px solid ${BORDER}`, borderRadius: 16 };
+
+type Status = { tone: "ok" | "none" | "expired"; text: string };
+
+/** The connection to Muse a seat shows: the one used last, as the API lists them. */
+export function museConnection(connections: DepartmentConnection[]): DepartmentConnection | undefined {
+  const muse = connections.filter((row) => row.app === "Muse");
+  return [...muse].sort((a, b) => (b.last_used_at ?? "").localeCompare(a.last_used_at ?? ""))[0];
+}
+
+export function connectionStatus(connection: DepartmentConnection | undefined, now = Date.now()): Status {
+  if (!connection) return { tone: "none", text: "Chưa kết nối Muse" };
+  if (new Date(connection.expires_at).getTime() <= now) {
+    return { tone: "expired", text: `Hết hạn ngày ${formatDateTime(connection.expires_at).split(" ")[0]}` };
+  }
+  return {
+    tone: "ok",
+    text: connection.last_used_at
+      ? `Đã kết nối · dùng lần cuối ${formatDateTime(connection.last_used_at)}`
+      : "Đã kết nối",
+  };
+}
+
+const TONE: Record<Status["tone"], { color: string; background: string }> = {
+  ok: { color: "#166534", background: "#DCFCE7" },
+  none: { color: "#854D0E", background: "#FEF3C7" },
+  expired: { color: "#991B1B", background: "#FEE2E2" },
+};
+
+function StatusPill({ status }: { status: Status }) {
+  const tone = TONE[status.tone];
+  return (
+    <span
+      style={{
+        ...tone,
+        display: "inline-block",
+        borderRadius: 999,
+        padding: "2px 10px",
+        fontSize: 12,
+        lineHeight: "20px",
+      }}
+    >
+      ● {status.text}
+    </span>
+  );
+}
+
+export type OrgChartProps = {
+  department: Department;
+  onAddMember: () => void;
+  onGive: (member: DepartmentMember) => void;
+  onRecall: (member: DepartmentMember, page: { id: number; name: string }) => void;
+  onAssign: (member: DepartmentMember) => void;
+  onRename: (member: DepartmentMember, connection: DepartmentConnection) => void;
+  onRemove: (member: DepartmentMember) => void;
+};
+
+export default function OrgChart({
+  department,
+  onAddMember,
+  onGive,
+  onRecall,
+  onAssign,
+  onRename,
+  onRemove,
+}: OrgChartProps) {
+  const seats: (DepartmentMember | null)[] = [
+    ...department.members,
+    ...Array.from({ length: Math.max(0, department.seats - department.members.length) }, () => null),
+  ];
+  return (
+    <div
+      data-testid="muse-chart"
+      style={{ ...box, padding: "24px 16px 28px", overflowX: "auto" }}
+      aria-label={`Sơ đồ phòng ${department.name}`}
+    >
+      <div style={{ minWidth: seats.length * (SEAT_WIDTH + 24), display: "flex", flexDirection: "column" }}>
+        {department.director && <DirectorRow department={department} />}
+        <Vertical height={28} />
+        <Flex justify="center" gap={24} align="flex-start">
+          {seats.map((member, index) => (
+            <div key={member?.id ?? `empty-${index}`} style={{ width: SEAT_WIDTH, position: "relative" }}>
+              <Branch first={index === 0} last={index === seats.length - 1} single={seats.length === 1} />
+              {member ? (
+                <Seat
+                  member={member}
+                  limit={department.page_limit}
+                  onGive={() => onGive(member)}
+                  onRecall={(page) => onRecall(member, page)}
+                  onAssign={() => onAssign(member)}
+                  onRename={(connection) => onRename(member, connection)}
+                  onRemove={() => onRemove(member)}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={onAddMember}
+                  style={{
+                    width: "100%",
+                    minHeight: 132,
+                    marginTop: 28,
+                    border: `2px dashed ${LINE}`,
+                    borderRadius: 16,
+                    background: "transparent",
+                    cursor: "pointer",
+                    color: "#6B6760",
+                    font: "inherit",
+                  }}
+                >
+                  <PlusOutlined /> Ghế trống
+                  <div style={{ fontSize: 12 }}>Thêm nhân viên</div>
+                </button>
+              )}
+            </div>
+          ))}
+        </Flex>
+      </div>
+    </div>
+  );
+}
+
+function Vertical({ height }: { height: number }) {
+  return <div aria-hidden style={{ width: 2, height, background: LINE, alignSelf: "center" }} />;
+}
+
+/** The line from the bar above down to one chair: half a bar either side, a stub in the middle. */
+function Branch({ first, last, single }: { first: boolean; last: boolean; single: boolean }) {
+  return (
+    <div aria-hidden style={{ position: "absolute", top: 0, left: 0, right: 0, height: 28 }}>
+      {!single && (
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            height: 2,
+            background: LINE,
+            left: first ? "50%" : -12,
+            right: last ? "50%" : -12,
+          }}
+        />
+      )}
+      <div style={{ position: "absolute", top: 0, left: "calc(50% - 1px)", width: 2, height: 28, background: LINE }} />
+    </div>
+  );
+}
+
+function DirectorRow({ department }: { department: Department }) {
+  const director = department.director!;
+  const assistants = director.connections ?? [];
+  const latest = museConnection(assistants);
+  return (
+    <Flex justify="center" align="center" wrap={false}>
+      <div
+        data-testid="muse-director"
+        style={{
+          background: "#16181D",
+          color: "#fff",
+          borderRadius: 20,
+          padding: "16px 20px",
+          width: 260,
+          textAlign: "center",
+        }}
+      >
+        <div style={{ position: "relative", display: "inline-block" }}>
+          <Avatar size={52} style={{ background: "linear-gradient(135deg,#FB923C,#C2410C)", color: "#fff" }}>
+            {director.initial}
+          </Avatar>
+          <CrownFilled
+            aria-hidden
+            style={{
+              position: "absolute",
+              top: -14,
+              left: "50%",
+              transform: "translateX(-50%)",
+              color: "#FACC15",
+              fontSize: 20,
+            }}
+          />
+        </div>
+        <div style={{ fontSize: 11, letterSpacing: 1, color: "#FDBA74", marginTop: 6 }}>GIÁM ĐỐC</div>
+        <div style={{ fontWeight: 600 }}>{director.name}</div>
+        <div style={{ fontSize: 12, color: "#B8B5AE" }}>{director.email}</div>
+        <Flex gap={6} justify="center" wrap style={{ marginTop: 8 }}>
+          <Chip>{director.pages ?? 0} Page đang giữ</Chip>
+          <Chip>{department.members.length} nhân viên</Chip>
+        </Flex>
+      </div>
+      <div aria-hidden style={{ width: 40, height: 2, background: LINE }} />
+      <div data-testid="muse-assistant" style={{ ...box, padding: "12px 14px", width: 220 }}>
+        <div style={{ fontSize: 11, letterSpacing: 1, color: "#6B6760" }}>TRỢ LÝ RIÊNG</div>
+        <Typography.Text strong ellipsis style={{ display: "block" }}>
+          {latest ? latest.label || latest.app : "Muse của bạn"}
+          {assistants.length > 1 && <span style={{ fontWeight: 400 }}> +{assistants.length - 1}</span>}
+        </Typography.Text>
+        <StatusPill status={connectionStatus(latest)} />
+        {!latest && (
+          <div style={{ marginTop: 4 }}>
+            <Link href="/settings/mcp">Cách kết nối</Link>
+          </div>
+        )}
+      </div>
+    </Flex>
+  );
+}
+
+function Chip({ children }: { children: ReactNode }) {
+  return (
+    <span style={{ background: "#2A2D35", borderRadius: 999, padding: "2px 10px", fontSize: 12 }}>{children}</span>
+  );
+}
+
+function Seat({
+  member,
+  limit,
+  onGive,
+  onRecall,
+  onAssign,
+  onRename,
+  onRemove,
+}: {
+  member: DepartmentMember;
+  limit: number;
+  onGive: () => void;
+  onRecall: (page: { id: number; name: string }) => void;
+  onAssign: () => void;
+  onRename: (connection: DepartmentConnection) => void;
+  onRemove: () => void;
+}) {
+  const connection = museConnection(member.connections);
+  const status = connectionStatus(connection);
+  const { pending, doing, done } = member.tasks;
+  const menu = [
+    ...(connection ? [{ key: "rename", label: "Đổi tên kết nối", onClick: () => onRename(connection) }] : []),
+    { key: "remove", label: "Bớt khỏi phòng", danger: true, onClick: onRemove },
+  ];
+  return (
+    <div data-testid={`muse-seat-${member.id}`} style={{ marginTop: 28 }}>
+      <div style={{ ...box, borderColor: ACCENT, borderWidth: 2, padding: 14, position: "relative" }}>
+        <Dropdown menu={{ items: menu }} trigger={["click"]}>
+          <Button
+            type="text"
+            aria-label={`Thêm tuỳ chọn cho ${member.name}`}
+            icon={<MoreOutlined />}
+            style={{ position: "absolute", top: 4, right: 4, width: 44, height: 44 }}
+          />
+        </Dropdown>
+        <Avatar style={{ background: ACCENT, color: "#fff" }}>{member.initial}</Avatar>
+        <div style={{ fontSize: 11, letterSpacing: 1, color: ACCENT }}>NHÂN VIÊN</div>
+        <Typography.Text strong ellipsis style={{ display: "block" }}>
+          {connection?.label || member.name}
+        </Typography.Text>
+        <Typography.Text type="secondary" ellipsis style={{ display: "block", fontSize: 12 }}>
+          {member.email}
+        </Typography.Text>
+        <div style={{ margin: "8px 0 4px" }}>
+          <StatusPill status={status} />
+          {status.tone === "none" && (
+            <>
+              {" "}
+              <Link href="/settings/mcp" style={{ fontSize: 12 }}>
+                Cách kết nối
+              </Link>
+            </>
+          )}
+        </div>
+        <div style={{ fontSize: 13 }}>
+          {member.videos.made} làm · {member.videos.scheduled} hẹn · {member.videos.published} đăng
+        </div>
+        {pending + doing + done > 0 && (
+          <div style={{ fontSize: 12, color: "#6B6760" }}>
+            Việc: {pending} chờ · {doing} đang làm · {done} xong
+          </div>
+        )}
+        <Button block style={{ marginTop: 8, minHeight: 44 }} onClick={onAssign}>
+          Giao việc
+        </Button>
+      </div>
+      <Vertical height={14} />
+      <Flex vertical gap={8}>
+        {Array.from({ length: limit }, (_, slot) => member.pages[slot]).map((page, slot) =>
+          page ? (
+            <PageBox key={page.id} page={page} onRecall={() => onRecall(page)} />
+          ) : (
+            <Button
+              key={`slot-${slot}`}
+              block
+              type="dashed"
+              icon={<PlusOutlined />}
+              style={{ minHeight: 44 }}
+              onClick={onGive}
+            >
+              Gán Page {slot + 1}
+            </Button>
+          ),
+        )}
+      </Flex>
+    </div>
+  );
+}
+
+function PageBox({ page, onRecall }: { page: DepartmentPage; onRecall: () => void }) {
+  return (
+    <Flex align="center" gap={8} style={{ ...box, borderRadius: 12, padding: "6px 4px 6px 10px", minHeight: 44 }}>
+      <Avatar size={28} src={page.picture_url ?? undefined}>
+        {page.name.slice(0, 1)}
+      </Avatar>
+      <Typography.Text ellipsis style={{ flex: 1 }}>
+        {page.name}
+      </Typography.Text>
+      <Tooltip title={page.token_error ?? TOKEN[page.token].text}>
+        <Badge status={TOKEN[page.token].status} aria-label={TOKEN[page.token].text} />
+      </Tooltip>
+      <Dropdown menu={{ items: [{ key: "recall", label: "Thu hồi", onClick: onRecall }] }} trigger={["click"]}>
+        <Button type="text" aria-label={`Tuỳ chọn Page ${page.name}`} icon={<MoreOutlined />} />
+      </Dropdown>
+    </Flex>
+  );
+}
