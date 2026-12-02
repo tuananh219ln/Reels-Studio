@@ -355,12 +355,18 @@ def handover(
     user_id: int,
     fanpage_id: int,
     recall: bool = False,
+    to: int | None = None,
     me: Session = Depends(current_director),
     db: DbSession = Depends(get_db),
 ) -> dict:
-    """What the confirmation says before giving the member the Page (`recall` false), or taking it back from them."""
-    member = _member(db, _department(db, department_id), user_id)
+    """What the confirmation says before giving the member the Page (`recall` false), taking it back from them
+    (`recall`), or moving it from them straight to the member `to`."""
+    row = _department(db, department_id)
+    member = _member(db, row, user_id)
     page = _page_of(db, fanpage_id)
+    if to is not None:
+        target = _check_movable(db, row, member, page, to)
+        return departments.handover_preview(db, page, target)
     if recall:
         if page.owner_id != member.id:
             raise ApiError(409, "page_not_of_member", f"Fanpage “{page.name}” không thuộc người này")
@@ -412,6 +418,41 @@ def recall_page(
     if page.owner_id != member.id:
         raise ApiError(409, "page_not_of_member", f"Fanpage “{page.name}” không thuộc người này")
     departments.hand_page(db, page, me.user, me.user)
+    db.commit()
+    return _overview(db, row, me.user)
+
+
+class MoveBody(BaseModel):
+    to_user_id: int
+
+
+def _check_movable(db: DbSession, department: Department, holder: User, page: Fanpage, to_user_id: int) -> User:
+    """A Page moves from the member who holds it to another member of the same department with room for it."""
+    if page.owner_id != holder.id:
+        raise ApiError(409, "page_not_of_member", f"Fanpage “{page.name}” không thuộc người này")
+    target = _member(db, department, to_user_id)
+    if target.id == holder.id:
+        raise ApiError(409, "same_member", "Page đang ở chỗ người này rồi")
+    departments.ensure_room_for_page(db, target)
+    return target
+
+
+@router.post("/{department_id}/members/{user_id}/pages/{fanpage_id}/move")
+def move_page(
+    department_id: int,
+    user_id: int,
+    fanpage_id: int,
+    body: MoveBody,
+    me: Session = Depends(current_director),
+    db: DbSession = Depends(get_db),
+) -> dict:
+    """Moves a Page from one member straight to another (docs/decisions/2026-12-02-muse-move-page.md): the same hand-over
+    as a recall followed by a give, in one step and one log entry."""
+    row = _department(db, department_id)
+    holder = _member(db, row, user_id)
+    page = _page_of(db, fanpage_id)
+    target = _check_movable(db, row, holder, page, body.to_user_id)
+    departments.hand_page(db, page, target, me.user)
     db.commit()
     return _overview(db, row, me.user)
 

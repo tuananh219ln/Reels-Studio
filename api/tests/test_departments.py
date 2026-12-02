@@ -316,6 +316,67 @@ def test_a_page_of_another_member_is_recalled_before_it_is_given(boss, db):
     assert give(boss, department, second, row).status_code == 200
 
 
+def move(boss, department, holder, row, to):
+    return boss.post(f"{URL}/{department['id']}/members/{holder}/pages/{row.id}/move", json={"to_user_id": to})
+
+
+def test_a_page_moves_straight_from_one_member_to_another_and_is_logged_once(boss, db, director):
+    department = make_department(boss)
+    first, second = new_muse(boss, department["id"], 1), new_muse(boss, department["id"], 2)
+    row = page(db, "671", "Đi thẳng", owner=director)
+    row.post_times, row.instagram_user_id = ["09:00"], "ig9"
+    db.commit()
+    assert give(boss, department, first, row).status_code == 200
+    moved = move(boss, department, first, row, second)
+    assert moved.status_code == 200, moved.json()
+    members = {m["id"]: m for m in moved.json()["members"]}
+    assert members[first]["pages"] == [] and [p["name"] for p in members[second]["pages"]] == ["Đi thẳng"]
+    db.refresh(row)
+    assert (row.owner_id, row.post_times, row.instagram_user_id) == (second, ["09:00"], "ig9")
+    entries = db.query(EditLog).filter_by(entity_type="fanpage", entity_id=row.id).order_by(EditLog.id).all()
+    assert entries[-1].user_id == director.id
+    assert entries[-1].changes == {"owner": {"old": "Muse 1", "new": "Muse 2"}}
+    assert len(entries) == 2  # the give, then one entry for the move
+
+
+def test_a_move_keeps_the_limit_the_owner_and_the_department(boss, db, director):
+    department = make_department(boss)
+    first, second = new_muse(boss, department["id"], 1), new_muse(boss, department["id"], 2)
+    full = [page(db, f"68{n}", f"Đầy {n}", owner=director) for n in range(2)]
+    for row in full:
+        assert give(boss, department, second, row).status_code == 200
+    mine = page(db, "690", "Của Muse 1", owner=director)
+    assert give(boss, department, first, mine).status_code == 200
+    refused = move(boss, department, first, mine, second)
+    assert refused.status_code == 409 and refused.json()["code"] == "page_limit"
+    db.expire_all()  # the API changed rows this session had loaded
+    assert db.get(Fanpage, mine.id).owner_id == first
+    assert move(boss, department, second, mine, first).json()["code"] == "page_not_of_member"
+    assert move(boss, department, first, mine, first).json()["code"] == "same_member"
+    stranger = make_user(db, email="la@doi.vn", name="Người Lạ")
+    assert move(boss, department, first, mine, stranger.id).json()["code"] == "member_not_found"
+    db.expire_all()
+    assert db.get(Fanpage, mine.id).owner_id == first
+
+
+def test_only_the_director_moves_a_page_and_the_confirmation_names_both_members(boss, db, director):
+    department = make_department(boss)
+    first, second = new_muse(boss, department["id"], 1), new_muse(boss, department["id"], 2)
+    row = page(db, "691", "Chuyển", owner=director)
+    assert give(boss, department, first, row).status_code == 200
+    seen = boss.get(f"{URL}/{department['id']}/members/{first}/pages/{row.id}/handover?to={second}").json()
+    assert (seen["page"], seen["from"], seen["to"]) == ("Chuyển", "Muse 1", "Muse 2")
+    db.expire_all()
+    assert db.get(Fanpage, row.id).owner_id == first  # reading the confirmation moves nothing
+    db.get(User, first).must_change_password = False
+    db.commit()
+    muse = client_for(boss.app)
+    login(muse, "muse1@doi.vn")
+    assert move(muse, department, first, row, second).status_code == 403
+    db.expire_all()
+    assert db.get(Fanpage, row.id).owner_id == first
+
+
 def test_recalling_gives_the_page_back_and_keeps_its_posts_and_queue(boss, db, director, storage):
     department = make_department(boss)
     member_id = new_muse(boss, department["id"])
