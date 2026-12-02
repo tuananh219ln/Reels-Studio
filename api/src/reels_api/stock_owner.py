@@ -46,5 +46,7 @@ def sql(user_id_column):
 
 
 def acts_on(user_id: int, owner_column=Fanpage.owner_id):
-    """In a query: the Pages `user_id` acts on as owner (`may_act`), their own and a muse's under their direction."""
+    """In a query: the Pages `user_id` acts on as owner (`may_act`), their own and a muse's under their direction.
+
+    `owner_column` is `Fanpage.owner_id`, or the same column of an aliased Fanpage."""
     return or_(owner_column == user_id, sql(owner_column) == user_id)
