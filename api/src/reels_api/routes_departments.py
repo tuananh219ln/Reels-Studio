@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
+from sqlalchemy.orm import joinedload
 
 from . import departments, muse_tasks
 from .db import get_db
@@ -103,6 +104,7 @@ def _overview(db: DbSession, department: Department, only: int | None = None) ->
     ):
         connections.setdefault(owner_id, []).append(connection)
     task_counts = muse_tasks.counts(db, ids)
+    muse_use = departments.muse_use(db, ids)
     made = dict(
         db.execute(
             select(Video.created_by_id, func.count()).where(Video.created_by_id.in_(ids)).group_by(Video.created_by_id)
@@ -139,6 +141,7 @@ def _overview(db: DbSession, department: Department, only: int | None = None) ->
                 "initial": avatar_initial(member.name),
                 "is_active": member.is_active,
                 "pages": [_page_payload(page) for page in pages.get(member.id, [])],
+                "muse_use": muse_use[member.id],
                 "tasks": {
                     status: task_counts.get(member.id, {}).get(status, 0) for status in ("pending", "doing", "done")
                 },
@@ -282,3 +285,23 @@ def rename_connection(
     connection.label = clean_label(body.label)
     db.commit()
     return _overview(db, row)
+
+
+@router.get("/{department_id}/pages")
+def pages_of_department(
+    department_id: int, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+) -> list[dict]:
+    """The Page map: every Page a member of the department owns, one row each. A member reads only their own Pages."""
+    row = _department(db, department_id)
+    if not me.user.is_director and me.user.department_id != row.id:
+        raise ApiError(404, "department_not_found", "Không tìm thấy phòng")
+    query = (
+        select(Fanpage)
+        .join(User, User.id == Fanpage.owner_id)
+        .where(User.department_id == row.id)
+        .options(joinedload(Fanpage.owner))
+        .order_by(User.created_at, User.id, Fanpage.id)
+    )
+    if not me.user.is_director:
+        query = query.where(Fanpage.owner_id == me.user_id)
+    return departments.page_map(db, list(db.scalars(query)))
