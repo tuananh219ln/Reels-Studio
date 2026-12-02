@@ -153,6 +153,23 @@ test("a reel's caption and posting time are its own, never Messenger's panel ope
   expect(await page.evaluate(() => (window as unknown as { __closed?: boolean }).__closed)).toBe(true);
 });
 
+test("a caption Facebook translated is read in the competitor's own words, without Facebook's controls", async ({
+  page,
+}) => {
+  await page.setContent(`
+    <div role="main"><video></video>
+      <div><span dir="auto" id="caption">Những món ăn đơn giản giúp bạn dễ chịu</span></div>
+      <div><span id="toggle" onclick="document.getElementById('caption').innerHTML =
+        'Simple foods that can comfort you &lt;span&gt;See less&lt;/span&gt;'; this.textContent = 'See translation'"
+      >Ẩn bản dịch</span></div>
+    </div>`);
+  const context: { reelsStudioReadReel?: (...args: unknown[]) => Promise<unknown> } = {};
+  vm.runInNewContext(readFileSync(path.resolve(__dirname, "../../extension/facebook-reels.js"), "utf-8"), context);
+  const selectors = readFileSync(path.resolve(__dirname, "../../extension/selectors.json"), "utf-8");
+  const reel = await page.evaluate(`(${context.reelsStudioReadReel!.toString()})(${selectors}, false)`);
+  expect(reel).toMatchObject({ caption: "Simple foods that can comfort you" });
+});
+
 test("a profile's grid in its own scrolling box is read to the end, under the Page's name", async ({ page }) => {
   // A profile (profile.php?id=…) as Facebook draws it: the reels in a box that scrolls on its own, ten more each time
   // its end is reached, and Messenger's panel with its own h1. Scrolling the window alone stopped every profile at 10
@@ -281,7 +298,7 @@ test("the page keeps the extension's copy of the cookies and sends it back with 
   await expect.poll(() => page.evaluate(() => (window as unknown as { __asked: unknown[] }).__asked[0])).toEqual(copy);
 });
 
-async function standIn(page: Page, account: { userId: string | null; incognito: boolean }) {
+async function standIn(page: Page, account: { userId: string | null; incognito: boolean; features?: string[] }) {
   await page.addInitScript((saved) => {
     const seen: { url?: string; details?: string[]; comments?: string[] } = {};
     (window as unknown as { __extension: typeof seen }).__extension = seen;
@@ -292,7 +309,12 @@ async function standIn(page: Page, account: { userId: string | null; incognito: 
       }
       const answer = (body: object) => window.postMessage({ source: "reels-extension", ...body }, "*");
       if (data.type === "hello") {
-        answer({ type: "ready", version: "1.5.0" });
+        answer({ type: "ready", version: "1.5.0", features: saved.features });
+      } else if (data.type === "whisper") {
+        const segments = ["Ba món giúp xương chắc.", "Vừng đen rất giàu canxi.", "Theo dõi để xem thêm nhé."];
+        const caption = "Món ngon cho xương khớp 🦴 #suckhoe";
+        const report = "Link: https://www.facebook.com/reel/1000001/\n\n===== CAPTION =====\n" + caption;
+        answer({ type: "answer", id: data.id, language: "vi", caption, segments, report });
       } else if (data.type === "scan-account") {
         answer({ type: "answer", id: data.id, ...saved });
       } else if (data.type === "scan-reels") {
@@ -439,6 +461,97 @@ test("a competitor's video is cloned into a hand-written draft that names its so
   );
   await source.getByText("Bình luận mẫu (1)").click();
   await expect(source.getByText("Mẹ tôi đau gối, ăn được không ạ?")).toBeVisible();
+
+  // Back on the list: the video is said to be cloned, another can be marked by hand, and both can be left out.
+  await page.goto("/competitors");
+  await row.getByRole("button", { name: "Mở rộng Linh Đoàn" }).click();
+  await expect(videos.getByRole("link", { name: "Đã clone" })).toHaveCount(1);
+  await videos.getByRole("button", { name: "Đánh dấu đã làm …000002" }).click();
+  await expect(videos.getByText("Đã làm", { exact: true })).toBeVisible();
+  await videos.getByRole("checkbox", { name: "Chưa làm" }).check();
+  await expect(videos.getByRole("button", { name: "Sao chép link …000001" })).toHaveCount(0);
+  await expect(videos.getByRole("button", { name: "Sao chép link …000002" })).toHaveCount(0);
+  await expect(videos.getByRole("button", { name: "Sao chép link …000003" })).toBeVisible();
+  await videos.getByRole("checkbox", { name: "Chưa làm" }).uncheck();
+  await videos.getByRole("button", { name: "Bỏ đánh dấu đã làm …000002" }).click();
+  await expect(videos.getByText("Đã làm", { exact: true })).toHaveCount(0);
+  // Cloning it again is allowed; the dialog says who made it.
+  await videos.getByRole("button", { name: "Clone video …000001" }).click();
+  await expect(dialog.getByTestId("clone-done")).toContainText("đã clone");
+});
+
+test("Whisper in the clone dialog puts what the video says in place of the caption", async ({ page }) => {
+  await standIn(page, { userId: "100099999999999", incognito: true, features: ["whisper"] });
+  await loginAsSeed(page);
+  await page.goto("/competitors");
+  await page.getByLabel("Link Facebook của đối thủ").fill("https://www.facebook.com/linhdoan");
+  await page.getByRole("button", { name: /^(search )?Quét$/ }).click();
+  const row = page.getByRole("row", { name: /Linh Đoàn/ });
+  await expect(row.getByText("Xong", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await row.getByRole("button", { name: "Mở rộng Linh Đoàn" }).click();
+  // The screen's own guide says how to set Whisper up.
+  await page.getByRole("button", { name: "Hướng dẫn" }).click();
+  const guide = page.getByRole("dialog", { name: "Hướng dẫn" });
+  await expect(guide.getByRole("heading", { name: /lời đọc Whisper/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(guide).toBeHidden();
+  await page.getByTestId("competitor-videos").getByRole("button", { name: "Clone video …000001" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Clone video" });
+  await expect(dialog.getByLabel("Tiêu đề")).toHaveValue("Caption của 1000001: 3 món giúp xương chắc");
+  await dialog.getByRole("button", { name: "Whisper" }).click();
+  // The caption's opening is the title; every sentence said is a scene.
+  await expect(dialog.getByLabel("Tiêu đề")).toHaveValue("Món ngon cho xương khớp");
+  const script =
+    "Ba món giúp xương chắc\nĐọc: Ba món giúp xương chắc.\n\n" +
+    "Vừng đen rất giàu canxi\nĐọc: Vừng đen rất giàu canxi.\n\n" +
+    "Theo dõi để xem thêm nhé\nĐọc: Theo dõi để xem thêm nhé.";
+  await expect(dialog.getByLabel("Kịch bản")).toHaveValue(script);
+  // Saved by itself, and again by "Lưu nháp": closing and opening the dialog keeps it.
+  await expect(dialog.getByTestId("clone-draft")).toBeVisible();
+  await dialog.getByLabel("Tiêu đề").fill("Tiêu đề tôi sửa");
+  await dialog.getByRole("button", { name: "Lưu nháp" }).click();
+  await expect(page.getByText("Đã lưu nháp", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Hủy" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByTestId("competitor-videos").getByRole("button", { name: "Clone video …000001" }).click();
+  await expect(dialog.getByLabel("Tiêu đề")).toHaveValue("Tiêu đề tôi sửa");
+  await expect(dialog.getByLabel("Kịch bản")).toHaveValue(script);
+  await expect(dialog.getByLabel("Bản Whisper")).toHaveValue(/===== CAPTION =====/);
+  await dialog.getByRole("button", { name: "Dùng bản theo caption" }).click();
+  await expect(dialog.getByLabel("Tiêu đề")).toHaveValue("Caption của 1000001: 3 món giúp xương chắc");
+});
+
+test("a video for Muse keeps its transcript and prompt, waits in the list, and its group remembers", async ({
+  page,
+}) => {
+  await standIn(page, { userId: "100099999999999", incognito: true, features: ["whisper"] });
+  await loginAsSeed(page);
+  await page.goto("/competitors");
+  await page.getByLabel("Link Facebook của đối thủ").fill("https://www.facebook.com/linhdoan");
+  await page.getByRole("button", { name: /^(search )?Quét$/ }).click();
+  const row = page.getByRole("row", { name: /Linh Đoàn/ });
+  await expect(row.getByText("Xong", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await row.getByRole("button", { name: "Mở rộng Linh Đoàn" }).click();
+  const videos = page.getByTestId("competitor-videos");
+  await videos.getByRole("button", { name: "Clone video …000001" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Clone video" });
+  await chooseOption(page, dialog.getByLabel("Nhóm chủ đề"), "Sức khỏe");
+  await dialog.getByText("Dựng bằng Muse", { exact: true }).click();
+  // Only what Muse needs.
+  await expect(dialog.getByLabel("Kịch bản")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Whisper" }).click();
+  await expect(dialog.getByLabel("Bản Whisper")).toHaveValue(/===== CAPTION =====/);
+  await dialog.getByLabel("Prompt Muse").fill("Dựng video bảng đen");
+  await dialog.getByRole("button", { name: "Lưu", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(videos.getByText("Chờ Muse", { exact: true }).first()).toBeVisible();
+
+  // The group remembers: another video opens the same way.
+  await videos.getByRole("button", { name: "Clone video …000002" }).click();
+  await chooseOption(page, dialog.getByLabel("Nhóm chủ đề"), "Sức khỏe");
+  await expect(dialog.getByLabel("Prompt Muse")).toBeVisible();
 });
 
 test("without a second account saved the page asks for one and claims nothing", async ({ page }) => {

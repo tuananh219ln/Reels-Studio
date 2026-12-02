@@ -749,7 +749,9 @@ function ProductLabels({ products, onSaved }: { products: AffSetProduct[]; onSav
                 {name}
               </Typography.Text>
               {!product.usable && (
-                <StatusText tone="warning">Không dùng được (chưa duyệt hoặc không có link)</StatusText>
+                <StatusText tone="warning">
+                  Không dùng được (chưa duyệt, không có link hoặc không thuộc kho của chủ Page)
+                </StatusText>
               )}
             </Flex>
           ),

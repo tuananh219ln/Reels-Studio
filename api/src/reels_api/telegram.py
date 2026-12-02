@@ -33,6 +33,7 @@ from .analytics import VIETNAM
 from .errors import ApiError
 from .models import (
     Article,
+    CommentReplyLog,
     Fanpage,
     Job,
     KnowledgeTopic,
@@ -97,6 +98,7 @@ JOB_LABELS = {
     "image_edit": "Sửa ảnh",
     "slot_comments": "Tạo bình luận ghim",
     "text_look": "AI gợi ý chữ",
+    "script_split": "AI chia cảnh",
 }
 
 
@@ -413,7 +415,7 @@ def collect(db: DbSession, at: datetime | None = None) -> int:
     if not users:
         return 0
     added = _reviews(db, users, at) + _failures(db, users, at) + _connections(db, users)
-    added += _reminders(db, users, at)
+    added += _spam_blocks(db, users, at) + _reminders(db, users, at)
     return added
 
 
@@ -482,8 +484,35 @@ def _subject(db: DbSession, job: Job) -> tuple[str, str]:
     if job.article_id is not None and (article := db.get(Article, job.article_id)) is not None:
         return f"Bài viết: {article.topic or article.caption[:60] or f'#{article.id}'}", "/articles"
     if job.knowledge_topic_id is not None and (topic := db.get(KnowledgeTopic, job.knowledge_topic_id)) is not None:
-        return f"Nhóm chủ đề: {topic.name}", "/knowledge"
+        # A split fills the create dialog on the videos page, not the group's own page.
+        link = "/videos" if job.kind == "script_split" else "/knowledge"
+        return f"Nhóm chủ đề: {topic.name}", link
     return f"Việc #{job.id}", "/jobs"
+
+
+def _spam_blocks(db: DbSession, users: dict[int, User], at: datetime) -> int:
+    """Facebook stopped a Page's replies as spam (#368, comment_replies.py): its owner hears of it."""
+    rows = db.execute(
+        select(CommentReplyLog, Fanpage)
+        .join(Fanpage, Fanpage.id == CommentReplyLog.fanpage_id)
+        .where(
+            CommentReplyLog.facebook_code == 368,
+            CommentReplyLog.created_at >= at - WINDOW,
+            Fanpage.owner_id.in_(users),
+        )
+        .order_by(CommentReplyLog.id)
+    ).all()
+    added = 0
+    for call, page in rows:
+        user = users[page.owner_id]
+        if call.created_at < user.telegram_linked_at:
+            continue
+        text = (
+            f"🚫 <b>Facebook chặn trả lời bình luận trên {html.escape(page.name)}</b>\n"
+            "Facebook nghi spam nên app dừng trả lời trên Page này trong 24 giờ."
+        )
+        added += _add(db, user, f"reply_block:{call.id}", "connection", text, "/fanpages")
+    return added
 
 
 def _connections(db: DbSession, users: dict[int, User]) -> int:

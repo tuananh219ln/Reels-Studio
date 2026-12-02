@@ -8,7 +8,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from reels_render.markup import MarkupError, parse_scene_text
-from reels_render.textbox import TextFitError, layout_sized
+from reels_render.textbox import MAX_BOX_WIDTH, TextFitError, layout_sized
 from reels_render.timeline import FPS, HALF_XFADE, fit_seconds
 
 MIN_SECONDS = 1
@@ -43,6 +43,8 @@ class SceneInput:
     photo_credit: dict | None = None  # the shown photo's licence asks for credit (videos.photo_credit)
     clip_loop: bool = False  # "Lặp clip": a short clip starts again instead of holding its last frame
     photo_blurry: bool = False  # the photo looks soft even sharpened (reels_render.framing.is_blurry)
+    text_font: str = "be_vietnam"  # the font its text box is drawn in (reels_render.textbox.FONTS)
+    text_width: int = MAX_BOX_WIDTH  # the widest its text box may be (the video's reels_render.layout profile)
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,7 @@ class Issue:
     message: str
     scene_id: int | None = None  # None: the whole video, or a post field named by `field`
     field: str = "text"
+    word: str = ""  # a banned word's own text, so the page can list a scene's banned words on one line
 
 
 @dataclass
@@ -62,7 +65,14 @@ def count_words(text: str) -> int:
     return len(text.replace("*", "").replace("\n", " ").split())
 
 
-def text_problem(text: str, is_title: bool, size: str = "large", case: str = "upper") -> str | None:
+def text_problem(
+    text: str,
+    is_title: bool,
+    size: str = "large",
+    case: str = "upper",
+    font: str = "be_vietnam",
+    width: int = MAX_BOX_WIDTH,
+) -> str | None:
     """Why reels_render would refuse this text, drawn at `size` in `case` ("Dạng chữ"), or None. Also the reason
     shown instead of a preview."""
     if not text.strip():
@@ -72,7 +82,7 @@ def text_problem(text: str, is_title: bool, size: str = "large", case: str = "up
     except MarkupError as err:
         return f"Chữ sai cách đánh dấu: {err}"
     try:
-        layout_sized(lines, size, is_title)
+        layout_sized(lines, size, is_title, font, width)
     except TextFitError as err:
         return f"Chữ tràn hộp: {err}"
     return None
@@ -116,7 +126,9 @@ def check_script(
 
     every = ([title] if title else []) + scenes
     for index, scene in enumerate(every):
-        problem = text_problem(scene.text, scene.is_title, scene.text_size, scene.text_case)
+        problem = text_problem(
+            scene.text, scene.is_title, scene.text_size, scene.text_case, scene.text_font, scene.text_width
+        )
         if problem:
             block(Issue(problem, scene.id))
         if not scene.has_image:
@@ -141,9 +153,9 @@ def check_script(
         if words > limit:
             warn(Issue(f"Chữ có {words} từ, nên tối đa {limit} từ", scene.id))
         for word in banned_hits(scene.text, banned_words):
-            warn(Issue(f"Có từ cấm: “{word}”", scene.id))
+            warn(Issue(f"Có từ cấm: “{word}”", scene.id, word=word))
         for word in banned_hits(scene.voice_text, banned_words):
-            warn(Issue(f"Lời đọc có từ cấm: “{word}”", scene.id, "voice"))
+            warn(Issue(f"Lời đọc có từ cấm: “{word}”", scene.id, "voice", word))
 
     # Scenes count as lengthened to fit narration made earlier; narration not made yet is measured by the render job.
     # Rounded so float sums such as 0.1 + 0.2 never push an exact 150 over the limit.
@@ -161,7 +173,7 @@ def check_script(
 
     for name, text in post_fields.items():
         for word in banned_hits(text, banned_words):
-            warn(Issue(f"Có từ cấm: “{word}”", field=name))
+            warn(Issue(f"Có từ cấm: “{word}”", field=name, word=word))
     return checks
 
 

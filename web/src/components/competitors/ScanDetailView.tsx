@@ -1,12 +1,28 @@
 "use client";
 
 import { CopyOutlined, DownloadOutlined, ForkOutlined, LinkOutlined } from "@ant-design/icons";
-import { App, Button, Card, Flex, Grid, Input, Segmented, Skeleton, Table, Tooltip, Typography, theme } from "antd";
+import {
+  App,
+  Button,
+  Card,
+  Checkbox,
+  Flex,
+  Grid,
+  Input,
+  Segmented,
+  Skeleton,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+  theme,
+} from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage, formatDateTime, formatDayTime } from "@/lib/api";
 import { formatCompact, formatFull, thresholdLabel } from "@/lib/competitorFormat";
 import CloneVideoModal from "./CloneVideoModal";
-import type { Report, ScanDetail, Stats, VideoPage, VideoRow } from "./types";
+import { DoneMarkButton, DoneTag } from "./Done";
+import type { Done, Report, ScanDetail, Stats, VideoPage, VideoRow } from "./types";
 
 const PAGE = 20;
 // What was read for a scan does not change, so closing and opening a row never asks again.
@@ -158,6 +174,10 @@ function VideoList({ competitorId, scanId }: { competitorId: number; scanId: num
   const [flags, setFlags] = useState({ engagement: false, published: false });
   const [loading, setLoading] = useState(true);
   const [anyCaption, setAnyCaption] = useState(false);
+  // "Chưa làm": only the videos the team has not made yet.
+  const [todo, setTodo] = useState(false);
+  // "Chờ Muse": only the videos saved for Muse to build.
+  const [waiting, setWaiting] = useState(false);
   // "Clone": the video whose dialog is open.
   const [cloning, setCloning] = useState<VideoRow | null>(null);
   // Below 768 px the buttons of a row are at least 44 px, for a finger.
@@ -171,6 +191,8 @@ function VideoList({ competitorId, scanId }: { competitorId: number; scanId: num
         const params = new URLSearchParams({ page: String(page), limit: String(PAGE), sort });
         if (query.trim()) params.set("q", query.trim());
         if (minViews) params.set("min_views", String(minViews));
+        if (todo) params.set("todo", "true");
+        if (waiting) params.set("waiting", "true");
         const data = await api<VideoPage>(`/competitors/${competitorId}/videos?${params}`);
         setRows((before) => (replace ? data.videos : [...before, ...data.videos]));
         setTotal(data.total);
@@ -183,13 +205,19 @@ function VideoList({ competitorId, scanId }: { competitorId: number; scanId: num
         setLoading(false);
       }
     },
-    [competitorId, message, minViews, query, sort],
+    [competitorId, message, minViews, query, sort, todo, waiting],
   );
   // The first page again whenever the scan, the sort or the search changes (the search waits for a pause in typing).
   useEffect(() => {
     const wait = window.setTimeout(() => void load(1, true), query ? 300 : 0);
     return () => window.clearTimeout(wait);
   }, [load, query, scanId]);
+
+  const setDone = (fbVideoId: string, done: Done | null) => {
+    setRows((before) => before.map((row) => (row.fb_video_id === fbVideoId ? { ...row, done } : row)));
+    // The filtered list is read again: a video that just left it would shift the pages "Xem thêm" asks for.
+    if (todo) void load(1, true);
+  };
 
   const columns = [
     { title: "#", dataIndex: "rank", width: 56 },
@@ -214,6 +242,12 @@ function VideoList({ competitorId, scanId }: { competitorId: number; scanId: num
             <Typography.Text ellipsis={{ tooltip: label }} style={{ maxWidth: 360 }}>
               {label}
             </Typography.Text>
+            {video.done && <DoneTag done={video.done} />}
+            {video.waiting && !video.done && (
+              <Tag color="processing" style={{ flex: "none", marginInlineEnd: 0 }}>
+                Chờ Muse
+              </Tag>
+            )}
             <Tooltip title="Mở trên Facebook">
               <Typography.Link
                 href={video.url}
@@ -246,6 +280,12 @@ function VideoList({ competitorId, scanId }: { competitorId: number; scanId: num
                 onClick={() => setCloning(video)}
               />
             </Tooltip>
+            <DoneMarkButton
+              competitorId={competitorId}
+              video={video}
+              style={touch}
+              onChange={(done) => setDone(video.fb_video_id, done)}
+            />
           </Flex>
         );
       },
@@ -292,12 +332,36 @@ function VideoList({ competitorId, scanId }: { competitorId: number; scanId: num
 
   return (
     <Flex vertical gap={8} data-testid="competitor-videos">
-      {cloning && <CloneVideoModal competitorId={competitorId} video={cloning} onClose={() => setCloning(null)} />}
+      {cloning && (
+        <CloneVideoModal
+          competitorId={competitorId}
+          video={cloning}
+          onMade={(clone) =>
+            setDone(cloning.fb_video_id, {
+              mark: cloning.done?.mark ?? null,
+              clones: [clone, ...(cloning.done?.clones ?? [])],
+            })
+          }
+          onSaved={(forMuse) => {
+            setRows((before) =>
+              before.map((row) => (row.fb_video_id === cloning.fb_video_id ? { ...row, waiting: forMuse } : row)),
+            );
+            if (waiting) void load(1, true);
+          }}
+          onClose={() => setCloning(null)}
+        />
+      )}
       <Flex wrap gap={8} justify="space-between" align="center">
         <Typography.Text strong>
           {threshold != null ? `Video ≥${thresholdLabel(threshold)} view` : "Video"} ({formatFull(total)})
         </Typography.Text>
         <Flex wrap gap={8} align="center">
+          <Checkbox checked={todo} onChange={(event) => setTodo(event.target.checked)}>
+            Chưa làm
+          </Checkbox>
+          <Checkbox checked={waiting} onChange={(event) => setWaiting(event.target.checked)}>
+            Chờ Muse
+          </Checkbox>
           {anyCaption && (
             <Input.Search
               allowClear
@@ -355,7 +419,15 @@ function VideoList({ competitorId, scanId }: { competitorId: number; scanId: num
           dataSource={rows}
           columns={columns}
           scroll={{ x: 560 }}
-          locale={{ emptyText: query ? "Không có video khớp lời tìm" : "Chưa đọc được video nào" }}
+          locale={{
+            emptyText: query
+              ? "Không có video khớp lời tìm"
+              : waiting
+                ? "Không có video nào đang chờ Muse"
+                : todo
+                  ? "Video nào ở đây cũng đã làm rồi"
+                  : "Chưa đọc được video nào",
+          }}
         />
       )}
       {rows.length > 0 && (

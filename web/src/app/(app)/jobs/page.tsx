@@ -62,6 +62,8 @@ function merge(fresh: JobRow[], rows: JobRow[]): JobRow[] {
 
 /** Where a job's row leads: a plan job has no video and opens Kho kiến thức, an article's job opens the article. */
 function jobHref(row: JobRow): string {
+  // A split fills the create dialog of the videos list.
+  if (row.kind === "script_split") return "/videos";
   return row.article_id !== null
     ? `/articles/${row.article_id}`
     : row.video_id === null
@@ -70,6 +72,7 @@ function jobHref(row: JobRow): string {
 }
 
 function jobOpenLabel(row: JobRow): string {
+  if (row.kind === "script_split") return "Mở danh sách video";
   return row.article_id !== null ? "Mở bài viết" : row.video_id === null ? "Mở Kho kiến thức" : "Mở video";
 }
 

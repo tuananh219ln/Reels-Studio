@@ -32,6 +32,8 @@ def _settle(db: DbSession, video_id: int) -> None:
     maker = db.get(User, video.created_by_id) if video is not None else None
     if video is None or maker is None or not maker.auto_approve or not video.mp4_key or not maker.is_active:
         return
+    if video.mode == "upload":
+        return  # "Xuất video" of a finished MP4 never approves or posts it by itself
     if pending_publication(db, video.id) is not None:
         return  # approved already, by hand or by an earlier render
     reason, page, when = _blocker(db, video, maker)

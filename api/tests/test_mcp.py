@@ -1054,11 +1054,13 @@ def test_the_assistant_lists_my_products_first_and_says_whose_commission_a_teamm
     ranked = payload(call(mcp_client, token, "list_affiliate_products", query="Gối", video_id=video.id))
     assert [row["id"] for row in ranked["products"]] == [mine.id, elsewhere.id], "the video's group comes first"
 
-    attached = call(mcp_client, token, "set_video_products", video_id=video.id, product_ids=[mine.id, theirs.id])
+    # The video is live on the teammate's Page, which takes only their stock (decision 2026-11-30).
+    refused = call(mcp_client, token, "set_video_products", video_id=video.id, product_ids=[mine.id, theirs.id])
+    assert refused.get("isError") and "Gối của An" in str(refused), refused
+    attached = call(mcp_client, token, "set_video_products", video_id=video.id, product_ids=[theirs.id])
     assert not attached.get("isError"), attached
     answer = payload(attached)
     by_id = {row["id"]: row for row in answer["products"]}
-    assert by_id[mine.id]["mine"] is True and by_id[mine.id]["commission"][0]["user_name"] == "Nguyễn Văn An"
     assert by_id[theirs.id]["commission"][0]["mine"] is False
     assert len(answer["commission_warnings"]) == 1 and "Trần Bình" in answer["commission_warnings"][0]
 

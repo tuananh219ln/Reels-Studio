@@ -43,6 +43,7 @@ KIND_LABELS = {
     "canh_bao": "Cảnh báo / nhắc nhở",
     "tra_loi_binh_luan": "Trả lời bình luận",
     "checklist": "Tổng hợp / danh sách",
+    "san_pham": "Sản phẩm",
 }
 IMAGE_ASPECT_LABELS = {"1:1": "Vuông 1:1", "4:5": "Dọc 4:5", "1.91:1": "Ngang 1.91:1"}
 MAX_IMAGE_QUERY_LENGTH = 200

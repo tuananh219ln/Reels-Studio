@@ -10,6 +10,7 @@ from .captions import Word
 from .effects import COLOR_PRESETS, SCENE_TRANSITIONS
 from .errors import InputError
 from .framing import COVER, IMAGE_FITS
+from .inset import FITS, GAP_MAX, GAP_MIN, LAYOUTS, MANUAL, WIDTH_MAX, WIDTH_MIN
 from .layers import (
     ANIMATIONS,
     CARD,
@@ -324,6 +325,7 @@ def _parse_layers(value: object, label: str, base_dir: Path) -> tuple[Layer, ...
             animation=_parse_preset(item.get("animation", "fade"), "animation", ANIMATIONS, where),
             image=base_dir / image if kind == "photo" else None,
             height=int(_number(item.get("height", default_height), "height", where, low, high)),
+            **(_parse_inset(item, where) if kind == "photo" and style == HALF else {}),
         )
         if kind in ("text", "photo"):
             try:
@@ -332,6 +334,26 @@ def _parse_layers(value: object, label: str, base_dir: Path) -> tuple[Layer, ...
                 raise InputError(f"{where}: {err}") from None
         layers.append(layer)
     return tuple(layers)
+
+
+def _parse_inset(item: dict, where: str) -> dict:
+    """The full-width layout of an inset photo (inset.py); {} without "inset_layout", the old square."""
+    if item.get("inset_layout") is None:
+        return {}
+    values = {"inset_layout": _parse_preset(item["inset_layout"], "inset_layout", dict.fromkeys(LAYOUTS), where)}
+    for name, low, high in (
+        ("inset_width_pct", WIDTH_MIN, WIDTH_MAX),
+        ("inset_gap_px", GAP_MIN, GAP_MAX),
+    ):
+        if name in item:
+            values[name] = int(_number(item[name], name, where, low, high))
+    if "inset_fit" in item:
+        values["inset_fit"] = _parse_preset(item["inset_fit"], "inset_fit", dict.fromkeys(FITS), where)
+    if item.get("inset_crop_pct") is not None:
+        values["inset_crop_pct"] = float(_number(item["inset_crop_pct"], "inset_crop_pct", where, 0, 100))
+    if values["inset_layout"] == MANUAL:
+        values["inset_top_px"] = int(_number(item.get("inset_top_px"), "inset_top_px", where, 0, FRAME_HEIGHT - 1))
+    return values
 
 
 def _parse_sounds(value: object, label: str) -> tuple[SceneSound, ...]:

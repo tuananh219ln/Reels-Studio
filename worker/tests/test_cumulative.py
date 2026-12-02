@@ -19,7 +19,9 @@ from reels_render.cumulative import (
     plan_cumulative,
     render_cumulative,
 )
+from reels_render.errors import InputError
 from reels_render.options import RenderOptions
+from reels_render.pc_text import PAD, PRESETS
 from reels_render.render import render_video
 from reels_render.script import load_script
 
@@ -104,11 +106,11 @@ def test_a_render_shows_the_words_so_far_and_no_scene_text_in_a_content_scene(tm
         difference = ImageChops.difference(frame.crop(box), plain.crop(box))
         return max(high for _, high in difference.getextrema()) > 60
 
-    # Scene 1 runs from 1 s to 3.4 s. Its narration is on the lower zone (62–78%); nothing in the old text place.
+    # Scene 1 runs from 1 s to 3.4 s. Its narration is on the lower zone (from 62% down); nothing where the text goes.
     assert changed(3.0, (0, 1190, 1080, 1500))
-    assert not changed(3.0, (0, 780, 1080, 1140))
-    # The last scene is the call to action: its own text stays and no caption is drawn there.
-    assert changed(5.6, (0, 700, 1080, 1250))
+    assert not changed(3.0, (0, 250, 1080, 1140))
+    # The last scene is the call to action: its own text stays at the top and no caption is drawn there.
+    assert changed(5.6, (0, 290, 1080, 700))
 
 
 @needs_ffmpeg
@@ -121,7 +123,7 @@ def test_a_scene_with_no_narration_keeps_its_own_text_under_cumulative(tmp_path)
     script = load_script(write_script(tmp_path, data))
     output = render_video(script, tmp_path / "out.mp4", options=RenderOptions(captions="cumulative"))
     frame = extract_frame(output, 2.0, tmp_path / "f.png")  # scene 1: nothing to say, so nothing replaces its text
-    box = (0, 700, 1080, 1250)
+    box = (0, 290, 1080, 700)
     difference = ImageChops.difference(frame.crop(box), plain.crop(box))
     assert max(high for _, high in difference.getextrema()) > 60
 
@@ -145,7 +147,6 @@ def test_real_word_seconds_replace_the_estimate_when_the_words_match():
     [
         ("neon_game", (0x5E, 0xF2, 0xD0), (255, 255, 255), (0x0B, 0x1E, 0x2B)),
         ("brand_navy", (0xFF, 0xC8, 0x16), (0xFE, 0xFF, 0xFA), (0x10, 0x19, 0x5E)),
-        ("halftone_purple", (0x11, 0x11, 0x14), (0xED, 0xED, 0xF2), (0x1A, 0x15, 0x30)),
     ],
 )
 def test_each_look_draws_its_own_colours_with_every_vietnamese_mark(style, key, plain, outline):
@@ -222,16 +223,16 @@ def test_a_render_draws_the_title_in_tiers_and_a_scene_text_in_two_with_no_box(t
         frame = extract_frame(output, second, tmp_path / f"f{second}.png")
         return ImageChops.difference(frame.crop(box), plain.crop(box))
 
-    # The title sits about 22% down (a block of at most 22% of the frame), with no yellow box behind it.
+    # The title starts 290 down (a block of at most 22% of the frame), with no yellow box behind it.
     title = region(1.0, (0, 200, 1080, 660))
     assert max(high for _, high in title.getextrema()) > 60
     assert max(high for _, high in region(1.0, (0, 900, 1080, 1700)).getextrema()) < 40
-    # The content scene's text sits in the lower zone, the title's place is clear.
-    assert max(high for _, high in region(3.0, (0, 1130, 1080, 1480)).getextrema()) > 60
-    assert max(high for _, high in region(3.0, (0, 200, 1080, 660)).getextrema()) < 40
+    # The content scene's text starts there too; the lower part is clear.
+    assert max(high for _, high in region(3.0, (0, 250, 1080, 660)).getextrema()) > 60
+    assert max(high for _, high in region(3.0, (0, 900, 1080, 1700)).getextrema()) < 40
 
 
-def test_a_scene_set_to_top_puts_the_captions_and_tiers_in_the_upper_zone():
+def test_a_scene_says_where_its_captions_and_compact_text_sit():
     from reels_render.cumulative import Line
     from reels_render.markup import parse_scene_text
     from reels_render.render import tier_corner
@@ -241,10 +242,13 @@ def test_a_scene_set_to_top_puts_the_captions_and_tiers_in_the_upper_zone():
     lines = (Line("CHUỘT", 72, False),)
     _, lower = render_cumulative(lines)
     _, upper = render_cumulative(lines, zone="top")
-    assert lower[1] > 1920 * 0.55 and upper[1] < 1920 * 0.2  # 62–78% and 14–30%
+    assert lower[1] > 1920 * 0.55 and upper[1] < 1920 * 0.15  # low by default; "Trên" at the text's highest
     picture = render_scene(parse_scene(parse_scene_text("3. *Logitech*\nkhông dây")))
-    assert tier_corner(picture, 1, None, "top")[1] < 1920 * 0.2 < 1920 * 0.55 < tier_corner(picture, 1, None)[1]
-    assert tier_corner(picture, 1, (100, 100), "top")[0] == 0  # a place a member moved it to wins, kept on the frame
+    # The compact text sits high unless the scene is set to "Dưới".
+    assert tier_corner(picture, 1, None) == tier_corner(picture, 1, None, "top")
+    assert tier_corner(picture, 1, None)[1] < 1920 * 0.2 < 1920 * 0.55 < tier_corner(picture, 1, None, "bottom")[1]
+    # A place a member moved it to wins, kept inside the text's edges.
+    assert tier_corner(picture, 1, (100, 100), "bottom")[0] == 65 - PAD
     assert (
         parse_script(
             {"title": {"text": "A", "seconds": 1}, "scenes": [{"text": "B", "seconds": 1, "text_zone": "top"}]},
@@ -304,10 +308,10 @@ def test_a_scene_with_a_held_text_shows_no_caption_while_its_text_is_up(tmp_path
         difference = ImageChops.difference(frame.crop(box), plain.crop(box))
         return max(high for _, high in difference.getextrema()) > 60
 
-    # Scene 1 runs 1–5 s: its text is up until 1 + 1.5 + 0.25 = 2.75 s, the captions (above it) start then.
-    assert region(1.9, (0, 1130, 1080, 1480)) and not region(1.9, (0, 1000, 1080, 1130))
-    assert not region(1.9, (0, 1000, 1080, 1100))  # no caption yet
-    assert region(3.5, (0, 1000, 1080, 1180))  # the caption, once the text has gone
+    # Scene 1 runs 1–5 s: its text is up until 1 + 1.5 + 0.25 = 2.75 s, the captions (bottom on y = 1530) start then.
+    assert region(1.9, (0, 250, 1080, 700)) and not region(1.9, (0, 900, 1080, 1700))  # the text; no caption yet
+    assert region(3.5, (0, 1420, 1080, 1530))  # the caption, once the text has gone
+    assert not region(3.5, (0, 250, 1080, 1300)) and not region(3.5, (0, 1535, 1080, 1800))
 
 
 def test_a_title_written_on_one_line_is_cut_at_its_punctuation_into_three_tiers():
@@ -324,3 +328,197 @@ def test_a_title_written_on_one_line_is_cut_at_its_punctuation_into_three_tiers(
     # No punctuation: all the main line. A label line still comes out of the text.
     plain = parse_title(parse_scene_text("5 món PC đáng săn\n[[-50%]]"))
     assert (plain.small, plain.main, plain.sub, plain.label) == ("", "5 MÓN PC ĐÁNG SĂN", "", "-50%")
+
+
+@needs_ffmpeg
+def test_the_last_scene_is_in_tiers_and_its_captions_sit_on_the_floor_too(tmp_path):
+    make_image(tmp_path / "a.jpg", (1080, 1920), (30, 90, 160))
+    make_tone(tmp_path / "voice.wav", 3.0)
+    data = script_data(scene_count=1, image="a.jpg")
+    data["title"]["seconds"] = 1
+    data["scenes"][0].update(
+        text="DEAL HẤP DẪN\nMÌNH ĐỂ DƯỚI BÌNH LUẬN",
+        seconds=4,
+        voice="voice.wav",
+        voice_text="Túi tiền là của bạn",
+        text_position=[540, 520],
+    )
+    plain = Image.new("RGB", (1080, 1920), (30, 90, 160))
+    script = load_script(write_script(tmp_path, data))
+    options = RenderOptions(captions="word", scene_text_layout="two_tier")
+    output = render_video(script, tmp_path / "out.mp4", options=options)
+    frame = extract_frame(output, 2.5, tmp_path / "f.png")
+    floor = (0, 1330, 1080, 1440)
+    difference = ImageChops.difference(frame.crop(floor), plain.crop(floor))
+    assert max(high for _, high in difference.getextrema()) > 60
+
+
+@needs_ffmpeg
+def test_the_last_scene_text_is_in_tiers_with_no_box_like_the_others(tmp_path):
+    make_image(tmp_path / "a.jpg", (1080, 1920), (30, 90, 160))
+    data = script_data(scene_count=1, image="a.jpg")
+    data["title"]["seconds"] = 1
+    data["scenes"][0].update(text="DEAL HẤP DẪN\nMÌNH ĐỂ DƯỚI BÌNH LUẬN", seconds=3)
+    script = load_script(write_script(tmp_path, data))
+    output = render_video(script, tmp_path / "out.mp4", options=RenderOptions(scene_text_layout="two_tier"))
+    frame = extract_frame(output, 2.5, tmp_path / "f.png")
+    plain = Image.new("RGB", (1080, 1920), (30, 90, 160))
+    # Nothing lower down; the tiers start 290 down like every text.
+    wide = (0, 800, 1080, 1700)
+    difference = ImageChops.difference(frame.crop(wide), plain.crop(wide))
+    assert max(high for _, high in difference.getextrema()) < 30
+    zone = (0, 290, 1080, 660)
+    difference = ImageChops.difference(frame.crop(zone), plain.crop(zone))
+    assert max(high for _, high in difference.getextrema()) > 60
+
+
+@pytest.mark.parametrize("style", PRESETS)
+def test_each_title_preset_draws_vietnamese_marks_within_the_frame(style):
+    from reels_render.tiers import TitleTiers, render_title
+
+    picture = render_title(TitleTiers("BLACK FRIDAY", "GIÁ RẺ BẤT NGỜ", "MÁY TÍNH ĐỒ HOẠ", ""), style)
+    assert picture.getbbox() is not None
+    assert picture.width <= 1080
+
+
+def test_the_hollow_price_preset_leaves_its_letters_clear_and_audiowide_falls_back_for_vietnamese():
+    from reels_render.pc_text import FONTS, line_style, render_line
+
+    hollow = line_style("neon_outline_price", True, 1)
+    assert hollow.fill is None
+    picture = render_line("III", 120, hollow)
+    centre = picture.getpixel((picture.width // 2, picture.height // 2))
+    assert centre[3] < 255  # the middle of a stem is not painted
+    sub = line_style("neon_outline_price", False, 2)  # the sub line is Audiowide
+    assert sub.font == FONTS / "Audiowide-Regular.ttf" and sub.vi is not None
+    assert render_line("GIÁ RẺ", 100, sub).getbbox() is not None  # drawn with Saira, not missing boxes
+
+
+def test_a_preset_title_keeps_its_line_proportions_when_one_line_is_too_wide():
+    from reels_render.tiers import TitleTiers, render_title
+
+    short = render_title(TitleTiers("PC", "GIÁ RẺ", "MUA NGAY", ""), "gold_metal")
+    wide = render_title(TitleTiers("PC", "GIÁ RẺ BẤT NGỜ CHƯA TỪNG CÓ HÔM NAY", "MUA NGAY", ""), "gold_metal")
+    assert wide.width <= 1080 and wide.height < short.height  # the whole block got smaller, not only the wide line
+
+
+def test_the_esports_price_draws_its_prefix_small_and_raised():
+    from reels_render.tiers import TitleTiers, render_title
+
+    plain = render_title(TitleTiers("GAMING", "PC", "PHP 14,999", ""), "esports_blue")
+    raised = render_title(TitleTiers("GAMING", "PC", "^PHP 14,999", ""), "esports_blue")
+    assert raised.getbbox() is not None and raised.width <= 1080
+    assert raised.size != plain.size  # a different picture, not the prefix as plain text
+
+
+def test_the_title_effects_filter_only_the_title_scene_and_only_when_on():
+    from reels_render.graph import build_filter_graph
+    from reels_render.timeline import build_timeline
+
+    timeline = build_timeline([2, 3])
+    on = build_filter_graph(
+        [(0, 0)] * 2, timeline, None, options=RenderOptions(pc_title_style="grunge_rainbow", title_effects=True)
+    )
+    assert "rgbashift" in on and "vignette" in on and on.count("rgbashift") == 1
+    assert on.index("rgbashift") < on.index("[v0]")
+    off = build_filter_graph([(0, 0)] * 2, timeline, None, options=RenderOptions(pc_title_style="grunge_rainbow"))
+    other = build_filter_graph(
+        [(0, 0)] * 2, timeline, None, options=RenderOptions(pc_title_style="gold_metal", title_effects=True)
+    )
+    assert "rgbashift" not in off and "rgbashift" not in other
+
+
+@needs_ffmpeg
+def test_the_title_effects_chain_is_a_valid_ffmpeg_filter(tmp_path):
+    import subprocess
+
+    from reels_render.ffmpeg import find_tools
+    from reels_render.pc_text import FRAME_EFFECTS
+
+    out = tmp_path / "frame.png"
+    subprocess.run(
+        [find_tools().ffmpeg, "-y", "-f", "lavfi", "-i", "color=c=gray:s=1080x1920:d=1", "-vf",
+         f"{FRAME_EFFECTS['grunge_rainbow']},format=yuv420p", "-frames:v", "1", str(out)],
+        check=True, capture_output=True,
+    )  # fmt: skip
+    assert Image.open(out).size == (1080, 1920)
+
+
+def test_a_preset_wraps_a_line_that_would_shrink_too_far_and_gold_has_sparkles_only_when_on():
+    from reels_render.tiers import TitleTiers, render_title
+
+    one = render_title(TitleTiers("", "GIÁ RẺ", "MUA NGAY", ""), "gold_metal", effects=False)
+    long = render_title(
+        TitleTiers("", "GIÁ RẺ BẤT NGỜ CHƯA TỪNG CÓ TRONG NĂM NAY", "MUA NGAY", ""), "gold_metal", effects=False
+    )
+    assert long.width <= 1080 and long.height > 0.8 * one.height  # wrapped in two, not shrunk to a sliver
+    on = render_title(TitleTiers("", "GIÁ RẺ", "MUA NGAY", ""), "gold_metal", effects=True)
+    assert on.size == one.size and on.tobytes() != one.tobytes()  # the stars are inside the same picture
+    assert (
+        render_title(TitleTiers("", "GIÁ RẺ", "MUA NGAY", ""), "esports_blue", effects=True).size
+        == render_title(TitleTiers("", "GIÁ RẺ", "MUA NGAY", ""), "esports_blue", effects=False).size
+    )
+
+
+def test_the_brush_label_falls_back_to_a_hand_written_font_that_has_vietnamese_marks():
+    from reels_render.pc_text import FONTS, line_style, render_line
+
+    label = line_style("grunge_rainbow", False, 2)
+    assert label.font == FONTS / "PermanentMarker-Regular.ttf" and label.vi.font == FONTS / "Mali-Bold.ttf"
+    assert render_line("MÁY TÍNH ĐỒ HOẠ", 64, label).getbbox() is not None
+
+
+def test_the_compact_text_follows_the_videos_text_size():
+    from reels_render.tiers import TEXT_SCALE, SceneTiers, TitleTiers, render_scene, render_title
+
+    scene = SceneTiers("3", "CHUỘT LOGITECH", "KHÔNG DÂY")
+    sizes = {name: render_scene(scene, "neon_game", scale) for name, scale in TEXT_SCALE.items()}
+    assert sizes["large"].width > sizes["medium"].width > sizes["small"].width
+    assert sizes["large"].height > sizes["medium"].height > sizes["small"].height
+    assert render_scene(scene, "neon_game").size == sizes["large"].size  # the default is how it always was
+    title = TitleTiers("PC", "GIÁ RẺ", "MUA NGAY", "")
+    assert render_title(title, "gold_metal", scale=0.65).height < render_title(title, "gold_metal").height
+
+
+def test_a_render_draws_the_compact_text_by_the_options_text_size():
+    from reels_render.markup import Run
+    from reels_render.render import tier_picture
+
+    lines = [[Run("CHUỘT LOGITECH", False)], [Run("không dây", False)]]
+    big = tier_picture(lines, 1, 3, RenderOptions(scene_text_layout="two_tier"))
+    small = tier_picture(lines, 1, 3, RenderOptions(scene_text_layout="two_tier", text_size="small"))
+    assert small.height < big.height
+
+
+def test_a_smaller_compact_text_starts_on_the_same_line():
+    from reels_render.render import tier_corner
+    from reels_render.tiers import SceneTiers, render_scene
+
+    scene = SceneTiers("3", "CHUỘT LOGITECH", "KHÔNG DÂY")
+    places = []
+    for scale in (1.0, 0.65):
+        picture = render_scene(scene, "neon_game", scale)
+        left, top = tier_corner(picture, 1, None)
+        places.append((left + picture.width / 2, top))
+    assert abs(places[0][0] - places[1][0]) <= 1 and places[0][1] == places[1][1]
+
+
+def test_a_text_box_is_drawn_in_the_chosen_font_and_bungee_is_wider():
+    from reels_render.markup import parse_scene_text
+    from reels_render.textbox import layout_sized, render_box
+
+    lines = parse_scene_text("ĂN 6 MÓN NÀY")
+    original = layout_sized(lines, "medium", False)
+    bungee = layout_sized(lines, "medium", False, "bungee")
+    assert original.font == "be_vietnam" and bungee.font == "bungee"
+    assert bungee.width != original.width  # the same words measured in another font
+    assert render_box(bungee).getbbox() != render_box(original).getbbox()
+    assert RenderOptions().text_font == "be_vietnam"
+    with pytest.raises(InputError):
+        RenderOptions(text_font="comic")
+
+
+def test_the_brand_look_is_drawn_in_bungee():
+    from reels_render.pc_text import BUNGEE_PATH, line_style
+
+    assert line_style("brand_navy", True).font == BUNGEE_PATH and line_style("brand_navy", False).font == BUNGEE_PATH

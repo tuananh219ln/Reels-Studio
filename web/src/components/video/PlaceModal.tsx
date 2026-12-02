@@ -4,9 +4,12 @@ import { Button, Flex, Modal, Tabs, Typography } from "antd";
 import { useRef, useState } from "react";
 import { api, errorMessage, type SceneData, type VideoDetail } from "@/lib/api";
 import { COLORS } from "@/app/theme";
+import { insetValues } from "./InsetControls";
+import InsetPhoto from "./InsetPhoto";
+import { MIN_ROOM, planInset } from "./preview/inset";
 import { FRAME_HEIGHT, FRAME_WIDTH, HALF_X, halfHeight, halfHomeY, halfY, isHalf, layerCorner } from "./preview/layers";
 import { silentVideo } from "./silentVideo";
-import { SAFE, placeBox } from "./TextPositionModal";
+import { placeBox } from "./TextPositionModal";
 
 export type PlaceTab = "text" | "inset";
 
@@ -17,21 +20,23 @@ const SHOWN_WIDTH = 270; // the frame on screen, a quarter of its size
 const SCALE = SHOWN_WIDTH / FRAME_WIDTH;
 const STEP = 10; // frame pixels an arrow key moves the chosen one
 const RESTING_OPACITY = 0.55; // the one not being moved
+const INSET_CLEAR = 300; // the room the text needs under its top place before an inset is clear of it (videos.py)
 const scaled = (value: number) => value * SCALE;
 
 /**
  * Where the scene's text goes when nobody placed it (videos.placed_at): the video's own place if it has one, else the
- * side facing away from an inset photo that is not flush with the top edge (videos.opposite_the_inset), else the
- * template's (None).
+ * bottom when an inset photo reaches up to the text's usual place (videos.opposite_the_inset), else that place.
  */
 function textHome(scene: SceneData, insetTop: number | null): Point | null {
-  const savedInset = scene.layers.find(isHalf);
+  const inTheWay = (top: number | null) => top !== null && top < scene.text_area.top + INSET_CLEAR;
+  // A full-width inset goes under the text, so it never moves it.
+  const savedInset = scene.layers.find((layer) => isHalf(layer) && !layer.inset);
   const savedTop = savedInset ? savedInset.y - Math.floor(halfHeight(savedInset.height) / 2) : null;
-  const fromInset = scene.text_position === null && savedTop !== null && savedTop > 0 && scene.placed_at?.[1] === 0;
+  const fromInset = scene.text_position === null && inTheWay(savedTop) && scene.placed_at?.[1] === FRAME_HEIGHT;
   if (scene.text_position === null && scene.placed_at !== null && !fromInset) {
     return scene.placed_at;
   }
-  return insetTop !== null && insetTop > 0 ? [FRAME_WIDTH / 2, 0] : null;
+  return inTheWay(insetTop) ? [FRAME_WIDTH / 2, FRAME_HEIGHT] : scene.text_area.home;
 }
 
 /**
@@ -40,7 +45,9 @@ function textHome(scene: SceneData, insetTop: number | null): Point | null {
  * render lays them, the open tab's one is dragged up and down (mouse, touch or arrow keys) and always stays centred
  * across; the other is dimmed, and pressing it picks it (its tab opens) and drags it. The text stays inside the
  * platforms' safe zone (as on the title scene); the inset goes from flush with the top edge to flush with the bottom
- * edge. "Vị trí gốc" puts the open tab's one back, "Lưu" saves both and closes, ✕ drops what was not saved.
+ * edge. A full-width inset follows the text as it is dragged, with equal margins; dragged itself, it stays where it
+ * was put whatever the text does. "Vị trí gốc" puts the open tab's one back, "Lưu" saves both and closes, ✕ drops what
+ * was not saved.
  */
 export default function PlaceModal({
   scene,
@@ -63,28 +70,42 @@ export default function PlaceModal({
   const [textCentre, setTextCentre] = useState<Point | null>(scene.text_position ? scene.placed_at : null);
   const [textMoved, setTextMoved] = useState(false);
   const [insetY, setInsetY] = useState<number | null>(inset?.y ?? null);
+  // A full-width inset's top edge placed by hand (null: under the text), and whether it was dragged or put back here.
+  const laidOut = inset?.inset ?? null;
+  const [insetTop, setInsetTop] = useState<number | null>(inset ? (insetValues(inset)?.top ?? null) : null);
+  const [insetMoved, setInsetMoved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const drag = useRef<{ which: PlaceTab; pointer: number; y: number } | null>(null);
 
   const side = inset ? halfHeight(inset.height) : 0;
-  const insetCorner = inset && insetY !== null ? layerCorner(side, side, { x: HALF_X, y: insetY }) : null;
+  const insetCorner = inset && !laidOut && insetY !== null ? layerCorner(side, side, { x: HALF_X, y: insetY }) : null;
   const shownCentre = textCentre ?? textHome(scene, insetCorner ? insetCorner[1] : null);
-  const textCorner = size ? placeBox(size, shownCentre, false) : null;
+  const textCorner = size ? placeBox(size, shownCentre, false, scene.text_area) : null;
   const textY = size && textCorner ? textCorner[1] + Math.floor(size.height / 2) : null;
+  // Where the text shown here ends, as the render measures it (without the compact text's clear margin).
+  const textBottom =
+    size && textCorner ? textCorner[1] + size.height - scene.text_area.inset : (laidOut?.text_bottom ?? 0);
+  const values = inset ? insetValues(inset, { top: insetTop }) : null;
+  const plan = values && laidOut?.photo ? planInset(laidOut.photo, textBottom, values) : null;
 
   /** Moves the text or the inset to `y` (frame pixels), kept where the render will really put it. */
   function moveTo(which: PlaceTab, y: number, snap: boolean) {
-    if (which === "inset" && inset) {
+    if (which === "inset" && laidOut) {
+      setInsetTop(Math.min(Math.max(y, 0), FRAME_HEIGHT - MIN_ROOM));
+      setInsetMoved(true);
+    } else if (which === "inset" && inset) {
       setInsetY(halfY(y, inset.height, snap));
     } else if (size) {
-      const corner = placeBox(size, [FRAME_WIDTH / 2, y], false);
+      const corner = placeBox(size, [FRAME_WIDTH / 2, y], false, scene.text_area);
       setTextCentre([FRAME_WIDTH / 2, corner[1] + Math.floor(size.height / 2)]);
       setTextMoved(true);
     }
   }
 
-  const currentY = (which: PlaceTab) => (which === "inset" ? insetY : textY);
+  // A full-width inset is moved by its top edge, the square by its middle.
+  const shownInsetY = laidOut ? (plan?.top ?? null) : insetY;
+  const currentY = (which: PlaceTab) => (which === "inset" ? shownInsetY : textY);
 
   /** Pressing the text or the inset picks it (its tab opens) and starts dragging it. */
   function start(which: PlaceTab, event: React.PointerEvent<HTMLElement>) {
@@ -110,7 +131,10 @@ export default function PlaceModal({
   }
 
   function reset() {
-    if (tab === "inset" && inset) {
+    if (tab === "inset" && laidOut) {
+      setInsetTop(null);
+      setInsetMoved(true);
+    } else if (tab === "inset" && inset) {
       setInsetY(halfHomeY(inset.height));
     } else {
       setTextCentre(null);
@@ -123,7 +147,12 @@ export default function PlaceModal({
     setError(null);
     try {
       let saved: VideoDetail | null = null;
-      if (inset && insetY !== null && insetY !== inset.y) {
+      if (inset && laidOut) {
+        if (insetMoved) {
+          const body = insetTop === null ? { inset_layout: "auto" } : { inset_top_px: insetTop };
+          saved = await api<VideoDetail>(`/layers/${inset.id}`, "PATCH", body);
+        }
+      } else if (inset && insetY !== null && insetY !== inset.y) {
         saved = await api<VideoDetail>(`/layers/${inset.id}`, "PATCH", { y: insetY });
       }
       if (textMoved) {
@@ -171,9 +200,9 @@ export default function PlaceModal({
           },
         };
 
-  const insetProps = active(tab === "inset", "Ảnh chèn", insetY);
+  const insetProps = active(tab === "inset", "Ảnh chèn", shownInsetY);
   const textProps = active(tab === "text", "Hộp chữ", textY);
-  const arrowAt = tab === "inset" ? insetY : textY;
+  const arrowAt = tab === "inset" ? (plan ? plan.top + Math.floor(plan.height / 2) : insetY) : textY;
 
   return (
     <Modal
@@ -244,10 +273,29 @@ export default function PlaceModal({
             // Outside the safe zone, where TikTok and Reels put their buttons, darkened.
             <>
               <div
-                style={{ position: "absolute", inset: 0, bottom: "auto", height: scaled(SAFE.top), background: shade }}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  bottom: "auto",
+                  height: scaled(scene.text_area.top),
+                  background: shade,
+                }}
               />
-              <div style={{ position: "absolute", inset: 0, top: scaled(SAFE.bottom), background: shade }} />
+              <div style={{ position: "absolute", inset: 0, top: scaled(scene.text_area.bottom), background: shade }} />
             </>
+          )}
+          {inset && laidOut?.photo && laidOut.photo_url && plan && (
+            <InsetPhoto
+              url={laidOut.photo_url}
+              photo={laidOut.photo}
+              plan={plan}
+              data-testid="place-inset"
+              {...insetProps}
+              onPointerDown={(event) => start("inset", event)}
+              onPointerMove={move}
+              onPointerUp={() => (drag.current = null)}
+              onKeyDown={tab === "inset" ? key : undefined}
+            />
           )}
           {inset && insetCorner && (
             // eslint-disable-next-line @next/next/no-img-element -- drawn by the api with the render core's own code

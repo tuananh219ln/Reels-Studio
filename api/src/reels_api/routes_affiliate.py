@@ -7,15 +7,31 @@ import csv
 import io
 import unicodedata
 from datetime import UTC, datetime, timedelta, timezone
+from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import object_session
 
-from . import aff_sets, affiliate, affiliate_rounds, article_posts, facebook, knowledge, pinned, post_comments, shopee
+from . import (
+    aff_sets,
+    affiliate,
+    affiliate_rounds,
+    article_posts,
+    facebook,
+    knowledge,
+    pinned,
+    post_comments,
+    product_content,
+    product_images,
+    product_list,
+    product_owners,
+    shopee,
+)
 from .db import get_db
 from .errors import ApiError
 from .models import (
@@ -36,6 +52,8 @@ from .ownership import can_add_products, ensure_can_add_products, ensure_owner
 from .routes_music import like_pattern
 from .routes_videos import invalid, my_topic_ids
 from .sessions import current_member, now
+from .storage import DirectoryStorage, get_storage
+from .uploads import MAX_IMAGE_BYTES
 from .videos import is_published, split_scenes, thumbnail_url, video_name
 
 router = APIRouter(prefix="/api/affiliate-products")
@@ -65,9 +83,11 @@ IMPORT_COLUMNS = {
     "short_name": ("tên ngắn", "short name"),
     "category": ("nhóm", "nhóm sản phẩm"),
     "tags": ("tags", "tag"),
+    # The shop's part of the rate, which the estimate does not cap; a member adds the column, an empty cell keeps it.
+    "xtra_rate": ("% xtra", "hoa hồng xtra", "xtra"),
 }
 # The columns a file may leave out.
-OPTIONAL_COLUMNS = {"url", "short_name", "category", "tags"}
+OPTIONAL_COLUMNS = {"url", "short_name", "category", "tags", "xtra_rate"}
 BOM = "\ufeff"
 
 
@@ -82,6 +102,8 @@ class ProductBody(BaseModel):
     sold: int
     price: int
     commission_rate: float
+    # Left out of the body, a product keeps the one it has; null clears it.
+    xtra_rate: float | None = None
 
 
 class LinksBody(BaseModel):
@@ -102,8 +124,17 @@ class ChooseBody(BaseModel):
     product_id: int
 
 
-class ProductIdsBody(BaseModel):
-    product_ids: list[int]
+class ProductChoiceBody(BaseModel):
+    """The products of a bulk action: those ticked (`product_ids`), or everything the table's filters match
+    (`filter`, and for a deletion `expected`, how many the member was shown)."""
+
+    product_ids: list[int] = []
+    filter: product_list.Filters | None = None
+    expected: int | None = None
+
+
+class ImageBody(BaseModel):
+    url: str | None = None
 
 
 class VideoLinksBody(BaseModel):
@@ -150,7 +181,11 @@ def _fields(db: DbSession, body: ProductBody) -> dict:
         raise invalid("Giá phải lớn hơn 0 và không quá 1 tỷ đồng")
     if not 0 <= body.sold <= MAX_COUNT:
         raise invalid("Lượt bán không hợp lệ")
+    if body.xtra_rate is not None and not 0 <= body.xtra_rate <= body.commission_rate:
+        raise invalid("Hoa hồng Xtra phải từ 0 đến mức hoa hồng tổng")
+    xtra = {"xtra_rate": body.xtra_rate} if "xtra_rate" in body.model_fields_set else {}
     return {
+        **xtra,
         "knowledge_topic_id": body.knowledge_topic_id,
         "platform": body.platform,
         "name": _text(body.name, "Tên sản phẩm", MAX_NAME_LENGTH),
@@ -203,30 +238,14 @@ def _header(cell: str) -> str:
     return " ".join(unicodedata.normalize("NFC", cell).lstrip(BOM).lower().split())
 
 
-def _amount(cell: str) -> float | None:
-    """A number as Shopee Affiliate's file writes it: "45,0k", "1,2tr", "₫900", "2,5%", "125.000"."""
-    value = cell.strip().lower().replace("₫", "").replace("đ", "").replace("%", "").replace(" ", "")
-    factor = 1
-    for suffix, times in (("tr", 1_000_000), ("m", 1_000_000), ("k", 1_000)):
-        if value.endswith(suffix):
-            value, factor = value[: -len(suffix)], times
-            break
-    if factor == 1 and "," not in value and "." in value and len(value.rsplit(".", 1)[1]) == 3:
-        value = value.replace(".", "")  # 125.000: dots group the thousands
-    try:
-        return float(value.replace(",", ".")) * factor
-    except ValueError:
-        return None
-
-
 def _imported(row: dict[str, str]) -> dict:
     """One row of the file as the fields of a product; raises ApiError saying what is wrong."""
     try:
         item_id = int(row["item_id"].strip())
     except ValueError:
         raise invalid("Mã sản phẩm không hợp lệ") from None
-    price = _amount(row["price"])
-    rate = _amount(row["commission_rate"])
+    price = affiliate.money(row["price"])
+    rate = affiliate.amount(row["commission_rate"])
     if price is None or not 0 < price <= MAX_COUNT:
         raise invalid("Giá không đọc được")
     if rate is None or not 0 <= rate <= 100:
@@ -250,11 +269,12 @@ def _imported(row: dict[str, str]) -> dict:
     # Only what the row gives: an empty cell keeps the label a member set on the "Bộ bình luận" tab.
     labels = {"short_name": short, "category": category, "tags": tags or None}
     fields.update({name: value for name, value in labels.items() if value is not None})
+    if row.get("xtra_rate", "").strip():
+        xtra = affiliate.amount(row["xtra_rate"])
+        if xtra is None or not 0 <= xtra <= rate:
+            raise invalid("Hoa hồng Xtra không đọc được hoặc cao hơn tỉ lệ hoa hồng")
+        fields["xtra_rate"] = round(xtra, 2)
     return fields
-
-
-def _expected_commission(product: AffiliateProduct) -> int:
-    return round(product.price * product.commission_rate / 100)
 
 
 def _video_count(db: DbSession, product_ids: list[int]) -> dict[int, int]:
@@ -270,10 +290,23 @@ def _video_count(db: DbSession, product_ids: list[int]) -> dict[int, int]:
     )
 
 
-def _payload(product: AffiliateProduct, video_count: int | None = None) -> dict:
+def _picture(product: AffiliateProduct, size: str) -> str | None:
+    """The app's own copy in this size, the address changing with the copy; until there is one, the link it is from."""
+    if product.image_key is None:
+        return product.image_url
+    version = product.image_key.rsplit("/", 1)[-1]
+    return f"/api/affiliate-products/{product.id}/image/{size}?v={version}"
+
+
+def _payload(product: AffiliateProduct, video_count: int | None = None, content: dict | None = None) -> dict:
+    if content is None:
+        session = object_session(product)
+        found = product_content.made(session, [product.id]) if session and product.id else {}
+        content = found.get(product.id, {kind: [] for kind in product_content.KINDS})
     if video_count is None:
         session = object_session(product)
         video_count = _video_count(session, [product.id]).get(product.id, 0) if session and product.id else 0
+    base, xtra = affiliate.commission_parts(product)
     return {
         "id": product.id,
         "created_by_id": product.created_by_id,  # only they delete it
@@ -289,22 +322,48 @@ def _payload(product: AffiliateProduct, video_count: int | None = None) -> dict:
         "url": product.url,
         "page_url": product.page_url,
         "image_url": product.image_url,
+        "image_thumb": _picture(product, str(product_images.SQUARES[0])),
+        "image_large": _picture(product, product_images.LARGE),
+        "image_pending": product_images.waiting(product),
+        "image_error": product.image_error,
         "from_shopee_api": product.shopee_item_id is not None,
         "commission_end_at": product.commission_end_at.isoformat() if product.commission_end_at else None,
         "shop_name": product.shop_name,
         "shop_type": product.shop_type,
         "shop_type_label": affiliate.SHOP_TYPES[product.platform][product.shop_type],
+        "shop_review": affiliate.shop_review(product),
+        # The row's tag: the member's sheet, or Shopee's search (a Shopee item with no saved link; a file saves one).
+        "source": "sheet" if product.sub_id2 else ("api" if product.shopee_item_id and not product.url else None),
         "rating": product.rating,
         "sold": product.sold,
         "price": product.price,
         "commission_rate": product.commission_rate,
-        "expected_commission": _expected_commission(product),
+        "xtra_rate": product.xtra_rate,
+        "expected_commission": affiliate.expected_commission(product),
+        "commission_capped": affiliate.commission_capped(product),
+        "commission_base": base,
+        "commission_xtra": xtra,
+        "commission_updated_at": product.commission_updated_at.isoformat() if product.commission_updated_at else None,
+        "sub_id1": product.sub_id1,
+        "sub_id2": product.sub_id2,
+        "note": product.note,
+        "hook": product.hook,
+        "benefits": product.benefits,
+        "paused": affiliate.paused(product),
+        "link_change_waiting": product_content.link_waiting(product),
+        # What was made from it (product_content.STATES), and whether new content may be made now.
+        "video_state": product_content.state_of(content["video"]),
+        "photo_state": product_content.state_of(content["photo"]),
+        "videos": content["video"],
+        "photo_posts": content["photo"],
+        "ready_for_content": product_content.problem(product) is None,
         "status": product.status,
+        "stage": product_list.stage(product),
         "checked_at": product.checked_at.isoformat() if product.checked_at else None,
         "checked_by": product.checked_by.name if product.checked_by else None,
         "problems": affiliate.problems(product),
         # Its stars or sales are under the rule, so the list offers to fill them in on the row ("Sửa nhanh").
-        "short_on_counts": product.rating < affiliate.MIN_RATING or product.sold < affiliate.MIN_SOLD,
+        "short_on_counts": affiliate.short_on_counts(product),
         "lookup": "pending" if product.lookup_requested_at else ("failed" if product.lookup_error else None),
         "lookup_error": product.lookup_error,
     }
@@ -325,8 +384,7 @@ def _ranked(
     db: DbSession, topic_id: int | None, status: str | None, q: str | None, platform: str | None = None
 ) -> list[AffiliateProduct]:
     query = select(AffiliateProduct).order_by(
-        # Rounded like the amount on the page: two products showing the same money must reach the tie-break.
-        func.round(AffiliateProduct.price * AffiliateProduct.commission_rate / 100).desc(),
+        affiliate.expected_commission_sql().desc(),
         case((AffiliateProduct.shop_type == "mall", 0), else_=1),
         AffiliateProduct.sold.desc(),
         AffiliateProduct.id.desc(),
@@ -515,6 +573,8 @@ def set_video_products(
     # A product that stopped qualifying stays until a member removes it, so saving another change is not refused.
     if any(not affiliate.usable(product) and product.id not in attached for product in products):
         raise ApiError(409, "product_not_approved", "Chỉ gắn được sản phẩm đã duyệt và còn đạt tiêu chí")
+    if not video.manual_comment:  # pasted by hand: the app writes nothing, the products are only a record
+        product_owners.ensure_fit(db, [one for one in products if one.id not in attached], video_id=video_id)
     db.execute(
         delete(VideoAffiliateProduct).where(
             VideoAffiliateProduct.video_id == video_id, VideoAffiliateProduct.product_id.not_in(chosen)
@@ -612,6 +672,8 @@ def choose_suggestion(
     product = _get(db, body.product_id)
     if product.platform != affiliate.PRODUCT_PLATFORM[video.platform]:
         raise ApiError(409, "wrong_platform", "Sản phẩm không cùng nền tảng với video")
+    if not video.manual_comment and db.get(VideoAffiliateProduct, (video.id, product.id)) is None:
+        product_owners.ensure_fit(db, [product], video_id=video.id)
     if product.status != "approved":
         problems = affiliate.problems(product)
         if problems:
@@ -722,6 +784,8 @@ def choose_for_article(
     attached = {row.id for row in affiliate.article_products(db, article.id)}
     if product.id not in attached and len(attached) >= article_posts.MAX_PRODUCTS:
         raise ApiError(409, "too_many_products", f"Bài viết gắn tối đa {article_posts.MAX_PRODUCTS} sản phẩm")
+    if product.id not in attached:
+        product_owners.ensure_fit(db, [product], article_id=article.id)
     if product.status != "approved":
         problems = affiliate.problems(product)
         if problems:
@@ -778,8 +842,64 @@ def list_products(
     db: DbSession = Depends(get_db),
 ) -> list[dict]:
     products = _ranked(db, topic_id, status, q, platform)
-    counts = _video_count(db, [product.id for product in products])
-    return [_payload(product, counts.get(product.id, 0)) for product in products]
+    ids = [product.id for product in products]
+    counts, made = _video_count(db, ids), product_content.made(db, ids)
+    return [_payload(product, counts.get(product.id, 0), made[product.id]) for product in products]
+
+
+def _matched(db: DbSession, filters: product_list.Filters, user_id: int) -> tuple[list, product_list.Matched]:
+    ranked = _ranked(db, filters.topic_id, None, filters.q, filters.platform)
+    return ranked, product_list.match(db, ranked, filters, user_id)
+
+
+@router.get("/page")
+def product_page(
+    topic_id: int | None = None,
+    q: str | None = None,
+    platform: str | None = None,
+    owner: int | Literal["all"] | None = None,
+    category: str | None = None,
+    todo: Literal["video", "photo"] | None = None,
+    status: product_list.Status = "all",
+    no_link: bool = False,
+    sort: product_list.Sort = "commission_desc",
+    page: int = Query(1, ge=1),
+    page_size: int = product_list.DEFAULT_PAGE_SIZE,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+) -> dict:
+    """One page of the table, with the figures over its tabs counted on everything the filters match. A page past
+    the end reads the last one."""
+    if page_size not in product_list.PAGE_SIZES:
+        raise invalid(f"Số dòng mỗi trang chỉ là {', '.join(map(str, product_list.PAGE_SIZES))}")
+    filters = product_list.Filters(
+        topic_id=topic_id,
+        q=q,
+        platform=platform,
+        owner=owner,
+        category=category,
+        todo=todo,
+        status=status,
+        no_link=no_link,
+    )
+    ranked, matched = _matched(db, filters, me.user_id)
+    rows = product_list.order(product_list.narrow(matched.rows, filters), sort)
+    page = min(page, max(1, -(-len(rows) // page_size)))
+    shown = rows[(page - 1) * page_size : page * page_size]
+    ids = [product.id for product in shown]
+    videos, made = _video_count(db, ids), product_content.made(db, ids)
+    return {
+        "items": [_payload(product, videos.get(product.id, 0), made[product.id]) for product in shown],
+        "page": page,
+        "page_size": page_size,
+        "total": len(rows),
+        **product_list.figures(matched.rows),
+        "owner": matched.owner,
+        "owners": matched.owners,
+        "categories": matched.categories,
+        # How many the group, platform and search hold, whoever added them: none reads "chưa có sản phẩm".
+        "listed": len(ranked),
+    }
 
 
 @router.get("/options")
@@ -824,12 +944,20 @@ def options(me: Session = Depends(current_member), db: DbSession = Depends(get_d
     }
 
 
+@router.get("/owner-mismatches")
+def owner_mismatches(me: Session = Depends(current_member), db: DbSession = Depends(get_db)) -> list:
+    """The posts and queued videos whose products are not their Page owner's (product_owners.mismatches), the whole
+    team's: whoever they belong to fixes them."""
+    return product_owners.mismatches(db)
+
+
 @router.get("/export.csv")
 def export_products(
     topic_id: int | None = None,
     status: str | None = None,
     q: str | None = None,
     platform: str | None = None,
+    owner_id: int | None = None,
     me: Session = Depends(current_member),
     db: DbSession = Depends(get_db),
 ) -> Response:
@@ -845,6 +973,7 @@ def export_products(
             "Đã bán",
             "Giá (đ)",
             "Hoa hồng (%)",
+            "% Xtra",
             "Hoa hồng ước tính (đ)",
             "Link",
             "Trạng thái",
@@ -858,6 +987,8 @@ def export_products(
         ]
     )
     for product in _ranked(db, topic_id, status, q, platform):
+        if owner_id is not None and product.created_by_id != owner_id:
+            continue  # "Kho của"
         checked = product.checked_at.astimezone(VIETNAM_TIME).strftime("%d/%m/%Y %H:%M") if product.checked_at else ""
         writer.writerow(
             [
@@ -869,9 +1000,10 @@ def export_products(
                 product.sold,
                 product.price,
                 product.commission_rate,
-                _expected_commission(product),
+                "" if product.xtra_rate is None else product.xtra_rate,
+                affiliate.expected_commission(product),
                 product.url or product.page_url or "",
-                "Đã duyệt" if product.status == "approved" else "Nháp",
+                "Đã duyệt" if product.status == "approved" else "Chờ duyệt",
                 checked,
                 _csv_cell(product.checked_by.name) if product.checked_by else "",
                 affiliate.PLATFORMS[product.platform],
@@ -967,7 +1099,7 @@ def _from_links(
             page_url=link if item_id else None,
             shopee_item_id=item_id,
             shop_name="",
-            shop_type="other",
+            shop_type="unknown",
             rating=0,
             sold=0,
             price=0,
@@ -1089,7 +1221,7 @@ def import_products(body: ImportBody, me: Session = Depends(current_member), db:
                 **fields,
                 knowledge_topic_id=topic.id,
                 platform="shopee",
-                shop_type="other",
+                shop_type="unknown",
                 rating=0,
                 sold=0,
                 created_by_id=me.user_id,
@@ -1138,7 +1270,8 @@ def update_product(
         if target is not None:
             ensure_can_add_products(target, me.user_id)
     fields = _fields(db, body)
-    changed = {name for name, value in fields.items() if getattr(product, name) != value}
+    # The Xtra only changes the estimate: filling it in keeps the approval, so no link leaves a comment.
+    changed = {name for name, value in fields.items() if getattr(product, name) != value} - {"xtra_rate"}
     if changed:
         _clear_approval(product)
     for name, value in fields.items():
@@ -1177,24 +1310,33 @@ def unapprove_product(product_id: int, me: Session = Depends(current_member), db
     return _payload(product)
 
 
-@router.post("/approve")
-def approve_products(
-    body: ProductIdsBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
-) -> dict:
-    """ "Duyệt" several products at once, ticked in the list: those meeting the rules are approved, the others (and
-    those Shopee is still being read for) stay drafts and are counted; one already approved is left as it is."""
+def _chosen(db: DbSession, body: ProductChoiceBody, user_id: int, to: str) -> list[AffiliateProduct]:
+    """The products of a bulk action; one ticked and already gone is passed over."""
+    if body.filter is not None:
+        _, matched = _matched(db, body.filter, user_id)
+        return product_list.narrow(matched.rows, body.filter)
     ids = set(body.product_ids)
     if not ids:
-        raise invalid("Chọn ít nhất một sản phẩm để duyệt")
+        raise invalid(f"Chọn ít nhất một sản phẩm để {to}")
     if len(ids) > MAX_IMPORT_ROWS:
-        raise invalid(f"Mỗi lần duyệt tối đa {MAX_IMPORT_ROWS} sản phẩm")
+        raise invalid(f"Mỗi lần {to} tối đa {MAX_IMPORT_ROWS} sản phẩm")
+    return list(db.scalars(select(AffiliateProduct).where(AffiliateProduct.id.in_(ids))))
+
+
+@router.post("/approve")
+def approve_products(
+    body: ProductChoiceBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+) -> dict:
+    """ "Duyệt" several products at once, ticked in the list or all the filters match: those meeting the rules are
+    approved, the others (and those Shopee is still being read for) stay drafts and are counted; one already approved
+    is left as it is."""
     approved = skipped = 0
     at = datetime.now(UTC)
     newly: list[int] = []
-    for product in db.scalars(select(AffiliateProduct).where(AffiliateProduct.id.in_(ids))):
+    for product in _chosen(db, body, me.user_id, "duyệt"):
         if product.status == "approved":
             continue
-        if product.lookup_requested_at is not None or affiliate.problems(product):
+        if not product_list.approvable(product):
             skipped += 1
             continue
         product.status, product.checked_at, product.checked_by_id = "approved", at, me.user_id
@@ -1207,32 +1349,105 @@ def approve_products(
 
 @router.post("/delete")
 def delete_products(
-    body: ProductIdsBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+    body: ProductChoiceBody,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
 ) -> dict:
-    """ "Xoá" several products at once, ticked in the list; one already gone is passed over."""
-    ids = set(body.product_ids)
-    if not ids:
-        raise invalid("Chọn ít nhất một sản phẩm để xoá")
-    if len(ids) > MAX_IMPORT_ROWS:
-        raise invalid(f"Mỗi lần xoá tối đa {MAX_IMPORT_ROWS} sản phẩm")
-    products = list(db.scalars(select(AffiliateProduct).where(AffiliateProduct.id.in_(ids))))
-    affiliate.ask_comment_refresh(db, [product.id for product in products])
+    """ "Xoá" several products at once, ticked in the list or all the filters match. Only mine are deleted (decision
+    2026-11-09); a teammate's is kept and counted in `skipped`. By filter, the number the member was shown must still
+    be what matches, so nothing added since goes with it."""
+    if body.filter is not None and body.expected is None:
+        raise invalid("Thiếu số sản phẩm sẽ xoá")
+    chosen = _chosen(db, body, me.user_id, "xoá")
+    if body.filter is not None and len(chosen) != body.expected:
+        raise ApiError(409, "list_changed", "Danh sách vừa thay đổi, xem lại số sản phẩm rồi xoá")
+    mine = [product for product in chosen if product.created_by_id == me.user_id]
+    affiliate.ask_comment_refresh(db, [product.id for product in mine])
     db.flush()
-    for product in products:
+    ids = [product.id for product in mine]
+    for product in mine:
         db.delete(product)
     db.commit()
-    return {"deleted": len(products)}
+    for product_id in ids:
+        storage.delete_prefix(f"products/{product_id}")
+    return {"deleted": len(mine), "skipped": len(chosen) - len(mine)}
 
 
 @router.delete("/{product_id}")
-def delete_product(product_id: int, me: Session = Depends(current_member), db: DbSession = Depends(get_db)) -> dict:
+def delete_product(
+    product_id: int,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
     product = _get(db, product_id)
     ensure_owner(product.created_by_id, me.user_id, "sản phẩm này")
     affiliate.ask_comment_refresh(db, [product.id])
     db.flush()
     db.delete(product)
     db.commit()
+    storage.delete_prefix(f"products/{product_id}")
     return {"ok": True}
+
+
+@router.put("/{product_id}/image")
+def set_image_link(
+    product_id: int,
+    body: ImageBody,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    """A link for the product's picture, which the worker fetches in its next round; null removes the picture. The
+    request calls no other site, and the approval stays."""
+    product = _get(db, product_id)
+    old = product_images.change_link(product, _url(body.url))
+    db.commit()
+    product_images.delete_files(storage, old)
+    db.refresh(product)
+    return _payload(product)
+
+
+@router.post("/{product_id}/image")
+def upload_image(
+    product_id: int,
+    file: UploadFile = File(...),
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    """A member's own photo of the product. It stays until the product is given another picture link."""
+    product = _get(db, product_id)
+    data = file.file.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise ApiError(400, "image_too_large", "Ảnh tối đa 15 MB")
+    try:
+        old = product_images.save(storage, product, data)
+    except product_images.PictureError as err:
+        raise ApiError(400, "image_invalid", str(err)) from None
+    db.commit()
+    product_images.delete_files(storage, old)
+    db.refresh(product)
+    return _payload(product)
+
+
+@router.get("/{product_id}/image/{size}")
+def image_file(
+    product_id: int,
+    size: str,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> FileResponse:
+    product = _get(db, product_id)
+    key = product_images.key_of(product.image_key, size) if product.image_key else None
+    if size not in product_images.SIZES or key is None or not storage.exists(key):
+        raise ApiError(404, "no_image", "Sản phẩm chưa có ảnh lưu sẵn")
+    # The address carries the copy's version, so a browser may keep it for good.
+    return FileResponse(
+        storage.path(key), media_type="image/webp", headers={"Cache-Control": "private, max-age=31536000, immutable"}
+    )
 
 
 @router.get("/{product_id}")

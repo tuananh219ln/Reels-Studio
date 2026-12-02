@@ -1,6 +1,7 @@
 "use client";
+import WarningBox from "@/components/WarningBox";
 import CloneModal, { type CloneTarget } from "@/components/video/CloneModal";
-import DeleteVideoContent from "@/components/video/DeleteVideoContent";
+import DeleteVideoContent, { deleteBlock } from "@/components/video/DeleteVideoContent";
 import CompetitorSource from "@/components/video/CompetitorSource";
 
 import { COLORS } from "@/app/theme";
@@ -22,22 +23,17 @@ import ShuffleModal from "@/components/video/ShuffleModal";
 import type { PostBlockKey } from "@/components/video/PostContent";
 import { VIDEO_MODES, isBackdrop } from "@/components/video/videoModes";
 import VideoPreview from "@/components/video/VideoPreview";
+import { VoiceProblems } from "@/components/video/VideoSettings";
 import ResizableColumns from "@/components/video/ResizableColumns";
 import UploadedMp4 from "@/components/video/UploadedMp4";
 import VideoProgress from "@/components/video/VideoProgress";
-import { ContentTypeField, PostedPlatforms, VideoKindTags } from "@/components/VideoKind";
 import VideoStatusTags from "@/components/VideoStatusTags";
 import TitleChooser, { plainTitle } from "@/components/video/TitleChooser";
 import VideoStoryCard from "@/components/video/VideoStoryCard";
-import {
-  ApiError,
-  api,
-  errorMessage,
-  formatDateTime,
-  type SceneData,
-  type VideoDetail,
-  type VideoMode,
-} from "@/lib/api";
+import VideoContext from "@/components/video/VideoContext";
+import { detailHeaderStyle } from "@/components/detailHeader";
+import { narration } from "@/lib/narration";
+import { ApiError, api, errorMessage, type SceneData, type VideoDetail, type VideoMode } from "@/lib/api";
 import { usePolling } from "@/lib/polling";
 import { useStoredChoice } from "@/lib/storedChoice";
 import { usePresence } from "@/lib/presence";
@@ -45,7 +41,6 @@ import { unlockSpeech } from "@/lib/speech";
 import {
   ArrowLeftOutlined,
   CheckOutlined,
-  CopyOutlined,
   DeleteOutlined,
   DownOutlined,
   EditOutlined,
@@ -105,8 +100,6 @@ const JOB_NAMES = {
 // 40% beside the scenes' 60% (docs/decisions/2026-11-14-video-editor-spec.md).
 const SIDE_WIDTH = 440;
 const WIDE_FROM = 1100;
-// The phone's own header bar (AppShell), under which the page's header sticks.
-const PHONE_HEADER = 60;
 
 /** Whether the window is at least `width` px wide, following it as it is resized. */
 function useWiderThan(width: number) {
@@ -575,11 +568,17 @@ export default function VideoPage() {
   }
 
   const viewing = editing === false;
-  // "MP4 tải lên": a finished MP4 sent in whole. No scenes, no render, no voice, music or text settings.
+  // "MP4 tải lên": a finished MP4 sent in whole. No scenes or settings: only words and music over it.
   const upload = video?.mode === "upload";
   const job = video.active_job;
   const failed = video.failed_job;
   const scenes = video.scenes;
+  const allScenes = [...(video.title_scene ? [video.title_scene] : []), ...scenes];
+  const totalSeconds = allScenes.reduce((sum, scene) => sum + scene.fitted_seconds, 0);
+  const warningCount = allScenes.reduce((sum, scene) => sum + scene.warnings.length, 0);
+  // Some scenes read an uploaded MP3 and others the voice service: the rows then say which are which.
+  const voices = narration(video);
+  const mixedVoices = voices.uploaded.length > 0 && voices.service.length > 0;
 
   function move(index: number, step: -1 | 1) {
     const ids = scenes.map((scene) => scene.id);
@@ -610,23 +609,18 @@ export default function VideoPage() {
         ref={header}
         data-testid="render-bar"
         data-compact={phone ? "true" : undefined}
-        style={{
-          position: "sticky",
-          top: desktop ? 0 : PHONE_HEADER,
-          zIndex: 9,
-          margin: desktop ? "-32px -32px 12px" : "-20px -16px 12px",
-          padding: desktop ? "12px 32px 10px" : "8px 16px",
-          background: COLORS.layout,
-          borderBottom: `1px solid ${COLORS.border}`,
-        }}
+        style={detailHeaderStyle(desktop)}
       >
         <Flex wrap gap={8} justify="space-between" align="center">
           <Flex wrap align="center" gap="4px 10px" style={{ minWidth: 0, flex: "1 1 320px" }}>
-            <Link prefetch={false} href="/videos" style={{ fontSize: 13, flex: "none" }}>
-              <ArrowLeftOutlined /> Danh sách video
-            </Link>
-            {/* At least 300 px: on a phone it takes a row of its own rather than squeezing to a few letters. */}
-            <div style={{ flex: "1 1 300px", minWidth: 0 }}>
+            <Tooltip title="Danh sách video">
+              <Link prefetch={false} href="/videos" className="back-button" aria-label="Danh sách video">
+                <ArrowLeftOutlined />
+              </Link>
+            </Tooltip>
+            {/* At least 300 px. Under the desktop width it takes the next row whole, below the back button and the
+                status, rather than squeezing beside them. */}
+            <div style={desktop ? { flex: "1 1 300px", minWidth: 0 } : { flex: "1 1 100%", minWidth: 0, order: 1 }}>
               <Typography.Text type="secondary" style={{ fontSize: 12, display: "block" }}>
                 Tên video
               </Typography.Text>
@@ -649,7 +643,9 @@ export default function VideoPage() {
                   onOpen={() => setHeaderFold("open")}
                 />
               )}
-              <VideoStatusTags video={video} />
+              <span className="status-pill">
+                <VideoStatusTags video={video} />
+              </span>
               {video.has_script && !viewing && (
                 <Typography.Text type="secondary" style={{ fontSize: 13 }} data-testid="editing-tag">
                   Đang chỉnh sửa
@@ -688,12 +684,6 @@ export default function VideoPage() {
                   items: [
                     ...(video.has_script
                       ? [
-                          {
-                            key: "clone",
-                            icon: <CopyOutlined />,
-                            label: "Nhân bản",
-                            onClick: () => setCloning("same"),
-                          },
                           { key: "duplicate", label: "Nhân bản y hệt", onClick: () => void duplicate() },
                           { key: "shuffle", label: "Nhân bản xáo cảnh", onClick: () => setShuffling(true) },
                         ]
@@ -716,8 +706,11 @@ export default function VideoPage() {
                             key: "delete",
                             icon: <DeleteOutlined />,
                             label: "Xóa video",
+                            // Why it is greyed out: the item's own hover text, as a Tooltip inside a disabled item
+                            // never opens.
+                            title: deleteBlock(video) ?? undefined,
                             danger: true,
-                            disabled: video.locked,
+                            disabled: Boolean(deleteBlock(video)),
                             onClick: remove,
                           },
                         ]
@@ -797,23 +790,13 @@ export default function VideoPage() {
         </Flex>
       </div>
       {/* What the video is about and how it was made: read once, so it scrolls away under the header. */}
-      <Flex wrap align="center" gap="4px 12px" style={{ marginBottom: 12 }} data-testid="video-kind-line">
-        <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-          Chủ đề {video.topic}
-          {video.knowledge_topic ? `, nhóm ${video.knowledge_topic}` : ""}, tạo bởi {video.created_by} lúc{" "}
-          <span data-testid="video-created-at">{formatDateTime(video.created_at)}</span>
-        </Typography.Text>
-        <ContentTypeField
-          key={video.content_type}
-          value={video.content_type}
-          disabled={video.locked}
-          onSave={(content_type) => act(() => api<VideoDetail>(`/videos/${id}`, "PATCH", { content_type }))}
+      <div className="video-about">
+        <VideoContext
+          video={video}
+          onContentType={(content_type) => act(() => api<VideoDetail>(`/videos/${id}`, "PATCH", { content_type }))}
         />
-        {/* The type is in the field already; the tags say how the video was made. */}
-        <VideoKindTags video={{ ...video, content_type: "" }} />
-        <PostedPlatforms postedOn={video.posted_on ?? []} links={video.posted_links} states={video.posted_states} />
-      </Flex>
-      <VideoStoryCard videoId={video.id} locked={video.locked || viewing} act={act} />
+        <VideoStoryCard video={video} locked={video.locked || viewing} act={act} />
+      </div>
       {video.clone_of && (
         <Typography.Paragraph type="secondary" style={{ margin: "0 0 12px", fontSize: 13 }} data-testid="clone-of">
           Nhân bản từ “{video.clone_of.title}” — yêu cầu đổi: {video.clone_of.request}
@@ -913,26 +896,6 @@ export default function VideoPage() {
           )}
         </Typography.Paragraph>
       )}
-      {video.plan_idea && (
-        <Alert
-          type="info"
-          style={{ marginBottom: 12, padding: "6px 12px" }}
-          data-testid="plan-idea-card"
-          title={
-            <>
-              Theo kế hoạch 30 ngày, {video.plan_idea.day === null ? "Backlog" : `ngày ${video.plan_idea.day}`}
-              {video.plan_idea.pain_group ? `, ${video.plan_idea.pain_group}` : ""}
-            </>
-          }
-          description={
-            <div style={{ fontSize: 13 }}>
-              {video.plan_idea.pain && <div>Nỗi đau: {video.plan_idea.pain}</div>}
-              {video.plan_idea.hook && <div>Hook: {video.plan_idea.hook}</div>}
-            </div>
-          }
-        />
-      )}
-
       {job && (
         <Alert
           type="info"
@@ -1063,7 +1026,10 @@ export default function VideoPage() {
             />
           }
         >
-          <UploadedMp4 video={video} onReplaced={receive} />
+          {/* Never in view mode: adding words and music is all this page is for. */}
+          <EditorContext.Provider value={postEditor}>
+            <UploadedMp4 video={video} onReplaced={receive} onExport={render} />
+          </EditorContext.Provider>
         </SideLayout>
       ) : !video.has_script ? (
         !job &&
@@ -1097,7 +1063,7 @@ export default function VideoPage() {
           {/* A light green outline while editing, so the member sees at a glance that the page can be changed. */}
           <Flex
             vertical
-            gap={16}
+            gap={12}
             data-testid="editor-column"
             onKeyDown={sceneKeys}
             style={
@@ -1107,20 +1073,22 @@ export default function VideoPage() {
             {video.video_blocking.map((reason) => (
               <Alert key={reason} type="error" showIcon title={reason} data-testid="video-blocking" />
             ))}
+            {video.voice_enabled && !viewing && <VoiceProblems />}
             {showsBeats(video) ? (
               <StrategyColumn video={video} onOpenProducts={() => openSide("products")} />
             ) : (
               <>
-                {video.video_warnings
-                  .filter((warning) => warning.field === "total" || warning.field === "scenes")
-                  .map((warning) => (
-                    <Alert key={warning.message} type="warning" showIcon title={warning.message} />
-                  ))}
+                <WarningBox
+                  messages={video.video_warnings
+                    .filter((warning) => warning.field === "total" || warning.field === "scenes")
+                    .map((warning) => warning.message)}
+                  testId="video-warnings"
+                />
                 {/* One row instead of two cards: the title picked from the script's options, and the video's kind. */}
-                <Flex wrap align="center" gap="8px 16px" style={{ minHeight: 48 }} data-testid="scenes-toolbar">
+                <Flex wrap align="flex-start" gap="8px 16px" className="panel-card" data-testid="scenes-toolbar">
                   {video.title_scene && (
-                    <Flex align="center" gap={8} style={{ flex: "1 1 280px", minWidth: 0 }}>
-                      <Typography.Text type="secondary" style={{ flex: "none", fontSize: 13 }}>
+                    <Flex vertical gap={4} style={{ flex: "1 1 280px", minWidth: 0 }}>
+                      <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                         Tiêu đề
                       </Typography.Text>
                       <Dropdown
@@ -1158,7 +1126,8 @@ export default function VideoPage() {
                         )}
                       >
                         <Button
-                          style={{ flex: 1, minWidth: 0, justifyContent: "space-between" }}
+                          // Its antd height: `flex: 1` in this column would squash it below the "Kiểu video" switch.
+                          style={{ width: "100%", justifyContent: "space-between" }}
                           aria-label="Chọn tiêu đề"
                         >
                           <Typography.Text ellipsis style={{ minWidth: 0 }}>
@@ -1172,8 +1141,8 @@ export default function VideoPage() {
                       </Dropdown>
                     </Flex>
                   )}
-                  <Flex align="center" gap={8} data-testid="video-mode">
-                    <Typography.Text type="secondary" style={{ flex: "none", fontSize: 13 }}>
+                  <Flex vertical gap={4} align="flex-start" data-testid="video-mode">
+                    <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                       Kiểu video
                     </Typography.Text>
                     <Tooltip title={VIDEO_MODES.find((item) => item.value === video.mode)?.hint}>
@@ -1196,95 +1165,109 @@ export default function VideoPage() {
                     </Tooltip>
                   </Flex>
                 </Flex>
-                <Flex justify="space-between" align="center" gap={4}>
-                  <Typography.Text strong data-testid="scene-count">
-                    Cảnh ({scenes.length + (video.title_scene ? 1 : 0)})
-                  </Typography.Text>
-                  <Flex gap={4}>
-                    {video.shuffle && !viewing && scenes.length >= 2 && (
-                      <Dropdown
-                        trigger={["click"]}
-                        disabled={busy || video.locked}
-                        menu={{
-                          items: [
-                            { key: "all", label: "Xáo tất cả cảnh nội dung", onClick: () => void reshuffle(false) },
-                            { key: "last", label: "Giữ cố định cảnh cuối", onClick: () => void reshuffle(true) },
-                          ],
-                        }}
+                <div className="scene-list">
+                  <Flex wrap justify="space-between" align="center" gap={8} className="scene-list__head">
+                    <Flex align="center" gap={8} wrap>
+                      <Typography.Text strong data-testid="scene-count">
+                        Cảnh ({scenes.length + (video.title_scene ? 1 : 0)})
+                      </Typography.Text>
+                      <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                        {totalSeconds.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}s
+                      </Typography.Text>
+                      {warningCount > 0 && <span className="pill pill--warning">{warningCount} cảnh báo</span>}
+                    </Flex>
+                    <Flex gap={4} wrap>
+                      {video.shuffle && !viewing && scenes.length >= 2 && (
+                        <Dropdown
+                          trigger={["click"]}
+                          disabled={busy || video.locked}
+                          menu={{
+                            items: [
+                              { key: "all", label: "Xáo tất cả cảnh nội dung", onClick: () => void reshuffle(false) },
+                              { key: "last", label: "Giữ cố định cảnh cuối", onClick: () => void reshuffle(true) },
+                            ],
+                          }}
+                        >
+                          <Button size="small" type="link" icon={<SwapOutlined />}>
+                            Xáo lại cảnh
+                          </Button>
+                        </Dropdown>
+                      )}
+                      <Button size="small" type="link" onClick={() => setAllExpanded(true)}>
+                        Mở tất cả
+                      </Button>
+                      <Button size="small" type="link" onClick={() => setAllExpanded(false)}>
+                        Thu gọn tất cả
+                      </Button>
+                      <Button
+                        size="small"
+                        className="soft-button"
+                        icon={<PlusOutlined />}
+                        disabled={video.locked || viewing || busy}
+                        onClick={() => void addScene()}
                       >
-                        <Button size="small" type="link" icon={<SwapOutlined />}>
-                          Xáo lại cảnh
-                        </Button>
-                      </Dropdown>
-                    )}
-                    <Button size="small" type="link" onClick={() => setAllExpanded(true)}>
-                      Mở tất cả
-                    </Button>
-                    <Button size="small" type="link" onClick={() => setAllExpanded(false)}>
-                      Thu gọn tất cả
-                    </Button>
+                        Thêm cảnh
+                      </Button>
+                    </Flex>
                   </Flex>
-                </Flex>
-                {video.title_scene && (
-                  <SceneCard
-                    scene={video.title_scene}
-                    label="Cảnh tiêu đề"
-                    backdrop={isBackdrop(video)}
-                    generating={job?.kind === "image" && job.scene_id === video.title_scene.id}
-                    editing={job?.kind === "image_edit" && job.scene_id === video.title_scene.id}
-                    voiceEnabled={video.voice_enabled}
-                    onPreview={() => setPreviewFrom(0)}
-                    expanded={expanded[video.title_scene.id] ?? false}
-                    onToggle={() => toggle(video.title_scene!.id)}
-                  />
-                )}
-                {scenes.map((scene, index) => (
-                  <SceneCard
-                    key={scene.id}
-                    scene={scene}
-                    label={`Cảnh ${index + 1}`}
-                    backdrop={isBackdrop(video)}
-                    backdropScene={video.title_scene}
-                    generating={job?.kind === "image" && job.scene_id === scene.id}
-                    editing={job?.kind === "image_edit" && job.scene_id === scene.id}
-                    voiceEnabled={video.voice_enabled}
-                    onPreview={() => setPreviewFrom(index + (video.title_scene ? 1 : 0))}
-                    expanded={expanded[scene.id] ?? false}
-                    onToggle={() => toggle(scene.id)}
-                    onMove={(step) => move(index, step)}
-                    reorder={
-                      viewing || video.locked
-                        ? undefined
-                        : {
-                            dragging: dragged === scene.id,
-                            over: dropTarget === scene.id && dragged !== scene.id,
-                            onStart: () => setDragged(scene.id),
-                            onOver: () => setDropTarget(scene.id),
-                            onDrop: (movedId) => {
-                              if (movedId) dropScene(movedId, scene.id);
-                              setDragged(null);
-                              setDropTarget(null);
-                            },
-                            onEnd: () => {
-                              setDragged(null);
-                              setDropTarget(null);
-                            },
-                          }
-                    }
-                    onDelete={
-                      video.created_by_id === me.id
-                        ? () => act(() => api<VideoDetail>(`/scenes/${scene.id}`, "DELETE"))
-                        : undefined
-                    }
-                  />
-                ))}
-                <Button
-                  icon={<PlusOutlined />}
-                  disabled={video.locked || viewing || busy}
-                  onClick={() => void addScene()}
-                >
-                  Thêm cảnh
-                </Button>
+                  {video.title_scene && (
+                    <SceneCard
+                      scene={video.title_scene}
+                      label="Cảnh tiêu đề"
+                      badge="T"
+                      voiceTag={mixedVoices && video.title_scene.voice_custom}
+                      backdrop={isBackdrop(video)}
+                      generating={job?.kind === "image" && job.scene_id === video.title_scene.id}
+                      editing={job?.kind === "image_edit" && job.scene_id === video.title_scene.id}
+                      voiceEnabled={video.voice_enabled}
+                      onPreview={() => setPreviewFrom(0)}
+                      expanded={expanded[video.title_scene.id] ?? false}
+                      onToggle={() => toggle(video.title_scene!.id)}
+                    />
+                  )}
+                  {scenes.map((scene, index) => (
+                    <SceneCard
+                      key={scene.id}
+                      scene={scene}
+                      label={`Cảnh ${index + 1}`}
+                      badge={String(index + 1)}
+                      voiceTag={mixedVoices && scene.voice_custom}
+                      backdrop={isBackdrop(video)}
+                      backdropScene={video.title_scene}
+                      generating={job?.kind === "image" && job.scene_id === scene.id}
+                      editing={job?.kind === "image_edit" && job.scene_id === scene.id}
+                      voiceEnabled={video.voice_enabled}
+                      onPreview={() => setPreviewFrom(index + (video.title_scene ? 1 : 0))}
+                      expanded={expanded[scene.id] ?? false}
+                      onToggle={() => toggle(scene.id)}
+                      onMove={(step) => move(index, step)}
+                      reorder={
+                        viewing || video.locked
+                          ? undefined
+                          : {
+                              dragging: dragged === scene.id,
+                              over: dropTarget === scene.id && dragged !== scene.id,
+                              onStart: () => setDragged(scene.id),
+                              onOver: () => setDropTarget(scene.id),
+                              onDrop: (movedId) => {
+                                if (movedId) dropScene(movedId, scene.id);
+                                setDragged(null);
+                                setDropTarget(null);
+                              },
+                              onEnd: () => {
+                                setDragged(null);
+                                setDropTarget(null);
+                              },
+                            }
+                      }
+                      onDelete={
+                        video.created_by_id === me.id
+                          ? () => act(() => api<VideoDetail>(`/scenes/${scene.id}`, "DELETE"))
+                          : undefined
+                      }
+                    />
+                  ))}
+                </div>
               </>
             )}
           </Flex>

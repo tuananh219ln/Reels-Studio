@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import (
     BigInteger,
@@ -17,8 +17,10 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    event,
     false,
     func,
+    inspect,
     text,
     true,
 )
@@ -221,6 +223,9 @@ class KnowledgeTopic(Base):
     # last looks for the group ("AI gợi ý"), kept for a member to pick one.
     text_look: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     text_ai: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # "Chuyển động & âm thanh" of its new videos (migration 0142, video_options.GROUP_VIDEO_FIELDS: motion, narration,
+    # music), over their maker's defaults; None: the maker's.
+    video_look: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     # "Không dùng cảnh có người" (migration 0090, owner 2026-11-15): the group's scenes show no faces or bodies (hands
     # at work are fine). The assistants read it from the video and pick footage by it; on for "Ăn Lành Sống Khỏe".
     no_people: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
@@ -335,6 +340,8 @@ class Video(Base):
     has_script: Mapped[bool] = mapped_column(Boolean, default=False)
     # "Tự viết": a member wrote the script, so no AI wrote it and none reviewed its safety.
     hand_written: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Where a "Tự viết" script came from: the imported file's name or what an assistant gave (a source video's link).
+    source_note: Mapped[str] = mapped_column(String(300), default="", server_default="")
     # "assistant": the script was written by a member's own Claude through MCP (on their plan, at no cost to the
     # team's AI service); "": by the team's AI service in a job, or typed by a member.
     written_via: Mapped[str] = mapped_column(String(20), default="", server_default="")
@@ -609,6 +616,14 @@ class SceneLayer(Base):
     image_key: Mapped[str | None] = mapped_column(String(200))
     # A half-frame photo's height in percent of the frame (30-45); other layers ignore it.
     height: Mapped[int] = mapped_column(Integer, default=38, server_default="38")
+    # An inset photo's full-width layout (reels_render.inset); `inset_layout` null: the old square above. A null width
+    # or gap is the video's ("Thiết lập"), a null fit "auto_crop", a null cut the middle; the top only when "manual".
+    inset_layout: Mapped[str | None] = mapped_column(String(8))
+    inset_width_pct: Mapped[int | None] = mapped_column(Integer)
+    inset_gap_px: Mapped[int | None] = mapped_column(Integer)
+    inset_fit: Mapped[str | None] = mapped_column(String(16))
+    inset_crop_pct: Mapped[float | None] = mapped_column(Float)
+    inset_top_px: Mapped[int | None] = mapped_column(Integer)
 
     scene: Mapped[Scene] = relationship(back_populates="layers")
 
@@ -681,7 +696,8 @@ class Job(Base):
     knowledge_topic_id: Mapped[int | None] = mapped_column(ForeignKey("knowledge_topics.id", ondelete="CASCADE"))
     article_id: Mapped[int | None] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"))
     # script | clone | learn | render | publish | unpublish | check | image | photos | voice | plan | revise
-    # | article_caption | motion | tiktok_publish | youtube_publish | image_edit | image_marks
+    # | article_caption | motion | tiktok_publish | youtube_publish | image_edit | image_marks | script_split (of a
+    # topic group: its input and answer are in `params`)
     kind: Mapped[str] = mapped_column(String(16))
     status: Mapped[str] = mapped_column(String(16), default="queued")  # queued | running | done | failed | cancelled
     created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
@@ -1301,8 +1317,10 @@ class PostMetrics(Base):
 
 
 class PageComment(Base):
-    """A visitor's comment under a reel the app posted, read by the worker (comments_inbox.py) for "Bình luận". A reply
-    or a hide a member asks for is stamped before Facebook is asked, so it is never sent twice."""
+    """A visitor's comment under a reel or article the app posted, read by the worker (comments_inbox.py). The app's
+    reply to it (comment_replies.py) is `reply_id`, `reply_text`, `reply_sent_at`, `replied_by` and `handled_by_id`; a
+    reading never writes them. `reply_requested_at` and the hide columns are from the "Bình luận" page, gone on
+    2026-11-10."""
 
     __tablename__ = "page_comments"
 
@@ -1315,21 +1333,42 @@ class PageComment(Base):
     # The Page already answered it on Facebook (found by the worker), or through the app (`reply_id`).
     answered: Mapped[bool] = mapped_column(Boolean, default=False)
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)
-    dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # "Bỏ qua": no answer needed
+    # Closed, no answer needed: Facebook no longer has the comment (or "Bỏ qua" on the old page).
+    dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reply_text: Mapped[str | None] = mapped_column(Text)
     reply_id: Mapped[str | None] = mapped_column(String(80))
     reply_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reply_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     hide_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     hide_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    error: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)  # why the latest reply failed
     handled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    replied_by: Mapped[str | None] = mapped_column(String(120))  # what sent the reply, such as "Claude (MCP)"
 
     handled_by: Mapped[User | None] = relationship()
     publication: Mapped[Publication] = relationship()
 
 
-ARTICLE_KINDS = ("kien_thuc", "meo", "cau_hoi", "canh_bao", "tra_loi_binh_luan", "checklist")
+class CommentReplyLog(Base):
+    """One call to reply to a visitor's comment, refused ones too (comment_replies.py); the limits are counted from it.
+    `comment_id` is what the caller asked for, so it may name no comment."""
+
+    __tablename__ = "comment_reply_log"
+    __table_args__ = (Index("ix_comment_reply_log_fanpage_id_created_at", "fanpage_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    comment_id: Mapped[int] = mapped_column(Integer, index=True)
+    fanpage_id: Mapped[int | None] = mapped_column(ForeignKey("fanpages.id", ondelete="SET NULL"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    app: Mapped[str] = mapped_column(String(80), default="")  # the assistant of the connection, such as "Claude"
+    message: Mapped[str] = mapped_column(Text, default="")
+    code: Mapped[str] = mapped_column(String(40), default="")  # "ok", "sending", or why not
+    attempted: Mapped[bool] = mapped_column(Boolean, default=False)  # the call went on to ask Facebook
+    facebook_code: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+ARTICLE_KINDS = ("kien_thuc", "meo", "cau_hoi", "canh_bao", "tra_loi_binh_luan", "checklist", "san_pham")
 # Where an article's photo came from (article_images.source).
 ARTICLE_IMAGE_SOURCES = ("upload", "link", "stock", "library", "ai", "text_card", "composite")
 ARTICLE_IMAGE_ASPECTS = ("1:1", "4:5", "1.91:1")
@@ -1685,7 +1724,16 @@ class AffiliateProduct(Base):
     # The affiliate link a member pasted. Products found through the API have none: each Page gets its own link.
     url: Mapped[str | None] = mapped_column(Text)
     page_url: Mapped[str | None] = mapped_column(Text)  # the product's own page, from the API
-    image_url: Mapped[str | None] = mapped_column(Text)
+    image_url: Mapped[str | None] = mapped_column(Text)  # where the picture comes from
+    # The app's own copy of it (product_images.py, migration 0149): its key, the link it was taken from, and the tries
+    # at a link not fetched yet.
+    image_key: Mapped[str | None] = mapped_column(String(100))
+    image_from: Mapped[str | None] = mapped_column(Text)
+    image_tried_url: Mapped[str | None] = mapped_column(Text)
+    image_tries: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    image_tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    image_error: Mapped[str | None] = mapped_column(Text)
+    image_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     shopee_item_id: Mapped[int | None] = mapped_column(BigInteger)
     commission_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     offer_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the daily check, last done
@@ -1694,11 +1742,27 @@ class AffiliateProduct(Base):
     lookup_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     lookup_error: Mapped[str | None] = mapped_column(Text)
     shop_name: Mapped[str] = mapped_column(String(200))
-    shop_type: Mapped[str] = mapped_column(String(16))  # a key of routes_affiliate.SHOP_TYPES
+    shop_type: Mapped[str] = mapped_column(String(16))  # a key of affiliate.SHOP_TYPES
     rating: Mapped[float] = mapped_column(Float)
     sold: Mapped[int] = mapped_column(Integer)
     price: Mapped[int] = mapped_column(Integer)  # VND
-    commission_rate: Mapped[float] = mapped_column(Float)  # percent
+    commission_rate: Mapped[float] = mapped_column(Float)  # percent, the total Shopee Affiliate shows
+    # The part of commission_rate the shop pays as "Xtra" (percent); None: nobody said. It only changes the estimate
+    # (affiliate.expected_commission), so editing it keeps the approval.
+    xtra_rate: Mapped[float | None] = mapped_column(Float)
+    # When price, commission_rate or xtra_rate was last written, or Shopee's API last confirmed them (migration 0148).
+    commission_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # From the member's Google Sheet (sheet_sync.py, migration 0146): the category and the product's code (the sheet's
+    # key, unique in a member's stock; both go in the affiliate link as sub ids), the sheet's note ("TREO" or "BỎ" in
+    # it: make no content), and the words a post is written from.
+    sub_id1: Mapped[str | None] = mapped_column(String(50))
+    sub_id2: Mapped[str | None] = mapped_column(String(50))
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    hook: Mapped[str] = mapped_column(Text, default="", server_default="")
+    benefits: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    # A new link the sheet gives where the product already has another, waiting for its owner: {url, page_url,
+    # shopee_item_id, fields (the rest of the row, when it is another item), dismissed}.
+    pending_link: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     # What a "Bộ bình luận" comment calls it, its group and the words matching it to a video (aff_sets.py); editing
     # them keeps the approval.
     short_name: Mapped[str | None] = mapped_column(String(60))
@@ -1713,6 +1777,38 @@ class AffiliateProduct(Base):
     topic: Mapped[KnowledgeTopic] = relationship()
     checked_by: Mapped[User | None] = relationship(foreign_keys=[checked_by_id])
     created_by: Mapped[User] = relationship(foreign_keys=[created_by_id])
+
+
+@event.listens_for(AffiliateProduct, "before_update")
+def _stamp_commission_figures(mapper, connection, product: AffiliateProduct) -> None:
+    """Every writer of a product's figures (the form, a file, the sheet, Shopee) goes through here."""
+    attributes = inspect(product).attrs
+    if any(attributes[name].history.has_changes() for name in ("price", "commission_rate", "xtra_rate")):
+        product.commission_updated_at = datetime.now(UTC)
+
+
+class SheetConnection(Base):
+    """A member's Google Sheet of products, read into their own stock (sheet_sync.py): one per member, and a sheet is
+    one member's, so nobody pulls a teammate's sheet into their own stock."""
+
+    __tablename__ = "sheet_connections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
+    spreadsheet_id: Mapped[str] = mapped_column(String(120), unique=True)
+    tab: Mapped[str] = mapped_column(String(100), default="TONG_HOP")
+    # The group new products go into.
+    knowledge_topic_id: Mapped[int] = mapped_column(ForeignKey("knowledge_topics.id", ondelete="CASCADE"))
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # "Đồng bộ ngay", for the worker
+    tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the last reading that worked
+    error: Mapped[str | None] = mapped_column(Text)
+    # What the last reading that worked did (sheet_sync.sync).
+    result: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    topic: Mapped[KnowledgeTopic] = relationship()
 
 
 class VideoAffiliateProduct(Base):
@@ -2012,6 +2108,42 @@ class CompetitorComment(Base):
     position: Mapped[int] = mapped_column(Integer, default=0)
     text: Mapped[str] = mapped_column(Text)
     like_count: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class CompetitorVideoMark(Base):
+    """ "Đánh dấu đã làm": a member says a competitor's video has been made already, when the app cannot tell on its
+    own. By Facebook's video id, so it stays when the competitor is scanned again (competitor_done.py)."""
+
+    __tablename__ = "competitor_video_marks"
+    __table_args__ = (UniqueConstraint("competitor_id", "fb_video_id", name="uq_competitor_video_marks_video"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    competitor_id: Mapped[int] = mapped_column(ForeignKey("competitors.id", ondelete="CASCADE"))
+    fb_video_id: Mapped[str] = mapped_column(String(40))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CompetitorCloneDraft(Base):
+    """ "Lưu nháp" in "Clone video": the title and script saved for a competitor's video before it is cloned
+    (competitor_draft.py). By Facebook's video id."""
+
+    __tablename__ = "competitor_clone_drafts"
+    __table_args__ = (UniqueConstraint("competitor_id", "fb_video_id", name="uq_competitor_clone_drafts_video"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    competitor_id: Mapped[int] = mapped_column(ForeignKey("competitors.id", ondelete="CASCADE"))
+    fb_video_id: Mapped[str] = mapped_column(String(40))
+    title: Mapped[str] = mapped_column(Text)
+    script: Mapped[str] = mapped_column(Text)
+    # Whisper's result as text (whisper_host.report); "" for a draft saved without one.
+    transcript: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Migration 0153: the group chosen; "studio" (built in the app) or "muse" (built by Muse); Muse's prompt.
+    knowledge_topic_id: Mapped[int | None] = mapped_column(ForeignKey("knowledge_topics.id", ondelete="SET NULL"))
+    build: Mapped[str] = mapped_column(String(10), default="studio", server_default="studio")
+    muse_prompt: Mapped[str] = mapped_column(Text, default="", server_default="")
+    saved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class CompetitorReport(Base):

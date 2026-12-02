@@ -85,6 +85,8 @@ export type StrategyCatalog = {
 };
 
 export type VideoReview = {
+  /** False while the review gate is switched off: the page shows no review card. */
+  enabled: boolean;
   status: ReviewStatus;
   approved_at: string | null;
   /** web | muse_chat | auto | telegram | legacy */
@@ -222,6 +224,33 @@ export type QcResult = {
   checks: { id: string; label: string; status: "pass" | "warn" | "fail"; detail: string }[];
 };
 
+/** One block of a "Tự viết" script, as the api reads it (api script_text.ScriptScene). */
+export type ScriptScene = { text: string; voice: string; keywords: string[] };
+
+/** What a video made from the create dialog's two boxes would be; `error` is what would refuse it. */
+export type ScriptPreview = {
+  title: ScriptScene;
+  scenes: ScriptScene[];
+  scene_count: number;
+  max_scenes: number;
+  /** The group adds its "Cảnh kết" after these. */
+  closing_scene: boolean;
+  seconds: number;
+  error: string | null;
+  warnings: string[];
+};
+
+/** An imported .txt: in the format already (`topic` and `script` are the two boxes), or a raw transcript (`text`). */
+export type ScriptImport = { name: string; formatted: boolean; text: string; topic: string; script: string };
+
+/** "Chia cảnh từ lời đọc": the job and, once done, what fills the two boxes. */
+export type ScriptSplit = {
+  id: number;
+  status: "queued" | "running" | "done" | "failed" | "cancelled";
+  error: string | null;
+  result: { topic: string; script: string; warnings: string[] } | null;
+};
+
 export type JobInfo = {
   id: number;
   kind:
@@ -276,6 +305,27 @@ export type SceneLayer = {
   own_image?: boolean;
   /** A half-frame (inset) photo's height in percent of the frame, 30–45; a card's ("Thẻ") width in percent, 50–100. */
   height: number;
+  /** An inset photo's full-width layout as saved (api reels_render.inset); a null layout: the square above. */
+  inset_layout?: "auto" | "manual" | null;
+  inset_width_pct?: number | null;
+  inset_gap_px?: number | null;
+  inset_fit?: "auto_crop" | "no_crop" | null;
+  inset_crop_pct?: number | null;
+  inset_top_px?: number | null;
+  /** An inset photo's: what the render does with those values; null when it draws the square. */
+  inset?: {
+    width_pct: number;
+    gap_px: number;
+    fit: "auto_crop" | "no_crop";
+    /** Where the scene's text box ends in the frame, which the photo goes under; 0 without text. */
+    text_bottom: number;
+    /** The whole photo's size and address; null while the scene has no photo for it. */
+    photo: [number, number] | null;
+    photo_url: string | null;
+    /** [left, top, width, height] in the 1080×1920 frame. */
+    box: [number, number, number, number] | null;
+    case: "whole" | "cropped" | "shrunk" | null;
+  } | null;
   /** A card shown part by part ("Hiện dần", api videos.reveal_steps): from each `start` (seconds into the scene) the
    * card shows down to `until` of its height. Empty when it shows whole; absent on other layers. */
   reveal?: { start: number; until: number; text: string }[];
@@ -413,6 +463,7 @@ export type SceneData = {
   image_frame?: ImageFrame | null;
   textbox_url: string | null;
   text_problem: string | null;
+  text_area: TextArea;
   /** The studio's effects (reels_render.effects): the transition into this scene, null for the video's one. */
   transition: string | null;
   /** Its colour preset, null for the picture as shot. The title scene has neither. */
@@ -424,8 +475,9 @@ export type SceneData = {
   music_level: string | null;
   /** The scene's own "Ẩn chữ sau X giây" (1 to 6 in half seconds); null: the video's. */
   text_hold_sec: number | null;
-  /** PC Shopee: "top" puts the scene's tiers and captions in the 14–30% zone; null: the lower one (62–78%). */
-  text_zone: "top" | null;
+  /** PC Shopee: "top" or "bottom" puts the scene's compact text or "Cộng dồn" captions high or low; null: each one's
+   * usual place (the text high, the captions low). */
+  text_zone: "top" | "bottom" | null;
   /** "Cộng dồn": the steps the player lays over the scene (api `/scenes/<id>/cumulative`) and the preview without the
    * sample phrase drawn into it; null when the scene shows no such captions. */
   cumulative_url: string | null;
@@ -455,7 +507,13 @@ export type SceneData = {
   issues?: SceneIssue[];
 };
 
-export type SceneIssue = { message: string; field: string; level: "blocking" | "warning" };
+export type SceneIssue = {
+  message: string;
+  field: string;
+  level: "blocking" | "warning";
+  /** A banned word's own text: the scene card lists a field's banned words on one line. */
+  word?: string;
+};
 
 /** What "Khung ảnh" may be set to; null is "Tự động", by the photo's shape. */
 export type ImageFit = "cover" | "whole" | "square";
@@ -494,6 +552,24 @@ export type VideoUpload = {
   via: string;
   app: string;
   note: string | null;
+  /** The words laid over the file at "Xuất video", drawn in the video's title look. */
+  texts: UploadText[];
+  /** The file as it was sent, played under the previewed texts. */
+  source_url: string;
+};
+
+/** One text's box as it will be drawn: its picture, size on the 1080×1920 frame and the edges it keeps to. */
+export type UploadTextPreview = { image: string; width: number; height: number; area: TextArea };
+
+export type UploadText = {
+  text: string;
+  position: "top" | "middle" | "bottom";
+  start: number;
+  /** Null: until the video ends. */
+  end: number | null;
+  /** Where its box was dragged (its centre on the 1080×1920 frame); absent: `position` decides. */
+  x?: number;
+  y?: number;
 };
 
 export type VideoDetail = VideoRow & {
@@ -511,9 +587,13 @@ export type VideoDetail = VideoRow & {
   /** The video's channel ("Kênh") and whether its logo is laid on the MP4 (api brands.payload_of). */
   brand: { id: number; name: string; logo_badge_url: string | null } | null;
   logo_enabled: boolean;
+  /** Where text, captions and the logo go, as the render lays them (api videos.layout_payload). */
+  layout: VideoLayout;
   has_script: boolean;
   /** "Tự viết": a member wrote the script; no AI wrote it or reviewed its safety. */
   hand_written: boolean;
+  /** Where a "Tự viết" script came from (the imported file's name, a source video's link); "" when unsaid. */
+  source_note?: string;
   title_options: string[];
   caption: string;
   hashtags: string[];
@@ -610,6 +690,8 @@ export type VideoDetail = VideoRow & {
     name: string | null;
     has_comments: boolean;
     comments: { text: string; like_count: number | null }[];
+    /** Whisper's result for the source video, when one was kept. */
+    transcript?: string;
   } | null;
   /** A "Nhân bản xáo cảnh" copy: its source, whether a new title is still asked for, and the videos with the same
    * title among its source and the source's other copies. Null for any other video. */
@@ -748,6 +830,7 @@ export type TikTokPost = {
   id: number;
   url: string | null;
   account: string | null;
+  account_id: number | null;
   at: string;
   created_by: string;
   created_by_id: number;
@@ -755,6 +838,13 @@ export type TikTokPost = {
   /** "draft" (sent to the TikTok inbox) or "direct" for a post sent through TikTok's API; null for one posted by hand. */
   mode: "draft" | "direct" | null;
   privacy_level: string | null;
+};
+
+/** What "Kiểm tra TikTok" learnt of a post: TikTok's state in words, and the video after it (a failed post closed). */
+export type TikTokCheck = {
+  state: "inbox" | "posted" | "failed" | "processing" | "unknown";
+  message: string;
+  video: VideoDetail;
 };
 
 /** A member's TikTok account connected through TikTok's Login Kit; the tokens never leave the server. */
@@ -820,6 +910,10 @@ export type KnowledgeTopic = {
   text_look: Partial<VideoOptions> | null;
   /** "AI chọn kiểu chữ cho từng video": the script call also picks each video's look, over the group's. */
   text_ai: boolean;
+  /** "Chuyển động & âm thanh" of the group's new videos, over their maker's defaults; null: each maker's own. */
+  video_look: GroupVideoLook | null;
+  /** The track it chose, with its player; null without one, or once deleted from the library. */
+  video_look_track: VideoDefaults["music_track"] | null;
   /** "Không dùng cảnh có người": the group's scenes show no faces or bodies (hands at work are fine). */
   no_people: boolean;
   /** "Cảnh kết Theo dõi & Chia sẻ": the group's new videos end on the shared follow-and-share scene. */
@@ -1145,6 +1239,29 @@ export type VideoRowMode = VideoMode | "upload";
  * even days "slides"). A finished MP4 ("upload") is chosen per video, never by a group. */
 export type GroupVideoMode = VideoMode | "alternate";
 
+/** Where a scene's text may be dragged, in the 1080×1920 frame: its edges, the clear margin of its picture that may
+ * leave them, and where it goes when nobody placed it (`home`, null: the top). */
+export type TextArea = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  inset: number;
+  home: [number, number] | null;
+};
+
+/** The video's layout profile: the text's edges, the captions' floor, how high the logo may go and its ring (its
+ * top-left corner and diameter; `own`: moved or resized on this video). */
+export type VideoLayout = {
+  profile: VideoOptions["layout_profile"];
+  text_top_min: number;
+  text_left: number;
+  text_right: number;
+  subtitle_bottom: number;
+  logo_top_min: number;
+  logo: { x: number; y: number; size: number; own: boolean };
+};
+
 /** A video's settings, each a named preset or a level (api video_options.DEFAULTS). */
 export type VideoOptions = {
   voice_id: string;
@@ -1182,6 +1299,8 @@ export type VideoOptions = {
    * case is also their text layers'; the title has its own. */
   text_case: "upper" | "keep";
   title_text_case: "upper" | "keep";
+  /** The text boxes' font: "be_vietnam" (Be Vietnam Pro Black, the original) or "bungee" (api video_options). */
+  text_font: "be_vietnam" | "bungee";
   /** The content scenes' text box centre [x, y]; null: where the template puts it. A scene's own wins. */
   text_position: [number, number] | null;
   /** The title scene's text box centre [x, y]; null: the middle of the frame. Only y counts (the title stays centred
@@ -1192,11 +1311,20 @@ export type VideoOptions = {
   /** "Thời gian hiện chữ" (PC Shopee only): seconds the scenes' text stays before it fades out; null: all scene. */
   text_hold_sec: number | null;
   /** The look of PC Shopee's drawn text (api reels_render.pc_text.PC_STYLES). */
-  pc_style: "neon_game" | "halftone_purple" | "brand_navy";
+  pc_style: "neon_game" | "brand_navy" | "neon_outline_price" | "gold_metal" | "grunge_rainbow" | "esports_blue";
   /** PC Shopee's compact text: the title in three tiers, a content scene's text in two ("box": the text boxes). */
   title_layout: "box" | "three_tier";
   scene_text_layout: "box" | "two_tier";
-  pc_title_style: "neon_game" | "halftone_purple" | "brand_navy";
+  /** Where text, captions and the logo may go: "balanced" for TikTok and Facebook posts, "universal" when the video
+   * also goes to Shorts, Instagram or an ad (api reels_render.layout). */
+  layout_profile: "balanced" | "universal";
+  /** The title preset's whole-frame effects (glitch, vignette) on the title scene, where the preset has some. */
+  title_effects: boolean;
+  pc_title_style: "neon_game" | "brand_navy" | "neon_outline_price" | "gold_metal" | "grunge_rainbow" | "esports_blue";
+  /** A "Video xuyên suốt"'s full-width inset photos: "Cỡ ảnh", percent of the frame's width (30–100), and "Lề
+   * trên/dưới", px (0–300), for those that set none of their own. */
+  inset_width_pct: number;
+  inset_gap_px: number;
 };
 
 /** One of the team's text box styles (Cài đặt, shared); a video copies its colours. */
@@ -1279,6 +1407,27 @@ export type ActiveLlm = { provider: string; name: string; model: string; problem
 /** A Page a pasted token manages. */
 export type FanpageChoice = { page_id: string; name: string; can_post: boolean };
 
+/** What a topic group may set of how its new videos move and sound (api video_options.GROUP_VIDEO_FIELDS). */
+export type GroupVideoLook = {
+  /** The second the group's track starts from. */
+  music_start?: number;
+} & Partial<
+  Pick<
+    VideoDefaults,
+    | "voice_enabled"
+    // The library track new videos start with; null: no music; left out: each maker's own.
+    | "music_track_id"
+    | "transition"
+    | "motion"
+    | "zoom"
+    | "voice_speed"
+    | "voice_volume"
+    | "voice_pause"
+    | "ducking"
+    | "music_volume"
+  >
+>;
+
 export type Knowledge = {
   topics: KnowledgeTopic[];
   default_script_prompt: string;
@@ -1289,6 +1438,8 @@ export type Knowledge = {
   default_article_prompt: string;
   /** Where a group's own "Chữ & phụ đề" starts from: the member's own defaults. */
   default_text_look: Partial<VideoOptions>;
+  /** Where a group's own "Chuyển động & âm thanh" starts from: the member's own defaults. */
+  default_video_look: GroupVideoLook;
 };
 
 export type TextSuggestions = {
@@ -1433,7 +1584,7 @@ export type PhotoCredit = { license: string; author: string; page: string; sourc
 /** A stock video clip in the picker's "Video" mode; `preview` is a still shown straight from the source. */
 export type ClipHit = { id: string; preview: string; url: string; seconds: number };
 
-export type ArticleKind = "kien_thuc" | "meo" | "cau_hoi" | "canh_bao" | "tra_loi_binh_luan" | "checklist";
+export type ArticleKind = "kien_thuc" | "meo" | "cau_hoi" | "canh_bao" | "tra_loi_binh_luan" | "checklist" | "san_pham";
 
 export type ArticleIssue = { message: string; field: string };
 
@@ -1833,6 +1984,14 @@ export type PageComments = {
 
 export type ProductPlatform = "shopee" | "tiktok_shop";
 
+/** A video or a photo post a product is attached to, as its row opens it. */
+export type ProductContentItem = {
+  id: number;
+  name: string;
+  state: "draft" | "scheduled" | "published";
+  created_at: string;
+};
+
 export type AffiliateProduct = {
   id: number;
   /** Only they delete it. */
@@ -1850,18 +2009,58 @@ export type AffiliateProduct = {
   /** The link a member pasted; products found through Shopee's API have none (each Page gets its own). */
   url: string | null;
   page_url: string | null;
+  /** Where the picture comes from (the sheet, Shopee's API, a pasted link). */
   image_url: string | null;
+  /** The app's own copy, small and large; until there is one, `image_url`. */
+  image_thumb: string | null;
+  image_large: string | null;
+  /** The worker still means to fetch the link. */
+  image_pending: boolean;
+  image_error: string | null;
   from_shopee_api: boolean;
   commission_end_at: string | null;
   shop_name: string;
   shop_type: string;
   shop_type_label: string;
+  /** The shop's name says "Mall" and its type does not. */
+  shop_review: boolean;
+  /** Where the figures come from: the member's Google Sheet, Shopee's API, or neither. */
+  source: "sheet" | "api" | null;
   rating: number;
   sold: number;
   price: number;
   commission_rate: number;
+  /** The shop's "Xtra" part of commission_rate; null: nobody said, so the estimate counts none. */
+  xtra_rate: number | null;
   expected_commission: number;
+  /** Shopee's cap holds the estimate down. */
+  commission_capped: boolean;
+  /** The estimate's two parts (VND): Shopee's own and the shop's Xtra. */
+  commission_base: number;
+  commission_xtra: number;
+  /** When the price or a rate was last written, or confirmed by Shopee. */
+  commission_updated_at: string | null;
+  /** From the member's Google Sheet: the category and the product's code. */
+  sub_id1: string | null;
+  sub_id2: string | null;
+  note: string;
+  hook: string;
+  benefits: string[];
+  /** The sheet's note says "TREO" or "BỎ": make no content for it. */
+  paused: boolean;
+  /** The sheet gives another link, waiting for the owner in "Đồng bộ sheet". */
+  link_change_waiting: boolean;
+  /** The furthest state of the videos and of the photo posts made from it. */
+  video_state: ContentState;
+  photo_state: ContentState;
+  /** Newest first. */
+  videos: ProductContentItem[];
+  photo_posts: ProductContentItem[];
+  /** Approved, with a link, not held by the sheet: new content may be made from it. */
+  ready_for_content: boolean;
   status: "draft" | "approved";
+  /** The table's tab it is under. */
+  stage: Exclude<ProductStatusTab, "all">;
   checked_at: string | null;
   checked_by: string | null;
   /** Why it cannot be approved; empty when it can. */
@@ -1871,6 +2070,43 @@ export type AffiliateProduct = {
   /** A pasted link or an imported row the worker is reading from Shopee ("pending"), or could not read ("failed"). */
   lookup: "pending" | "failed" | null;
   lookup_error: string | null;
+};
+
+/** The table's tabs: drafts short on stars, sales or a price; drafts ready to approve; approved. */
+export type ProductStatusTab = "all" | "need_info" | "pending" | "approved";
+
+export type ProductSort =
+  "commission_desc" | "commission_asc" | "sold_desc" | "rating_desc" | "created_desc" | "updated_desc";
+
+/** The table's filters, as the api takes them for a page and for an action on everything that matches. */
+export type AffiliateProductFilter = {
+  topic_id?: number;
+  q?: string;
+  platform?: string;
+  /** "Kho của"; left out for mine once I have a product there, else everyone's. */
+  owner?: number | "all";
+  category?: string;
+  todo?: "video" | "photo";
+  status?: ProductStatusTab;
+  no_link?: boolean;
+  has_link?: boolean;
+};
+
+/** One page of the table; the counts are of everything the filters match, whatever tab is open. */
+export type AffiliateProductPage = {
+  items: AffiliateProduct[];
+  page: number;
+  page_size: number;
+  total: number;
+  counts: Record<ProductStatusTab | "no_link", number>;
+  ready_for_comments: number;
+  waiting_link: number;
+  approvable_with_link: number;
+  owner: number | "all";
+  owners: { id: number; name: string; count: number }[];
+  categories: string[];
+  /** How many the group, platform and search hold, whoever added them. */
+  listed: number;
 };
 
 export type AffiliateOptions = {
@@ -1986,6 +2222,56 @@ export type AffiliateImport = {
   errors: { row: number; message: string }[];
   /** The worker will read stars, sales and the shop's type from Shopee. */
   lookup: boolean;
+};
+
+export type ContentState = "none" | "draft" | "scheduled" | "published";
+
+/** "Đồng bộ sheet": the server's Google account, my connected sheet and the links waiting for me. */
+export type SheetSyncStatus = {
+  configured: boolean;
+  email: string | null;
+  problem: string | null;
+  every_minutes: number;
+  default_tab: string;
+  connection: {
+    link: string;
+    tab: string;
+    knowledge_topic_id: number;
+    topic: string;
+    busy: boolean;
+    synced_at: string | null;
+    error: string | null;
+    result: {
+      added: number;
+      updated: number;
+      unchanged: number;
+      unapproved: number;
+      no_link: number;
+      replaced: number;
+      errors: { row: number; message: string }[];
+      error_count: number;
+    } | null;
+  } | null;
+  topics: { id: number; name: string }[];
+  waiting: {
+    product_id: number;
+    name: string;
+    sub_id2: string | null;
+    current_url: string | null;
+    new_url: string;
+    new_name: string | null;
+  }[];
+};
+
+/** A post or queued video whose products are not its Page owner's (decision 2026-11-30). */
+export type OwnerMismatch = {
+  kind: "video" | "article";
+  id: number;
+  title: string;
+  fanpage_name: string;
+  owner_name: string | null;
+  state: "waiting" | "published";
+  products: { name: string; created_by: string; in_comment: boolean }[];
 };
 
 /** A posted reel and the products whose links go in its pinned comment. */
@@ -2277,7 +2563,7 @@ export type JobRow = {
   video_title: string;
   /** "plan": "Tạo bằng AI" of a 30-day plan, which belongs to a topic group; "article_caption": "AI viết" of an
    * article ("Bài viết"). */
-  kind: JobInfo["kind"] | "plan" | "text_look" | "article_caption";
+  kind: JobInfo["kind"] | "plan" | "text_look" | "article_caption" | "script_split";
   kind_label: string;
   status: JobInfo["status"];
   can_cancel: boolean;

@@ -20,6 +20,25 @@ export default function CompetitorSource({ source }: { source: NonNullable<Video
           name
         )}
       </Typography.Text>
+      {source.transcript && (
+        <Collapse
+          size="small"
+          items={[
+            {
+              key: "whisper",
+              label: "Bản Whisper của video gốc",
+              children: (
+                <Typography.Paragraph
+                  copyable={{ text: source.transcript, tooltips: ["Sao chép", "Đã sao chép"] }}
+                  style={{ whiteSpace: "pre-wrap", margin: 0, maxHeight: 320, overflow: "auto", fontSize: 13 }}
+                >
+                  {source.transcript}
+                </Typography.Paragraph>
+              ),
+            },
+          ]}
+        />
+      )}
       {source.comments.length > 0 && (
         <Collapse
           size="small"

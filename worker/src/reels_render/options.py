@@ -7,6 +7,7 @@ Colours may also be any "#RRGGBB" (the page warns about faint ones); sizes stay 
 from dataclasses import dataclass
 
 from .errors import InputError
+from .layout import DEFAULT_PROFILE, PROFILES, Profile
 from .markup import TEXT_CASES
 from .pc_text import PC_STYLES
 from .textbox import Palette, is_hex, palette_for, title_palette
@@ -25,6 +26,7 @@ TEXT_STYLES = ("yellow", "white", "dark", "red", "box", "none")
 BOX_OPACITIES = ("auto", "solid", "soft", "clear", "faint", "none")
 TEXT_COLORS = ("auto", "white", "black", "yellow", "red")  # "auto": the style's own text colour; or "#RRGGBB"
 TITLE_STYLES = ("same", "yellow")  # "same": the title scene is drawn like the other scenes
+TEXT_FONTS = ("be_vietnam", "bungee")  # the text boxes' font (textbox.FONTS)
 TITLE_TEXT_STYLES = ("same", *TEXT_STYLES)  # "same": no look of its own (title_style decides)
 # "cumulative" ("Cộng dồn", PC Shopee): the words pile up and a phrase clears; the content scenes' own text is not drawn.
 CAPTIONS = ("off", "phrase", "word", "cumulative")
@@ -53,6 +55,7 @@ class RenderOptions:
     title_box_opacity: str = "auto"
     text_size: str = "large"  # the content scenes' text box (textbox.TEXT_SIZES); "large" is the original
     title_text_size: str = "large"  # the title scene's
+    text_font: str = "be_vietnam"  # the text boxes' font (TEXT_FONTS); "be_vietnam" is the original
     # "Dạng chữ" (markup.TEXT_CASES): the content scenes' text and the text layers, and the title scene's.
     text_case: str = "upper"
     title_text_case: str = "upper"
@@ -74,6 +77,9 @@ class RenderOptions:
     # Some scene hides its text after a few seconds ("text_hold_sec"). Same reason: a machine on older code would keep
     # the text all scene, so it refuses the option.
     text_hold: bool = False
+    # Some inset photo is laid out across the frame ("inset_layout", inset.py). Same reason: a machine on older code
+    # would draw the old square, so it refuses the option.
+    inset_layout: bool = False
     # The look of PC Shopee's drawn text (pc_text.PC_STYLES): the "Cộng dồn" captions, and later the scenes' and the
     # title's text. "neon_game" is the first and the default.
     pc_style: str = "neon_game"
@@ -82,9 +88,19 @@ class RenderOptions:
     title_layout: str = "box"
     scene_text_layout: str = "box"
     pc_title_style: str = "brand_navy"
+    # The title preset's whole-frame effects (pc_text.FRAME_EFFECTS) on the title scene; sent only when on and the
+    # preset has some, so a machine on older code refuses the option instead of rendering without them.
+    title_effects: bool = False
+    # Where text, captions and the logo may go (layout.PROFILES). Always sent to a render machine, so one on older code,
+    # which would put them where they used to go, refuses the video instead.
+    layout_profile: str = DEFAULT_PROFILE
+    # The channel logo's own place (its ring's top-left corner) and diameter; None: the profile's.
+    logo_position: tuple[int, int] | None = None
+    logo_size: int | None = None
 
     def __post_init__(self) -> None:
         for name, value, allowed in (
+            ("layout_profile", self.layout_profile, tuple(PROFILES)),
             ("transition", self.transition, TRANSITIONS),
             ("motion", self.motion, MOTIONS),
             ("zoom", self.zoom, tuple(ZOOMS)),
@@ -100,6 +116,7 @@ class RenderOptions:
             ("scene_text_layout", self.scene_text_layout, ("box", "two_tier")),
             ("text_size", self.text_size, TEXT_SIZE_NAMES),
             ("title_text_size", self.title_text_size, TEXT_SIZE_NAMES),
+            ("text_font", self.text_font, TEXT_FONTS),
             ("text_case", self.text_case, TEXT_CASES),
             ("title_text_case", self.title_text_case, TEXT_CASES),
         ):
@@ -115,9 +132,20 @@ class RenderOptions:
         ):
             if not isinstance(value, str) or (value not in named and not is_hex(value)):
                 raise InputError(f"Màu {name} không hợp lệ: {value!r} (chọn một trong {', '.join(named)} hoặc #RRGGBB)")
-        for name, flag in (("backdrop", self.backdrop), ("text_shade", self.text_shade)):
+        for name, flag in (
+            ("backdrop", self.backdrop),
+            ("text_shade", self.text_shade),
+            ("title_effects", self.title_effects),
+        ):
             if not isinstance(flag, bool):
                 raise InputError(f"Tuỳ chọn {name} phải là true hoặc false (đang là {flag!r})")
+        position = self.logo_position
+        if position is not None:
+            if len(position) != 2 or not all(type(number) is int for number in position):
+                raise InputError(f"Vị trí logo phải là [x, y] (đang là {position!r})")
+            object.__setattr__(self, "logo_position", tuple(position))  # a render machine reads it from JSON, as a list
+        if self.logo_size is not None and type(self.logo_size) is not int:
+            raise InputError(f"Cỡ logo phải là số nguyên (đang là {self.logo_size!r})")
         volume = self.voice_volume
         if isinstance(volume, bool) or not isinstance(volume, (int, float)) or not 0 <= volume <= 1:
             raise InputError(f"Âm lượng giọng đọc phải là số từ 0 đến 1 (đang là {volume})")
@@ -125,6 +153,10 @@ class RenderOptions:
     @property
     def zoom_end(self) -> float:
         return ZOOMS[self.zoom]
+
+    @property
+    def profile(self) -> Profile:
+        return PROFILES[self.layout_profile]
 
     def scene_palette(self) -> Palette:
         """The content scenes' text box."""

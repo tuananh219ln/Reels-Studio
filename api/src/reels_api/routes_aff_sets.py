@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
-from . import aff_sets
+from . import aff_sets, product_owners
 from .aff_sets import invalid
 from .db import get_db
 from .errors import ApiError
@@ -86,7 +86,7 @@ def _set(db: DbSession, set_id: int) -> AffCommentSet:
     return one
 
 
-def _product_payload(product: AffiliateProduct, set_count: int = 0) -> dict:
+def _product_payload(product: AffiliateProduct, page: Fanpage | None, set_count: int = 0) -> dict:
     return {
         "id": product.id,
         "name": product.name,
@@ -94,20 +94,23 @@ def _product_payload(product: AffiliateProduct, set_count: int = 0) -> dict:
         "category": product.category,
         "tags": product.tags or [],
         "status": product.status,
-        "usable": aff_sets.counts(product),
+        # With a Page: whether a new set comment of that Page may carry it.
+        "usable": aff_sets.counts(product, page) if page is not None else False,
         "link": product.url or product.page_url,
         "set_count": set_count,
     }
 
 
-def _set_payload(one: AffCommentSet, settings: dict) -> dict:
+def _set_payload(one: AffCommentSet, page: Fanpage) -> dict:
+    settings = aff_sets.settings_of(page)
     items = [item.product for item in one.items]
-    valid = [product for product in items if aff_sets.counts(product)]
-    rows = aff_sets.preview_rows(one, set(), settings)
+    valid = [product for product in items if aff_sets.counts(product, page)]
+    rows = aff_sets.preview_rows(one, page, set(), settings)
     warnings = []
     if len(valid) < len(items):
         warnings.append(
-            f"{len(items) - len(valid)} sản phẩm không dùng được (chưa duyệt, hết hoa hồng hoặc không có link)"
+            f"{len(items) - len(valid)} sản phẩm không dùng được (chưa duyệt, hết hoa hồng, không có link "
+            "hoặc không thuộc kho của chủ Page)"
         )
     if len(valid) < aff_sets.MIN_VALID:
         warnings.append(f"Dưới {aff_sets.MIN_VALID} sản phẩm hợp lệ: app không tự chọn bộ này")
@@ -123,7 +126,8 @@ def _set_payload(one: AffCommentSet, settings: dict) -> dict:
         "last_used_at": one.last_used_at.isoformat() if one.last_used_at else None,
         "use_count": one.use_count,
         "products": [
-            {"id": product.id, "name": aff_sets.label(product), "usable": aff_sets.counts(product)} for product in items
+            {"id": product.id, "name": aff_sets.label(product), "usable": aff_sets.counts(product, page)}
+            for product in items
         ],
         "valid_count": len(valid),
         "warnings": warnings,
@@ -147,7 +151,8 @@ def _products_of(db: DbSession, page: Fanpage) -> list[AffiliateProduct]:
     )
 
 
-def _fill(db: DbSession, one: AffCommentSet, body: SetBody) -> None:
+def _fill(db: DbSession, one: AffCommentSet, body: SetBody, had: frozenset[int] = frozenset()) -> None:
+    """Writes the body into the set; `had`: the products it already held."""
     name = _line(body.name, MAX_NAME_LENGTH, "Tên bộ")
     if not name:
         raise invalid("Tên bộ không được để trống")
@@ -166,6 +171,10 @@ def _fill(db: DbSession, one: AffCommentSet, body: SetBody) -> None:
         raise invalid("Có sản phẩm không còn trong kho")
     if any(product.platform != "shopee" for product in found.values()):
         raise invalid("Bộ bình luận chỉ nhận sản phẩm Shopee")
+    # A product already in the set stays (a comment up under a reel may carry it); a new one must be the owner's.
+    added = [found[product_id] for product_id in ids if product_id not in had]
+    if added and (wrong := product_owners.refusal(db.get(Fanpage, one.fanpage_id), added)):
+        raise ApiError(409, "product_owner_mismatch", wrong)
     one.name = name
     one.intro_text = _line(body.intro_text, MAX_LINE_LENGTH, "Câu mở đầu")
     one.outro_text = _line(body.outro_text, MAX_LINE_LENGTH, "Câu kết")
@@ -195,8 +204,8 @@ def list_sets(fanpage_id: int, me: Session = Depends(current_member), db: DbSess
         "settings": settings,
         "strategies": [{"value": value, "label": label} for value, label in aff_sets.STRATEGIES.items()],
         "splits": [{"value": value, "label": label} for value, label in aff_sets.SPLITS.items()],
-        "sets": [_set_payload(one, settings) for one in sets],
-        "products": [_product_payload(product, used.get(product.id, 0)) for product in products],
+        "sets": [_set_payload(one, page) for one in sets],
+        "products": [_product_payload(product, page, used.get(product.id, 0)) for product in products],
     }
 
 
@@ -218,7 +227,7 @@ def create_set(body: NewSetBody, me: Session = Depends(current_member), db: DbSe
     db.add(one)
     db.commit()
     db.refresh(one)
-    return _set_payload(one, aff_sets.settings_of(page))
+    return _set_payload(one, page)
 
 
 @router.put("/{set_id}")
@@ -226,14 +235,15 @@ def update_set(
     set_id: int, body: SetBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
 ) -> dict:
     one = _set(db, set_id)
+    had = frozenset(item.product_id for item in one.items)
     one.items = []
     db.flush()
-    _fill(db, one, body)
+    _fill(db, one, body, had)
     # Comments already written from it under live reels follow the change.
     aff_sets.ask_set_refresh(db, [one.id])
     db.commit()
     db.refresh(one)
-    return _set_payload(one, aff_sets.settings_of(db.get(Fanpage, one.fanpage_id)))
+    return _set_payload(one, db.get(Fanpage, one.fanpage_id))
 
 
 @router.post("/{set_id}/duplicate", status_code=201)
@@ -253,7 +263,7 @@ def duplicate_set(set_id: int, me: Session = Depends(current_member), db: DbSess
     db.add(copy)
     db.commit()
     db.refresh(copy)
-    return _set_payload(copy, aff_sets.settings_of(db.get(Fanpage, copy.fanpage_id)))
+    return _set_payload(copy, db.get(Fanpage, copy.fanpage_id))
 
 
 @router.delete("/{set_id}")
@@ -272,9 +282,9 @@ def generate_sets(body: GenerateBody, me: Session = Depends(current_member), db:
     page = _page(db, body.fanpage_id)
     if not 1 <= body.per_set <= aff_sets.MAX_ITEMS:
         raise invalid(f"Số sản phẩm mỗi bộ phải từ 1 đến {aff_sets.MAX_ITEMS}")
-    products = [product for product in _products_of(db, page) if aff_sets.counts(product)]
+    products = [product for product in _products_of(db, page) if aff_sets.counts(product, page)]
     if not products:
-        raise invalid("Nhóm của Page chưa có sản phẩm Shopee nào đã duyệt và có link")
+        raise invalid("Nhóm của Page chưa có sản phẩm Shopee nào của chủ Page đã duyệt và có link")
     groups = aff_sets.split(products, body.split, body.per_set, seed=page.id)[:MAX_GENERATED]
     start = len(aff_sets.page_sets(db, page.id))
     planned = []
@@ -325,7 +335,7 @@ def label_product(
     if renamed:
         aff_sets.ask_set_refresh(db, aff_sets.sets_of_products(db, [product.id]))
     db.commit()
-    return _product_payload(product)
+    return _product_payload(product, None)
 
 
 def _video(db: DbSession, video_id: int) -> Video:

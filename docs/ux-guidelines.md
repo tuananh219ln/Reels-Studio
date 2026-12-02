@@ -55,7 +55,9 @@ when failed. Tags are kept for what really is a tag (a track's topics, "Mặc đ
 Details are joined with commas or set on lines of their own, never strung together with "·" (only text
 the api writes keeps its own, such as the AI model "DeepSeek · deepseek-chat");
 there are no all-caps labels and no decorative shadows (cards are told apart by their border);
-alerts are for errors and warnings that block something, plain grey text for the rest. An empty
+alerts are for errors and warnings that block something, plain grey text for the rest; a screen's several yellow
+warnings are one `WarningBox` (banned words of a field on one line, folded from three warnings; 2026-11-29), never a
+yellow box each. An empty
 thumbnail is a grey tile with an icon.
 
 Every list's toolbar reads the same way: its search box first, then "Của tôi / Cả đội", then its filters, then its sort.
@@ -332,12 +334,22 @@ Built:
   again or "Bỏ chọn" drops it. A typed topic that is nowhere in the plan gets a yellow note that does not block.
   "Tạo video" on an idea in Kho kiến thức (`/videos?plan_item=<id>`) and "Làm tiếp" open the dialog
   with that idea picked. "Cách viết" chooses "AI viết kịch bản" (the default) or "Tự viết".
-  "Tự viết" makes no AI call: every group can be picked (no "(chưa có prompt)"), the topic is also
-  the title scene's text, and "Kịch bản (không bắt buộc)" takes a pasted script. Its placeholder
-  shows the format: a paragraph per scene, "Đọc:" lines for the voice text. A yellow note says that
-  no title options, caption, hashtags, photo keywords or safety self-review will come and that the
-  member checks the content against the channel's safety rules. The provider line is hidden and
-  the button reads "Tạo video". The video page opens with the scenes ready to edit. The title card
+  "Tự viết" makes the video with no AI call: every group can be picked (no "(chưa có prompt)"), the
+  topic box is the title scene's block (its text, and "Đọc:" and "Tìm:" lines if any; it grows to 8
+  rows), and "Kịch bản (không bắt buộc)" takes a pasted script. Its placeholder shows the format
+  with two numbered scenes. On the label's row, at the right: the switch "Dùng AI chia cảnh" (off by
+  default, its tooltip saying it is for a file with no "Đọc:" line and costs the model's price) and
+  the button "Import .txt"; a file may also be dropped on the area. A formatted file fills both
+  boxes; a raw one is pasted whole into the script box, or, with the switch on, a blue line "AI đang
+  chia cảnh từ file…" with "Thôi, dán nguyên văn" waits for the job, the script box greyed out, and
+  the AI's warnings then stay under the box in a yellow note "Cần soát lại sau khi AI chia cảnh"; a
+  failure says why and pastes the file. Under the box, once there is a script: "Xem trước: N cảnh,
+  khoảng S giây" and the warnings folded ("N cảnh báo (vẫn tạo được video)"); more than 12 scenes is
+  a red "Kịch bản có N cảnh, tối đa 12" and "Tạo video" is greyed out, as while a split waits.
+  Importing never creates a video. A yellow note says that no title options, caption, hashtags or
+  safety self-review will come and that the member checks the content against the channel's safety
+  rules. The provider line is hidden and the button reads "Tạo video". The video page opens with the
+  scenes ready to edit; its context line ends ", nguồn: <file>" when one was imported. The title card
   says "Kịch bản tự viết, không qua AI", and "Nội dung đăng" shows a yellow warning in place of the
   AI's self-review.
   "Từ video mẫu" learns the script from a sample video: every group can be picked (the group's
@@ -395,13 +407,19 @@ Built:
   all of today's ideas have a video. "Tạo video" lets any group be picked but suggests the plan's ideas only
   for the member's own groups.
 - **Video editor** (`/videos/[id]`), updating itself while a job runs and while teammates edit.
-  A **header fixed at the top** (2026-11-14) holds, on its first row, "← Danh sách video", the title on one line (cut
-  with "…", whole in a tooltip), the status, "Đang chỉnh sửa" and who else is here, then the actions: "Chỉnh sửa" or
+  A **header fixed at the top** (2026-11-14), a white bar with a line under it (2026-11-28,
+  [decision](decisions/2026-11-28-video-page-restyle.md); the article's page has the same one), holds, on its first
+  row, a round back button (←, "Danh sách video" in its tooltip), the title on up to two lines (cut
+  with "…", whole in a tooltip; its pencil stays beside the first), the status in a rounded chip, "Đang chỉnh sửa" and who else is here, then the actions: "Chỉnh sửa" or
   "Xong", "⋯", the photo helpers while a scene has no picture, "Xem trước" and "Render"/"Render lại" (the main
   button). Its second row is the progress line, a **QC chip** once the MP4 has QC ("QC: đạt" in green, "QC: N mục chưa
   đạt" in red or yellow; pressing it opens its popover), and, at its end, the render's state and summary (below).
-  Under the header, scrolling away with the page: the topic, group and maker, "Loại nội dung" with the kind tags,
-  and the clone, TikTok-version and 30-day-plan notes.
+  Under the header, scrolling away with the page: one **context card** with the topic, group and maker, "Loại nội
+  dung" with the kind tags and where it is posted (for a video made from a plan idea, one line with the idea and
+  "Chi tiết", which opens the rest) and, in the same card under a line, the folded "Video này được làm như thế
+  nào", whose closed row sums up who wrote the script, where the narration comes from and the music; then the clone
+  and TikTok-version notes.
+  The progress line's steps are rounded chips.
   The status line ends "tạo bởi <member> lúc dd/mm/yyyy hh:mm". Under it, the **progress line** (2026-11-10):
   where the video stands, one step after another, each with a green tick (done), an orange mark (needs a look), a grey
   clock (not yet) or a spinner (a job on it), and its time: **Kịch bản** (when written), **Ảnh** ("5/7 cảnh" with a
@@ -429,7 +447,7 @@ progress line, QC and the render's state hide, and a small pill beside the title
 running or waiting, "<job> lỗi", "Còn N lỗi cần sửa"), unfolding the header on a click; nothing when all is well. The
 fold is kept per member in this browser (2026-11-15, fold and split).
   The scenes fill the left column (60%). The right column (40%) is the side panel with three tabs, "Đăng bài",
-"Bình luận & Sản phẩm" and "Thiết lập" (2026-11-14, video editor spec and engage tab), the panel has no scroll of its own and grows with the page, its tab row held just under the page header (2026-11-15).
+"Bình luận & Sản phẩm" and "Thiết lập" (2026-11-14, video editor spec and engage tab), the panel has no scroll of its own and grows with the page, its tab row held just under the page header (2026-11-15). The tab row is a white card, its top level with the first block of the scenes' column.
 A line between the two columns is dragged to share the width another way (a grip that stays in view, orange while
 hovered or dragged; ← → keys move it, a double click or Enter goes back to 60/40), the scenes never under 420 px and the
 panel never under 440 px, the share kept per member in this browser. The panel lays its tabs out by its own width: from
@@ -471,7 +489,10 @@ a grey note: the newest MP4 goes with the saved caption and hashtags, Facebook c
 Facebook is picked and there is a pinned comment), several platforms go one by one with the page left open. Once
 tried, the card says "Đã đăng lên X/Y nền tảng", "MP4 · N giây · Tải MP4", one row per platform (green #f1faf4: "✓
 hh:mm", "Xem bài ↗", or "✓ Đã gửi nháp" for a TikTok draft; red #fef3f3: "✕ <why>" and "Thử lại"; a spinner and
-"Đang đăng…" on its way; "Hẹn đăng lúc …" when scheduled; a Facebook row keeps "Kiểm tra", "Sửa link reel" and
+"Đang đăng…" on its way; "Hẹn đăng lúc …" when scheduled, both on a line of their own under the platform's name with
+the buttons starting under them; the sender of a TikTok post sent through the API gets "Kiểm tra TikTok" (a dialog
+with what TikTok answers) and, on a draft, "Gửi lại" (asks first) on its green row, also under the post in "Đăng bài" ›
+TikTok; a TikTok post whose job failed is a red row; a Facebook row keeps "Kiểm tra", "Sửa link reel" and
 "Hủy đăng"/"Xóa"), "Bình luận ghim:" with "đang chờ…", "✓ đã đăng, nhớ ghim trên Facebook" (an app cannot pin it) or
 "✕ không đăng được · Thử lại" and "+ Đăng thêm". Every Facebook post, cancelled and deleted ones
 included, is under "Lịch sử bài Facebook (N)", folded. A red QC check asks before posting ("MP4 chưa đạt kiểm tra
@@ -545,10 +566,17 @@ steps open the status card or the products block on its tab, the QC chip its pop
     này…"), but still unlocks the page: nothing is locked, the last field saved wins;
   - **above the scenes, one toolbar row** (2026-11-14): "Tiêu đề" with a button showing the title in use and "N gợi
     ý", which opens the five options as radios with "Kịch bản viết bởi …" under them; then "Kiểu video" with its
-    switch, the explanation in a tooltip. Under it "Cảnh (N)" and "Mở tất cả" / "Thu gọn tất cả";
+    switch, the explanation in a tooltip. The row is a white card, each label above its control. Under it the scenes
+    are one white card whose head holds "Cảnh (N)", their total seconds, "N cảnh báo" in an amber pill, "Xáo lại
+    cảnh", "Mở tất cả" / "Thu gọn tất cả" and "Thêm cảnh";
   - **scene cards, one open at a time** (2026-11-14). Every card's title row is 44 px: the arrow, a small 9:16
-    thumbnail of the preview, "Cảnh N" (or "Cảnh tiêu đề"), its seconds, while closed its text on one line (without
-    the `*` marks), a status (red "N lỗi", amber "N cảnh báo" or green "Sẵn sàng") and "Xem từ cảnh này" (▷). "Lên
+    thumbnail of the preview with the scene's number on it ("T" for the title), "Cảnh N" (or "Cảnh tiêu đề"), its
+    seconds, while closed its text on one line (without the `*` marks), a purple "MP3 tải lên" tag when the scene
+    reads an uploaded file while others are read by the voice service, a status pill (red "N lỗi", amber "N cảnh
+    báo" or green "Sẵn sàng") and "Xem từ cảnh này" (▷). The pill sits just before ▷, so every row's statuses make
+    one column. A closed scene with nothing written on screen shows "Lời đọc: …" instead, or "(không có chữ)" when it
+    reads nothing either. While the page can be edited, the title scene keeps the handle's room empty so its row lines
+    up with the others. "Lên
     trên", "Xuống dưới" and "Xóa cảnh" show only on hover, keyboard focus or while the card is open (always on a
     touch screen). While the page can be edited, a content scene's row starts with a handle (⋮⋮, "Kéo để đổi thứ tự"):
     dragged onto another content scene's card, it takes that place and the ones between shift by one (a brand line
@@ -566,7 +594,10 @@ steps open the status card or the products block on its tab, the QC chip its pop
     (hidden while an uploaded file reads the scene) (the voice list of "Tùy chọn của
     video" with its Nghe thử, empty showing "Theo video" and cleared with ×; a voice picked here remakes only this
     scene's narration; 2026-11-15) while the video has narration; "Số giây", "Bắt đầu từ giây" (clip only) and "Từ khóa tìm
-    ảnh" on one row; the reasons and warnings, one line each; then "Nâng cao: Prompt ảnh AI", folded (every scene, the
+    ảnh" on one row; the blocking reasons, one red line each, then the warnings in one yellow box (2026-11-28):
+    "N cảnh báo", then a group per field ("Chữ trên màn hình", "Lời đọc", "Số giây", "Từ khóa tìm ảnh", "Ảnh",
+    "Clip", "Khác") with that field's one fix button and its banned words on one line "Từ cấm:" as gold tags (each
+    word once); three or more start folded to "N cảnh báo ở <the fields>", and the header folds or opens it; then "Nâng cao: Prompt ảnh AI", folded (every scene, the
     title included; its "?" says to describe what is in the photo, in English, since the shared style is added). On
     the label's row of the text and the voice text a counter shows the words as typed (the `*` not counted), in yellow
     outside the script's lengths ([content.md](content.md): at most 10 words on a scene, 12 on the title; voice text
@@ -651,9 +682,9 @@ steps open the status card or the products block on its tab, the QC chip its pop
     hashtags on one line, the music's name, the navigation bar; Shorts' red progress line), with
     generic icons and the video's Page as the channel, so the member sees what each app covers.
     The choice is remembered in the browser. The switch "Hiện vùng an toàn" (remembered in the browser) shades what the apps cover in
-    translucent red (top 190 px, bottom from 1480 px, the button column x ≥ 900, y 850–1600) and adds the template's safe zone as a
+    translucent red (top 190 px, bottom from 1480 px, the button column x ≥ 900, y 850–1600) and adds the video's safe zone as a
     yellow dashed box. While the video's logo is on, the channel's badge is laid over each scene by css where the renderer
-    puts it (top right of the content scenes; the title scene has none). The timeline has a ruler in whole seconds ("00:07"), one segment per scene as long
+    puts it (the content scenes; the title scene has none). The timeline has a ruler in whole seconds ("00:07"), one segment per scene as long
     as the scene with its picture repeated along it and "Cảnh N, Xs" on it (the current one
     outlined), and a playhead that follows the preview. A click on a segment plays that scene; a
     press or drag on the ruler or the playhead goes to that second and pauses there (← → on the
@@ -726,7 +757,8 @@ steps open the status card or the products block on its tab, the QC chip its pop
   - a photo pasted from a stock site's link (Shutterstock, Getty, iStock, Adobe Stock, 123RF, Dreamstime…) is kept,
     with a warning that its preview carries a watermark and needs a licence;
   - **listening volume** ("Âm lượng nghe"): a speaker button that mutes ("Tắt tiếng" / "Bật tiếng")
-    and a slider from 0 to 100 %, beside the preview's play buttons, under the MP4 in "Đăng bài",
+    and a slider from 0 to 100 % with the number beside it (arrows move it by 1, Page Up and Page Down by 10, Home
+    and End to the ends), beside the preview's play buttons, under the MP4 in "Đăng bài",
     and in "Cắt video" once "Nghe tiếng gốc" is on. It is how loud this browser plays, never part of
     the video: it multiplies the video's own mix (music, narration, ducking keep their proportions),
     changes nothing rendered or posted, and is remembered per browser, the same level for every
@@ -761,13 +793,13 @@ steps open the status card or the products block on its tab, the QC chip its pop
     with narration on, a note says the scene may last longer to fit it;
   - per scene with text and a picture, "Vị trí chữ" ("Vị trí chữ (riêng)" once the scene has a place
     of its own) opens a dialog: the frame without text at a quarter size, the platforms' covered
-    areas darkened and the safe zone dashed (x 60–940, y 220–1440), and the exact box image dragged
+    areas darkened and the video's safe zone dashed (see "Vùng an toàn" below), and the exact box image dragged
     with the mouse or the arrow keys (10 px a press); the box stops at the zone's edges, and a box
     wider than the zone stays centred across. Buttons: "Vị trí gốc" (back to the template's place),
     "Lưu cho cảnh này", "Lưu cho mọi cảnh" (the video's place for every content scene without one of
     its own), "Bỏ vị trí riêng của cảnh này" and "Đưa vị trí chung về gốc". The title scene's dialog
-    moves only up and down and has "Lưu"; it is also the thumbnail. Captions sit above a moved box,
-    or under it when they would reach past the top of the safe zone;
+    moves only up and down and has "Lưu"; it is also the thumbnail. Captions stay on their floor, and go just over
+    a box still on screen where they would land;
   - the header's QC chip ("QC: đạt" or "QC: N mục chưa đạt") opens a popover with the automatic QC, each check's label
     and measure in green, yellow or red and what to do ("Nên sửa rồi render lại trước khi đăng." / "Đăng được, nhưng
     nên xem lại."). It is advice: with a red check "Đăng bài" still works, after a confirmation ("MP4 chưa đạt kiểm
@@ -798,8 +830,12 @@ steps open the status card or the products block on its tab, the QC chip its pop
     blocks;
   - once a render has made a scene's narration, its player, length, and the lengthened scene;
   - the "Thiết lập" tab, every change saved at once. "Logo" comes first, two rows on a light brand tint: "Logo", the
-    "Gắn logo vào video" switch (greyed until the channel has a logo), "Góc trên phải, trừ cảnh tiêu đề" in grey
-    ("Chọn kênh để gắn logo" until a channel is chosen) and "Đang gắn"/"Chưa gắn" at the right; then "Kênh" (the
+    "Gắn logo vào video" switch (greyed until the channel has a logo), then "Vị trí & cỡ" while the logo is on (else
+    "Trừ cảnh tiêu đề" in grey, or "Chọn kênh để gắn logo" until a channel is chosen) and "Đang gắn"/"Chưa gắn" at the
+    right. "Vị trí & cỡ" opens a dialog: the first content scene with its text at a quarter size, the safe zone dashed,
+    the badge dragged (mouse, touch or arrow keys, 10 px a press) inside it, a "Cỡ" slider (80–240 px), "Đặt lại vị
+    trí" (back to the usual place and size) and "Lưu"; one place for the whole video. Under the Logo card, "Vùng an
+    toàn" picks "TikTok, Facebook" (the default) or "Mọi nền tảng", with a line saying what it changes; then "Kênh" (the
     video's channel among the member's own, locked once the video is posted) with "Quản lý kênh →" on the same row.
     The other groups are panels that open and close, several
     at once, remembered per member in the browser ("Âm thanh" open the first time); a closed one shows its values in
@@ -808,7 +844,12 @@ steps open the status card or the products block on its tab, the QC chip its pop
     tự)." and the link to Cài đặt › Thiết lập mặc định. "Âm thanh" puts one control per row, its label on the left
     (92 px) and any explanation behind an ⓘ: "Đọc lời" (the switch beside the voice and "Nghe thử"), "Tốc độ" (the
     slider with its value beside it), "Âm lượng giọng", "Nghỉ sau lời" (0,4 / 0,7 / 1 giây); Cài đặt › Thiết lập mặc
-    định keeps the stacked card. In "Chữ & phụ đề" the style cards are 56 px, on one row that scrolls sideways.
+    định keeps the stacked card. While scenes read uploaded MP3s, a note on top of "Âm thanh" says so (blue; amber
+    "Trộn 2 nguồn giọng" when the service reads the others), that voice and speed do not change those files, and
+    offers the maker "Bỏ tất cả file, dùng giọng dịch vụ" (confirmed); with every scene on a file the voice and
+    "Tốc độ" rows are hidden. The closed row then reads "MP3 tải lên N cảnh" or "Trộn giọng: MP3 a, dịch vụ b
+    cảnh". Changing the voice or speed once narration was made shows under the rows how many scenes the next render
+    reads again (and, for the speed, about how long the video becomes), with "Hoàn tác". In "Chữ & phụ đề" the style cards are 56 px, on one row that scrolls sideways.
     The groups: "Âm thanh" (narration on/off, the
     voice picked from the ElevenLabs account's voices, and VieNeu's, Gemini's and Google's once their key is set (Gemini's
     is the key that makes AI photos), grouped "ElevenLabs", "VieNeu", "Gemini" and "Google" when two or more have voices,
@@ -935,7 +976,7 @@ steps open the status card or the products block on its tab, the QC chip its pop
       xuyên suốt, ngày chẵn: slide)", "Slide ảnh" for a new group; on "Xen kẽ" a grey line "Hôm nay (giờ Việt Nam):
       …") with "Lưu kiểu video", the switches "Không dùng cảnh có người" and "Cảnh kết Theo dõi & Chia sẻ" (each saved
       when turned, with a grey line on what it does; the outro's says it replaces the script's closing call to action
-      and leaves existing videos as they are), "Giọng mặc định của nhóm" (a second picker "Giọng phụ" below the main voice: read instead when the main voice's keys are all wrong or spent; the voice picker of Thiết lập mặc định, empty showing
+      (in a "Tự viết" script, only a block that is nothing but the call) and leaves existing videos as they are), "Giọng mặc định của nhóm" (a second picker "Giọng phụ" below the main voice: read instead when the main voice's keys are all wrong or spent; the voice picker of Thiết lập mặc định, empty showing
       "Theo Thiết lập mặc định của người tạo", cleared with ×) with "Lưu giọng", "Giọng đọc theo vai" (radios "Chưa khai",
       "Một giọng", "Nhiều giọng theo vai"; each role a row: the role (multi only), "Dịch vụ đọc" or "File tải lên",
       "Âm lượng", the voice ids as tags, a note; "Thêm vai" in multi; "Tối đa cảnh Gemini mỗi video" and the
@@ -943,7 +984,14 @@ steps open the status card or the products block on its tab, the QC chip its pop
       choice of the saved templates the group holds and the one its new videos take: "Không áp mẫu của nhóm", "Gợi ý
       của app" or one of the group's, with "Lưu mẫu dựng"; the order a new video's template is picked in is spelled
       out above them: chosen on the video › the group's › the maker's own (Cài đặt › Mẫu dựng) › none; Cài đặt › Mẫu
-      dựng tags each template with the groups that hold it); on the right "Chữ & phụ đề của nhóm": the switches
+      dựng tags each template with the groups that hold it); on the right "Chuyển động & âm thanh của nhóm" (the switch
+      "Nhóm có chuyển động & âm thanh riêng", a grey line saying what on and off do; on: "Chuyển cảnh", "Chuyển động
+      ảnh" and "Độ zoom", then the switch "Đọc lời từng cảnh", "Tốc độ đọc", "Âm lượng giọng", "Nghỉ sau lời đọc", "Âm
+      lượng nhạc" and "Nhỏ nhạc khi có giọng đọc", starting from the member's own defaults, and "Nhạc nền": "Theo người
+      tạo" (the default), "Chọn bài" (a track from Thư viện nhạc with its name and player, "Đổi bài", and "Bắt đầu từ
+      giây"; a track claimed or deleted since is said in yellow) or "Không nhạc"; "Lưu chuyển động & âm thanh"), and
+      under it "Chữ & phụ đề của
+      nhóm": the switches
       "Nhóm có kiểu chữ riêng" (one fixed label, with a grey line under it saying what on and off do) and "AI chọn kiểu chữ cho từng
       video" (on: a grey line on what it does), "Gợi ý từ AI" with "AI gợi ý" ("Gợi ý lại" once there are some; while
       the job runs a spinner and "AI đang nghĩ kiểu chữ cho nhóm…", the card re-reading the group every 3 seconds; a
@@ -1002,8 +1050,8 @@ steps open the status card or the products block on its tab, the QC chip its pop
   - the "Backlog" tab: "Thêm ý tưởng", "Nhập file JSON/CSV" (a file needs no day column; the preview's
     "Thêm vào Backlog" adds every idea, skipping topics already in the plan), a search and a pain-group
     filter, and the ideas as cards with "Xếp vào ngày…" (a full day cannot be picked).
-- **Video editor** idea card: a video made from a plan idea shows "Theo kế hoạch 30 ngày, ngày N" (or "Backlog")
-  with its pain group, pain and hook under the title.
+- **Video editor** idea line: a video made from a plan idea shows "Theo kế hoạch 30 ngày, ngày N" (or "Backlog")
+  with its pain group, hook and pain on one line of the context card under the header.
 - **Cài đặt › Máy render** (`/settings/render-nodes`): a switch "Render và cảnh động chạy trên máy render" with what
   it changes, a warning when it is on and no machine is running (with the number of jobs waiting); the machines with
   "Đang chạy"/"Đang tắt" and when each was last seen, "Xoá" (confirmed); "Thêm máy" takes a name and shows the
@@ -1077,7 +1125,8 @@ steps open the status card or the products block on its tab, the QC chip its pop
     Page", then "Quy trình / Bảng" (the member's choice is kept in the browser; the table is the
     default), "Nhập / Xuất ▾" ("Nhập file (Lấy link hàng loạt)", "Xuất file Custom Link (Excel)" and "Nhập kết quả Shopee",
     both greyed until a group is chosen, then "Xuất danh sách (CSV)") and "Thêm sản phẩm". Under it the search,
-    the platform filter and a progress line ("38 / 50 sẵn sàng dùng trong bình luận", "còn 12 món chưa có link") with a
+    the platform filter and a progress line ("38 / 50 sẵn sàng dùng trong bình luận", then what keeps the rest out:
+    "còn 8 món chưa có link, còn 4 món chưa duyệt", or "tất cả đã sẵn sàng") with a
     bar. **Board:** four columns, each with its count and a hint: "1 · Cần điền" (drafts short on stars or sales, filled
     in on the card itself), "2 · Chờ duyệt" (with "Duyệt tất cả (N)"), "3 · Cần link" (approved Shopee products with no
     affiliate link, outlined in yellow, with "Xuất file Custom Link (N)", the group's approved products I added, and
@@ -1087,12 +1136,23 @@ steps open the status card or the products block on its tab, the QC chip its pop
     sàng". A column shows 5 cards, then "Xem thêm N món"; an empty one says "✓ Đã sạch". A card has the picture (a
     placeholder without one), the name in bold on two lines, commission per order with rating and sales, problems in
     yellow, shop (with who added it when a teammate did, and the group when all groups show) and the row actions
-    ("Sửa" as an icon, "Duyệt" / "Bỏ duyệt", "Xoá" as an icon). **Table** ("Bảng"): tabs "Tất cả", "Cần điền sao, lượt
-    bán", "Chờ duyệt", "Đã duyệt" with counts and a "Chưa có link (N)" tick, products ranked by expected commission per
-    order, each row with its picture, name in bold on two lines, shop and type, its platform tag ("Tìm qua API" for
-    those Shopee's search found), its group when all groups show, "Người thêm: <tên>" ("bạn" for the member's own; its
+    ("Sửa" as an icon, "Duyệt" / "Bỏ duyệt", "Xoá" as an icon). **Table** ("Bảng"): tabs "Tất cả", "Cần điền thông
+    tin", "Chờ duyệt", "Đã duyệt" with counts of everything the filters match, a "Chưa có link (N)" tick, a "Sắp xếp"
+    select (the "Sao / đã bán" and "Hoa hồng ước tính" headers order too) and "Duyệt tất cả món đã có link (N)" with a
+    confirmation; products ranked by expected commission per order, 20 a page (5, 10, 50 or 100 chosen under the table once more than 5 match, kept in
+    the browser), a skeleton on the first read and the top of the table in view after a page change. A header's right edge
+    drags its column's width (an orange line; not the checkboxes or the row actions), kept in the browser, with "Đặt lại
+    độ rộng cột" once changed; the defaults fit a 1366px window and a wider one leaves its spare width before the actions
+    ([decision](decisions/2026-11-30-product-column-widths.md)). A product's picture
+    is 56px, rounded, loaded lazily, opening large on a press (the bag icon when it has none or does not show);
+    "Sửa" uploads one or takes a link. Each row with its
+    picture, name in bold on two lines, shop and type (and its group when all groups show), its platform tag, "Từ sheet"
+    on a row of the member's Google Sheet or "Tìm qua API" on a Shopee item with no saved link (as Shopee's search lists
+    them; a file's rows have neither), "Kiểm tra loại shop" when the name says Mall and the type does not, the note under
+    the shop, "Người thêm: <tên>" ("bạn" for the member's own; its
     tooltip says that saved link goes in the comment of a Page without its own Shopee account) and how many videos
-    carry it; rating and sales, commission per order with its rate and price, status and "Link" ("Có link" with a copy
+    carry it, with a tag per kind made from it ("Video: nháp", "Bài ảnh: đã đăng"; the furthest state) that opens the one
+    there is, or a list of them, newest first with state and made time, when there are more; rating and sales, commission per order with its rate and price, status and "Link" ("Có link" with a copy
     button, or yellow "Chưa có link"), with the same row actions.
     Only the member who made a group adds products to it ([decision](decisions/2026-11-25-group-owner-adds-products.md)):
     "Thêm sản phẩm" and "Nhập file" are disabled, with the reason on hover, in a group of someone else, and the drawer below
@@ -1109,9 +1169,11 @@ steps open the status card or the products block on its tab, the QC chip its pop
     a "Lấy lại thông tin" button. A Shopee draft whose stars or sales are under the rule links its Shopee
     page and takes shop type, stars and sales on the row itself ("Lưu"; the same save as "Sửa"), so it can
     be approved without opening "Sửa" for each one: empty for one nobody has read (a row of the file, or
-    a link, with no App ID in the team, which it says), else holding what the product has. "Sửa", "Xoá", "Duyệt", "Bỏ duyệt". Rows ticked in their checkbox (only those the filters show) can be approved together with
-    "Duyệt đã chọn" (those not meeting the rules stay drafts and are counted in the message), deleted
-    together with "Xoá đã chọn", after a confirmation, or cleared with "Bỏ chọn". A row that fails the rules shows why,
+    a link, with no App ID in the team, which it says), else holding what the product has. "Sửa", "Xoá", "Duyệt", "Bỏ duyệt". Rows ticked in their checkbox (on the page shown; another page or filter starts
+    with none) can be approved together with "Duyệt đã chọn" (those not meeting the rules stay drafts and are counted in
+    the message), deleted together with "Xoá đã chọn", after a confirmation (only my own; a teammate's are kept and
+    counted), or cleared with "Bỏ chọn". With the whole page ticked, a banner offers "Chọn tất cả N món khớp bộ lọc";
+    deleting those asks for the number from 20. A row that fails the rules shows why,
     in yellow;
   - "Video đã đăng" also filters by product ("Lọc theo sản phẩm", "Mọi sản phẩm"): the products
     attached to at least one video, each with how many, most used first; picking one shows only the
@@ -1266,7 +1328,9 @@ steps open the status card or the products block on its tab, the QC chip its pop
       bar of the characters used against 90 % of its free tier, red once reached, and "used / limit ký tự" in Vietnamese
       number format. With a
       key, a service's voices join the "Giọng" picker; a service whose voices cannot
-      be listed is named in yellow under the picker, a missing or rejected key with a link "Mở AI và nguồn tư liệu".
+      be listed is named in yellow under the picker, a missing or rejected key with a link "Mở AI và nguồn tư liệu";
+      on a video with narration it is one yellow line at the top of its scenes instead of one under every scene's
+      own picker (2026-11-28).
     - **Ảnh AI**: first "Nguồn ảnh AI mặc định" ("Cloudflare (miễn phí)" | "Gemini (tốn phí)"), which every "Tạo ảnh
       AI" button uses, with one line saying which is in use and whether it costs (when nobody chose one, that the app
       follows the server's setting), and "Phong cách ảnh AI" (the text added after every scene's prompt, "Lưu phong
@@ -1387,7 +1451,7 @@ Phones (below 992 px wide; built):
   with the member's name and account menu (Đổi mật khẩu, Sửa tên, Đăng xuất) at its foot. The page
   beside it has no maximum width: on a large screen tables and cards fill the window, and only
   paragraphs of grey explanation stop at about 820 px so they stay readable. On a video's page the sidebar folds to
-  a 56 px rail of icons (each a link, its name in a tooltip), with "Mở rộng menu" on top to widen it and "Thu gọn
+  a 56 px rail of icons (each a link, its name in a tooltip; a short line stands where a group's name was), with "Mở rộng menu" on top to widen it and "Thu gọn
   menu" to fold it back (widened, it stays so until folded or the page is reloaded). A menu hidden with "Ẩn menu"
   elsewhere is the rail here too.
 - In the video editor the actions wrap under the title in the fixed header, the tab panel is the drawer, and each
@@ -1442,10 +1506,10 @@ with named presets a video can switch (its "Thiết lập" tab, defaults on Cài
     words aqua on their own larger line, dark outline, cyan glow, no box) and a phrase clears for the next; it replaces the
     content scenes' text (not the title's or the last scene's);
   - PC Shopee's compact text ([decision](decisions/2026-11-27-pc-text-tiers.md)), chosen on Thiết lập › Chữ & phụ đề and set for
-    a new PC Shopee video: the title in three tiers (a 56 px small line, a 110 px main line in the look's marked colour, a
-    72 px sub line, an optional orange "-50%" label tilted at the top right), at most 22% of the frame's height, centred 22%
-    down, no box; a content scene's text in two (an orange numbered circle with a 88 px main line, then a 60 px sub line),
-    at most 15% of the height, in the 62–78% zone or the 14–30% one when the scene is "Trên"; looks Neon game, Halftone tím
+    a new PC Shopee video: the title in three tiers (a 52 px small line, a 104 px main line in the look's marked colour, a
+    64 px sub line, an optional orange "-50%" label tilted at the top right), at most 22% of the frame's height, starting
+    290 px down, no box; a content scene's text in two (an orange numbered circle with a 80 px main line, then a 54 px sub line),
+    at most 15% of the height, starting 290 px down, or in the lower zone (centred 68% down) when the scene is "Dưới"; looks Neon game, Thương hiệu, the five title presets ([decision](decisions/2026-11-27-title-presets.md)),
     and Thương hiệu ([decision](decisions/2026-11-27-pc-text-styles.md)). The last scene keeps its text box;
   - keywords marked `*...*` are drawn in red (`#E10600`);
   - long text wraps and shrinks, and is rejected only if it still does not fit: the title starts
@@ -1454,9 +1518,19 @@ with named presets a video can switch (its "Thiết lập" tab, defaults on Cài
 - **Body scenes:**
   - one item per scene, 3–5 seconds each (the renderer accepts any length of 1 s or more);
   - the item name plus one benefit line, separated by a manual line break;
-  - text box in the lower third, with its bottom edge at y = 1440, clear of the food and of the
-    platforms' caption and button area; a member may drag it elsewhere inside the safe zone (see
-    "Vị trí chữ" above).
+  - text box at the top, starting 290 px down, clear of the apps' top bar; a member may drag it elsewhere inside the
+    safe zone (see "Vị trí chữ" above).
+- A card ("Thẻ") or a square inset photo reaching up to the text's place sends that scene's text to the bottom, unless
+  a member placed it. A full-width inset goes under the text instead and never moves it.
+- **Vùng an toàn** ([decision](decisions/2026-11-28-safe-layout.md); the numbers are in
+  [reels_render/layout.py](../worker/src/reels_render/layout.py)), the same for every video and group:
+  - "TikTok, Facebook" (default): text between x 65 and 1015, from y 290; captions end at y 1530; no text goes lower.
+  - "Mọi nền tảng" (also Shorts, Instagram, ads): x 65–888, from y 290; captions end at y 1248.
+  - A text nobody placed (title or scene) starts at y 290, centred across (moved left only when the right edge asks);
+    captions are at most 696 px wide in the middle; the logo's ring is 120 px in the top right corner, over the text
+    (y 160–280, its right side on the zone's: x 895 or 768), unless the video moves it, anywhere from y 120 down
+    ([decision](decisions/2026-11-28-logo-top-corner.md)).
+  - Sizes, fonts and styles are each video's and its topic group's own.
 - **Motion:** every scene zooms in linearly around the centre, from 1.00 to 1.12. Scenes are
   joined by a 0.4 s crossfade centred on the boundary, so the total length equals the summed
   scene seconds.
@@ -1566,8 +1640,9 @@ relied on (samples in the PR that added them).
   đọc", which compresses the music under the narration (a sidechain, about a quarter of its level).
   Changing the voice or speed makes the narration again on the next render.
 - **Captions (phụ đề theo giọng đọc):** content scenes with narration only, never the title scene.
-  White bold 58 px text on a rounded black box at 67%, at most two lines and four words, centred
-  just above the scene's text box (or with its bottom at y = 1440 when the scene has none).
+  White bold 58 px text on a rounded black box at 67%, at most two lines and four words, at most 696 px wide, centred,
+  its bottom on the captions' floor (y 1530, or 1248 on "Mọi nền tảng"; [decision](decisions/2026-11-28-safe-layout.md)). When the scene's text
+  is still on screen where the caption would land, the caption goes just over it.
   "Từng cụm" shows each phrase while it is read; "Từng từ" also lights the word being read in
   yellow. Phrases break after punctuation. The timing is an estimate spread over the narration by
   letters, not ElevenLabs' timestamps, so it can run slightly ahead or behind.
@@ -1579,8 +1654,16 @@ A third kind, outside the two below and never a group's "Kiểu video": a finish
 an optional idea of the group that has no video yet, title, caption, hashtags, a drop zone and a progress bar) and on every
 plan idea without a video (the group and idea fixed). The list tags it "MP4 tải lên" and filters by "Kiểu video". Its page
 shows the MP4's player, "1080×1920 · 27,4s · có tiếng", "Tải lên bởi … · dd/mm hh:mm", the sender's note and "Thay MP4"
-(until it is posted) in place of the scenes; it has no render, "Kiểu video", voice, music, text or template, no "Thiết lập"
-tab, and "Đăng bài" is the same as for any video, behind the same "Duyệt".
+(until it is posted) in place of the scenes; it has no "Kiểu video", voice or template and no "Thiết lập" tab, and "Đăng
+bài" is the same as for any video, behind the same "Duyệt". The player
+([UploadStage](../web/src/components/video/UploadStage.tsx)) has "Xem trước" (the sent file with each text over it for
+its seconds, dragged into place) and "Bản đã xuất". Beside it
+([UploadEdit](../web/src/components/video/UploadEdit.tsx), never in view mode): "Chữ trên video" (rows of text, "Trên /
+Giữa / Dưới" or "Đã kéo", "Từ giây", "Tắt sau" (3s for a new text, empty: to the end), "Thêm chữ"), "Thiết lập chữ" (the
+title scene's box style, colours, size, case, font and "Vùng an toàn"), "Nhạc nền" (the music panel, plus "Phát bài nhạc
+từ giây") and, stuck at the foot, "Xuất video", enabled only with a change not yet exported; "Đang xuất video…" while its
+job runs
+([decision](decisions/2026-11-30-upload-text-music.md)).
 
 ### Video Modes ("Kiểu video")
 
@@ -1620,12 +1703,14 @@ with it. A card shown part by part ("Hiện dần") grows down on the phone as i
 stay hidden, nothing faded in ahead. Its name in lists is "Thẻ".
 
 **Ảnh chèn** (only a "Video xuyên suốt"; a slide video has none, its scene's photo already fills the frame;
-2026-11-12): a square photo with rounded corners and no border, "Cỡ ảnh" 30–45% of the frame's height on each side
-(32% by default), so always narrower than the video and the backdrop shows on both sides; centred across, cut to fill,
-never stretched. Turned on, it lands flush with the bottom edge at 32% and shows with the scene's narration until the
-next scene; its start and length can be typed in "Chỉnh cảnh". It sits under the scene's text, captions and the other
-layers; the text gets no shade of its own, so a box style keeps it readable over a busy photo. One photo layer per
-scene.
+[2026-11-29](decisions/2026-11-29-inset-full-width.md)): the scene's photo across the frame, under its text, with the
+margin above it equal to the one below it (86 px by default; a low photo gets wider, still equal, margins). A square or
+wide photo shows whole; one a little taller than the room is cut top and bottom (at most a fifth), where "Vị trí cắt"
+says; a taller one is shrunk whole and centred. Square corners at full width, rounded when narrower. A longer text
+moves it down by itself; dragged by hand it stays put. It may reach the platforms' caption area at the bottom. It
+shows with the scene's narration until the next scene, under the text, captions and the other layers; one photo layer
+per scene. The last content scene is no different ([2026-11-29](decisions/2026-11-29-inset-on-last-scene.md)).
+**Insets made before** keep the square: rounded, "Cỡ ảnh" 30–45% of the frame's height on each side, centred across.
 
 A content scene's card on a "Video xuyên suốt" is laid out as a slide video's scene (2026-11-16; a 150 px grid from
 2026-11-12 until then): on the left the 182 × 324 preview (the backdrop playing, the inset photo over it, the scene's
@@ -1634,27 +1719,34 @@ as the preview, its label on two lines, always there, with or without an inset);
 picture tools in the same 222 px column as a slide video's scene ("Lấy ảnh", "Tìm ảnh", "Tạo mới"), while the inset
 shows the scene's photo (or on an older scene's "Ảnh món"), with "Chỉnh khung" and "Sửa ảnh" under it; on the right
 the text, narration, "Số giây", "Bắt đầu từ giây", "Từ khóa tìm ảnh" and "Prompt ảnh AI", with a small yellow "Chữ
-đang đè lên ảnh chèn" when the saved text box covers part of the inset (never blocking), then the **"Ảnh chèn"**
+đang đè lên ảnh chèn" when the saved text box covers part of a square inset or one placed by hand (never blocking), then the **"Ảnh chèn"**
 block under them. A card narrower than 700 px puts the fields under the picture, and narrower than 440 px the tools
 under the preview, as on a slide video's scene.
 
-The block is its title and a switch on one row. Off, one line, "Đang tắt. Bật để chèn ảnh của cảnh.". On: the "Cỡ ảnh"
-slider (30–45, step 1, "Cỡ ảnh: 32% (hẹp hơn video)" under it, the preview resizing while it is dragged and keeping
-the edge it is flush with), nothing else. The inset always shows the scene's photo, so changing the scene's photo with
-the left column's tools changes it too; the block has no picture buttons of its own. An inset an older edit gave a
-photo of its own keeps rendering it, with "Đang dùng ảnh riêng chọn từ trước." and "Dùng ảnh của cảnh" in the block.
-Turning the switch off asks first only for such an inset (its own photo is lost); turned on again while the card is
-open, the inset comes back with the size and place it had. The Trên / Giữa / Dưới buttons are gone.
+The block is its title and a switch on one row. Off, one line, "Đang tắt. Bật để chèn ảnh của cảnh.". On, for a
+full-width inset: "Cỡ ảnh: 100% (full ngang)" with a "Full ngang" button and its slider (30–100); "Khung ảnh"
+("Tự động (cắt theo vùng trống)" / "Không cắt"); only while the photo is really cut, "Vị trí cắt" (a "Trên … Dưới"
+slider) and "Chỉnh khung" (a window with the whole photo and the kept part as a frame dragged up and down, or by the
+arrow keys; "Lưu" / "Huỷ"); "Lề trên/dưới" (px, saved on leaving the field), which becomes "Mép trên" with "Vị trí
+gốc" once placed by hand; and a line saying which of the two it is. Sliders move the preview while they are dragged.
+For a square: the "Cỡ ảnh" slider (30–45, "Cỡ ảnh: 32% (hẹp hơn video)"), then "Dùng bố cục full ngang". The inset always shows the scene's photo, so changing
+the scene's photo with the left column's tools changes it too; the block has no picture buttons of its own. An inset an
+older edit gave a photo of its own keeps rendering it, with "Đang dùng ảnh riêng chọn từ trước." and "Dùng ảnh của
+cảnh" in the block. Turning the switch off asks first only for such an inset (its own photo is lost); turned on again
+while the card is open, the inset comes back with the layout, size and place it had. The Trên / Giữa / Dưới buttons are
+gone. "Thiết lập" › "Hình ảnh" (and "Thiết lập mặc định", its own card) has "Cỡ ảnh chèn" and "Lề trên/dưới ảnh chèn"
+for the scenes that set none of their own.
 
 The button opens one window, titled "Vị trí chữ & ảnh chèn" ("Vị trí chữ" without an inset), with two tabs, **Chữ**
 and **Ảnh chèn** (only Chữ without an inset), opening on Chữ, and "Bấm vào chữ hoặc ảnh chèn rồi kéo lên xuống (hoặc
 dùng phím mũi tên); luôn ở giữa theo chiều ngang." Over a 9:16 frame drawn as the render lays it, the open tab's one is
 dragged up and down (mouse, touch, or the up and down arrow keys, 10 px a press): `ns-resize` cursor, dashed outline
 and ⇅ beside it; the other is dimmed (opacity 0.55) with a thin white dashed outline, and pressing it opens its tab and
-drags it. The text stays inside the safe zone (y 220–1440, as on the title scene, darkened outside it on the Chữ tab);
-the inset goes from flush with the top edge to flush with the bottom edge, with no extra margin. "Vị trí gốc" puts the
-open tab's one back (the inset flush with the bottom edge, the text unplaced), "Lưu" saves both and closes, ✕ drops
-what was not saved. The title scene and slide videos keep "Vị trí chữ" on the picture, as before.
+drags it. The text stays inside the video's safe zone (darkened above and below it on the Chữ tab). A full-width inset
+follows the text as it is dragged; dragged itself, it is placed by hand (and shrinks or is cut if dragged too low). A
+square goes from flush with the top edge to flush with the bottom edge. "Vị trí gốc" puts the open tab's one back (the
+inset under the text again, or the square flush with the bottom edge; the text unplaced), "Lưu" saves both and closes,
+✕ drops what was not saved. The title scene and slide videos keep "Vị trí chữ" on the picture, as before.
 
 Every preview clip in a scene card and its windows is muted from the moment it is made (the `muted` attribute written,
 not only the property), so editing never plays a clip's sound; the clip player with controls starts muted and plays
@@ -1778,7 +1870,7 @@ Where something is edited, its history is shown there, not on a page of its own
 
 - **Under the group's name**, after "N video, N prompt đã sửa": "<member> sửa <part> lúc dd/mm/yyyy hh:mm" (Vietnam
   time), a link that opens the group's whole history, each entry naming the parts it changed.
-- **"Lịch sử" on each card** (every prompt, Từ cấm, Gợi ý tìm ảnh, Giọng mặc định của nhóm, Kiểu video của nhóm, Chữ & phụ đề của nhóm, Prompt
+- **"Lịch sử" on each card** (every prompt, Từ cấm, Gợi ý tìm ảnh, Giọng mặc định của nhóm, Kiểu video của nhóm, Chuyển động & âm thanh của nhóm, Chữ & phụ đề của nhóm, Prompt
   kế hoạch) opens a
   drawer on the right, newest first. Each entry: its action as a tag (Tạo green, Sửa blue, Xoá red, Khôi phục gold),
   the member, the time, "qua Claude" or "tự động" when it did not come from the web, and "Đang dùng" on the latest.
@@ -1805,6 +1897,9 @@ page's "⋯" menu too), "Tạo bản TikTok" (a Facebook video), and, for the
 maker only, "Chuyển sang nhóm khác" and "Xóa video" (red, after a divider; both off while a job runs). The maker of
 the group a teammate's video sits in sees "Chuyển về nhóm của <tên>" instead, which lists only groups made by the
 video's maker (the video page's "⋯" menu has the same item).
+A posted video may be deleted ([decision](decisions/2026-12-01-delete-posted-videos.md)): the confirmation opens
+with a warning that the app loses the posts' view numbers, comments and affiliate links, and a scheduled Facebook post
+is said not to be cancelled ("Hủy hẹn" first). In bulk, one posted video in the choice asks to type the number.
 
 "Nhân bản xáo cảnh" opens a drawer: "Số bản" (1–20, "Tối đa X bản khác nhau" beside it), "Giữ cố định cảnh cuối", "Ghim cảnh khác" (a folded
 list of the content scenes, each a checkbox; shown from 3 scenes; a pinned scene has a pin in the preview),

@@ -11,7 +11,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from PIL import Image, ImageOps
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import sessionmaker
@@ -19,6 +19,7 @@ from sqlalchemy.orm import sessionmaker
 from reels_render import RenderError, render_video
 from reels_render.errors import FFmpegError
 from reels_render.ffmpeg import audio_seconds, find_tools, probe
+from reels_render.finish import Overlay, finish_mp4
 from reels_render.script import parse_script
 
 from . import (
@@ -54,11 +55,14 @@ from . import (
     review,
     revise,
     rework,
+    script_split,
     service_usage,
     slot_comments,
     source_keys,
     text_looks,
+    tiktok,
     tiktok_publish,
+    upload_mp4,
     youtube_connections,
     youtube_publish,
 )
@@ -71,6 +75,7 @@ from .claude import (
     generate_script,
 )
 from .clips import ClipError, frame_at
+from .errors import ApiError
 from .facebook import FacebookError
 from .frames import jpeg_bytes
 from .imagegen import ImageGenError, generate_image
@@ -102,6 +107,7 @@ from .videos import (
     drawn_layers,
     drop_original,
     half_layer,
+    inset_fields,
     is_backdrop,
     is_card_layer,
     is_half_layer,
@@ -123,6 +129,7 @@ from .videos import (
     text_position,
     title_of,
     title_poster_second,
+    upload_edits,
 )
 from .videos import content_types as team_content_types
 
@@ -176,6 +183,8 @@ def run_job(
                 run_plan_job(db, job, call)
             elif job.kind == text_looks.JOB_KIND:
                 run_text_look_job(db, job, call)
+            elif job.kind == script_split.JOB_KIND:
+                run_script_split_job(db, job, call)
             elif job.kind == "article_caption":
                 run_article_caption_job(db, job, call)
             elif job.kind == slot_comments.JOB_KIND:
@@ -557,6 +566,22 @@ def run_text_look_job(db: DbSession, job: Job, call: Callable[[str, str], str] |
     db.commit()
 
 
+def run_script_split_job(db: DbSession, job: Job, call: Callable[[str, str], str] | None) -> None:
+    """ "Chia cảnh từ lời đọc" of an imported raw transcript: the two boxes it fills are kept on the job for the create
+    dialog; no video is made."""
+    topic = db.get(KnowledgeTopic, job.knowledge_topic_id)
+    if topic is None:
+        raise JobFailure("Nhóm chủ đề đã bị xoá")
+    call, count_call = _llm(db, job, call)
+    try:
+        result = script_split.generate(topic, job.params["text"], f"job {job.id}", count_call, call)
+    except ClaudeError as err:
+        raise JobFailure(err.message, err.detail) from None
+    job = db.get(Job, job.id, populate_existing=True)
+    job.params = {**job.params, "result": result}
+    db.commit()
+
+
 def run_article_caption_job(db: DbSession, job: Job, call: Callable[[str, str], str] | None) -> None:
     """ "AI viết" on an article: its caption and hashtags, replacing what was there (the member asked for it, and the
     article cannot be edited while the job is queued or running)."""
@@ -815,6 +840,9 @@ def run_voice_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
 
 def run_render_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
     video = db.get(Video, job.video_id)
+    if upload_mp4.is_upload(video):
+        run_upload_export(db, job, storage, video)
+        return
     title, scenes = split_scenes(db, video)
     if title is None or not scenes:
         raise JobFailure("Video chưa có kịch bản đủ để render")
@@ -894,7 +922,7 @@ def run_render_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
 
         def layer_data(layer, scene: Scene, index: int) -> list[dict]:
             """The layer as the render script reads it; a card shown part by part is laid once per part."""
-            fields = layer_fields(layer)
+            fields = layer_fields(layer) | inset_fields(video, scene, layer)
             if layer.kind == "photo":
                 # A photo layer ("Ảnh món") shows its scene's own photo, which the checks make sure there is; a
                 # half-frame photo ("Ảnh chèn nửa khung") or a card ("Thẻ") its own.
@@ -921,6 +949,8 @@ def run_render_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
             options = replace(options, clip_loop=True)
         if any("text_hold_sec" in item for item in [data["title"], *data["scenes"]]):
             options = replace(options, text_hold=True)
+        if any("inset_layout" in layer for item in data["scenes"] for layer in item.get("layers", [])):
+            options = replace(options, inset_layout=True)
         music = _checked_music(video, storage, folder)
         if render_nodes.enabled(db):
             # The heavy part runs on a member's render machine; the api finishes the job with save_render.
@@ -961,6 +991,46 @@ def run_render_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def run_upload_export(db: DbSession, job: Job, storage: DirectoryStorage, video: Video) -> None:
+    """ "Xuất video" of an "MP4 tải lên": the sent file with its texts and music, or the sent file itself once both are
+    removed. It runs here, never on a render machine: one pass over one short file."""
+    source_key = (video.source_mp4 or {}).get("storage_key")
+    if not source_key or not storage.exists(source_key):
+        raise JobFailure("Không thấy file MP4 gốc trong storage, hãy bấm “Thay MP4” để tải lên lại")
+    folder = work_dir(job.id)
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    try:
+        signature = render_signature(video, None, [])
+        edits = upload_edits(video)
+        source = storage.copy_to(source_key, folder / "source.mp4")
+        output = folder / "video.mp4" if edits else None
+        started = time.monotonic()
+        if output is not None:
+            music = _checked_music(video, storage, folder)
+            try:
+                finish_mp4(
+                    source,
+                    output,
+                    folder,
+                    [Overlay(**item) for item in edits.get("texts", [])],
+                    options=render_options(video),
+                    music=music,
+                    music_volume=video.music_volume / 100,
+                    music_start=video.music_start,
+                )
+            except FFmpegError as err:
+                raise JobFailure("FFmpeg lỗi khi ghép chữ và nhạc", err.stderr_tail) from None
+            except RenderError as err:
+                raise JobFailure(str(err)) from None
+        try:
+            upload_mp4.save_export(db, storage, video, output, source, time.monotonic() - started, signature)
+        except ApiError as err:
+            raise JobFailure(err.message) from None
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def save_render(
     db: DbSession,
     storage: DirectoryStorage,
@@ -979,10 +1049,9 @@ def save_render(
     old = video.mp4_key
     video.mp4_key, video.mp4_seconds, video.render_seconds = key, seconds, round(elapsed, 1)
     video.rendered_signature, video.rendered_at = signature, now()
-    if effective(video)["title_layout"] == "three_tier":
-        # PC Shopee's compact title: the thumbnail is drawn again with each render, so a video whose title layout was
-        # chosen before the thumbnail followed it is brought up to date.
-        refresh_thumbnail(db, storage, video, split_scenes(db, video)[0])
+    # The thumbnail is drawn again with each render, so a video made before a change of the title's layout or of the
+    # places text goes to (reels_render.layout) is brought up to date.
+    refresh_thumbnail(db, storage, video, split_scenes(db, video)[0])
     db.commit()
     # The old MP4 stays playable until the new one is committed.
     if old and old != key:
@@ -1242,7 +1311,8 @@ def queue_tiktok_posts(db: DbSession) -> None:
     """Send each video whose Facebook post has reached its slot to TikTok: a draft into the Page owner's TikTok inbox,
     or a public post when the Page's mode is "direct". TikTok has no scheduled time, so this round, which runs about
     once a minute, is the clock. Only a reel that is scheduled or out counts (a pending one is not yet on Facebook, a
-    cancelled one was stopped), once per video, and only through a TikTok account of the Page's owner."""
+    cancelled one was stopped), once per video, and only through a TikTok account of the Page's owner. A post TikTok
+    took and "Kiểm tra" later found failed counts too: its member decides whether to send it again."""
     due = db.scalars(
         select(Publication).where(
             Publication.video_id.is_not(None),
@@ -1264,15 +1334,22 @@ def queue_tiktok_posts(db: DbSession) -> None:
         if active_job(db, video.id) is not None:
             continue  # the next round tries again
         already = db.scalar(
-            select(Publication.id).where(
+            select(Publication.id)
+            .where(
                 Publication.video_id == video.id,
                 Publication.platform == "tiktok",
-                Publication.status.in_(("pending", "scheduled", "published")),
+                or_(
+                    Publication.status.in_(("pending", "scheduled", "published")),
+                    and_(Publication.status == "cancelled", Publication.published_at.is_not(None)),
+                ),
             )
+            .limit(1)
         )
         if already is not None:
             continue
         mode = page.tiktok_auto_mode or "draft"
+        if mode == "draft" and _tiktok_inbox_full(db, account.id):
+            continue  # its member was told to empty the inbox; more drafts would only be refused again
         try:
             with db.begin_nested():
                 made = Publication(
@@ -1298,6 +1375,34 @@ def queue_tiktok_posts(db: DbSession) -> None:
         except IntegrityError:
             continue
         log.info("Queued a TikTok %s post of video %s for Page %s", mode, video.id, page.name)
+
+
+def _tiktok_inbox_full(db: DbSession, account_id: int) -> bool:
+    """TikTok refused a draft of this account for its full inbox in the last TIKTOK_SWEEP_WINDOW, and no draft got
+    through since (the member emptied the inbox and pressed "Thử lại"): the sweep sends it no draft meanwhile."""
+    of_account = select(Publication.id).where(Publication.affiliate_account_id == account_id)
+    refused = db.scalar(
+        select(func.max(Job.finished_at)).where(
+            Job.kind == "tiktok_publish",
+            Job.status == "failed",
+            Job.error == tiktok.INBOX_FULL,
+            Job.finished_at >= now() - TIKTOK_SWEEP_WINDOW,
+            Job.publication_id.in_(of_account),
+        )
+    )
+    if refused is None:
+        return False
+    sent = db.scalar(
+        select(
+            exists().where(
+                Job.kind == "tiktok_publish",
+                Job.status == "done",
+                Job.finished_at > refused,
+                Job.publication_id.in_(of_account),
+            )
+        )
+    )
+    return not sent
 
 
 def queue_instagram_auto_posts(db: DbSession) -> None:

@@ -39,6 +39,7 @@ import {
   Segmented,
   Space,
   Spin,
+  Tag,
   Tooltip,
   Typography,
 } from "antd";
@@ -67,6 +68,7 @@ import AutoSaveField, { useEditor } from "./AutoSaveField";
 import GroupMediaPicker from "./GroupMediaPicker";
 import MediaLibraryPicker from "./MediaLibraryPicker";
 import { CardFold } from "./CardPanel";
+import SceneWarnings from "./SceneWarnings";
 import ClipBlurModal from "./ClipBlurModal";
 import ImageEditModal from "./ImageEditModal";
 import ImageProviderMenu from "./ImageProviderMenu";
@@ -236,6 +238,8 @@ function SceneVoicePicker({ scene }: { scene: SceneData }) {
       <VoicePicker
         values={{ voice_id: scene.voice_id ?? "" }}
         unset="Theo video"
+        // The voice service's problems (a key that cannot read) are the video's: shown once at its top.
+        hideProblems
         disabled={editor.locked || editor.readOnly}
         onChange={(changes) => void choose(changes.voice_id ?? "")}
       />
@@ -272,44 +276,32 @@ export function ScenePromptField({ scene }: { scene: SceneData }) {
   );
 }
 
-/** What blocks the scene's render, then what only warns; `fix` gives a reason its button, when it has one. */
+/** What blocks the scene's render, one red line each, then what only warns, gathered in one box (SceneWarnings);
+ * `fix` gives a reason its button, when it has one. */
 export function SceneIssues({ scene, fix }: { scene: SceneData; fix?: (issue: SceneIssue) => React.ReactNode }) {
-  if (fix && scene.issues) {
-    return scene.issues.map((issue) => (
-      <Alert
-        key={issue.level + issue.message}
-        type={issue.level === "blocking" ? "error" : "warning"}
-        showIcon
-        title={issue.message}
-        action={fix(issue)}
-        style={{ padding: "4px 10px" }}
-        data-testid={issue.level === "blocking" ? "scene-blocking" : "scene-warning"}
-      />
-    ));
-  }
+  // An api older than the page sends only the strings: they show the same way, without a field.
+  const issues: SceneIssue[] = scene.issues ?? [
+    ...scene.blocking.map((message) => ({ message, field: "", level: "blocking" as const })),
+    ...scene.warnings.map((message) => ({ message, field: "", level: "warning" as const })),
+  ];
+  const warnings = issues.filter((issue) => issue.level === "warning");
   return (
     <>
-      {/* One line each, so the card stays short. */}
-      {scene.blocking.map((reason) => (
-        <Alert
-          key={reason}
-          type="error"
-          showIcon
-          title={reason}
-          style={{ padding: "4px 10px" }}
-          data-testid="scene-blocking"
-        />
-      ))}
-      {scene.warnings.map((warning) => (
-        <Alert
-          key={warning}
-          type="warning"
-          showIcon
-          title={warning}
-          style={{ padding: "4px 10px" }}
-          data-testid="scene-warning"
-        />
-      ))}
+      {issues
+        .filter((issue) => issue.level === "blocking")
+        .map((issue) => (
+          <Alert
+            key={issue.message}
+            type="error"
+            showIcon
+            title={issue.message}
+            action={fix?.(issue)}
+            style={{ padding: "4px 10px" }}
+            data-testid="scene-blocking"
+          />
+        ))}
+      {/* Mounted with its first warning, so it starts open or folded by how many there are then. */}
+      {warnings.length > 0 && <SceneWarnings issues={warnings} fix={fix} />}
     </>
   );
 }
@@ -317,6 +309,8 @@ export function SceneIssues({ scene, fix }: { scene: SceneData; fix?: (issue: Sc
 export default function SceneCard({
   scene,
   label,
+  badge,
+  voiceTag,
   voiceEnabled,
   expanded,
   onToggle,
@@ -331,6 +325,10 @@ export default function SceneCard({
 }: {
   scene: SceneData;
   label: string;
+  /** The scene's place, drawn on its thumbnail. */
+  badge?: string;
+  /** Says the scene reads an uploaded MP3, shown when others read the voice service. */
+  voiceTag?: boolean;
   voiceEnabled: boolean;
   /** "Video xuyên suốt": the title scene's picture is the backdrop of every scene; a content scene's own photo
    * shows only as its "Ảnh món". */
@@ -489,6 +487,12 @@ export default function SceneCard({
       }}
       title={
         <Flex align="center" gap={4} style={{ minWidth: 0 }}>
+          {/* The title scene cannot be dragged: the handle's room stays empty, so its row lines up with the rest. */}
+          {scene.is_title && !editor.readOnly && !editor.locked && (
+            <span aria-hidden style={{ padding: "4px 2px", flex: "none", visibility: "hidden" }}>
+              <HolderOutlined />
+            </span>
+          )}
           {reorder && !scene.is_title && (
             <Tooltip title="Kéo để đổi thứ tự">
               <span
@@ -510,7 +514,14 @@ export default function SceneCard({
             </Tooltip>
           )}
           <div style={{ flex: 1, minWidth: 0 }}>
-            <SceneHeader scene={scene} label={label} expanded={expanded} onToggle={onToggle} />
+            <SceneHeader
+              scene={scene}
+              label={label}
+              badge={badge}
+              voiceTag={voiceTag}
+              expanded={expanded}
+              onToggle={onToggle}
+            />
           </div>
         </Flex>
       }
@@ -566,6 +577,7 @@ export default function SceneCard({
               )}
             </Space>
           )}
+          <SceneStatus scene={scene} />
           {onPreview && (
             <Tooltip title="Xem từ cảnh này">
               <Button
@@ -662,23 +674,23 @@ function AdvancedPrompt({ scene }: { scene: SceneData }) {
 function SceneHeader({
   scene,
   label,
+  badge,
+  voiceTag,
   expanded,
   onToggle,
 }: {
   scene: SceneData;
   label: string;
+  /** The scene's place, drawn on its thumbnail: "T" for the title scene, else its number. */
+  badge?: string;
+  /** Says the scene reads an uploaded MP3, shown when others read the voice service. */
+  voiceTag?: boolean;
   expanded: boolean;
   onToggle: () => void;
 }) {
   const summary = scene.text.replaceAll("*", "").replace(/\s+/g, " ").trim();
-  const status =
-    scene.blocking.length > 0 ? (
-      <StatusText tone="danger">{scene.blocking.length} lỗi</StatusText>
-    ) : scene.warnings.length > 0 ? (
-      <StatusText tone="warning">{scene.warnings.length} cảnh báo</StatusText>
-    ) : (
-      <StatusText tone="success">Sẵn sàng</StatusText>
-    );
+  // A scene with nothing written on screen is told apart by what it reads.
+  const spoken = scene.spoken_text.replace(/\s+/g, " ").trim();
   return (
     <Flex
       role="button"
@@ -705,17 +717,17 @@ function SceneHeader({
           transform: `rotate(${expanded ? 90 : 0}deg)`,
         }}
       />
-      {scene.preview_url ? (
-        // eslint-disable-next-line @next/next/no-img-element -- the api draws the preview; next/image adds nothing
-        <img
-          src={scene.preview_url}
-          alt=""
-          loading="lazy"
-          style={{ width: 24, height: 32, objectFit: "cover", borderRadius: 4, flex: "none" }}
-        />
-      ) : (
-        <div style={{ width: 24, height: 32, borderRadius: 4, background: COLORS.selected, flex: "none" }} />
-      )}
+      <span className="scene-thumb">
+        {scene.preview_url && (
+          // eslint-disable-next-line @next/next/no-img-element -- the api draws the preview; next/image adds nothing
+          <img src={scene.preview_url} alt="" loading="lazy" />
+        )}
+        {badge && (
+          <span className="scene-thumb__badge" aria-hidden="true">
+            {badge}
+          </span>
+        )}
+      </span>
       <Typography.Text strong style={{ flex: "none" }}>
         {label}
       </Typography.Text>
@@ -732,11 +744,32 @@ function SceneHeader({
           style={{ flex: 1, minWidth: 0, fontWeight: "normal", fontSize: 13 }}
           data-testid="scene-summary"
         >
-          {summary || "(không có chữ)"}
+          {summary || (spoken ? `Lời đọc: ${spoken}` : "(không có chữ)")}
         </Typography.Text>
       )}
-      <span style={{ flex: "none", fontWeight: "normal", fontSize: 13 }}>{status}</span>
+      {voiceTag && (
+        <Tag color="purple" style={{ flex: "none", marginInlineEnd: 0, fontWeight: "normal" }} data-testid="scene-mp3">
+          MP3 tải lên
+        </Tag>
+      )}
     </Flex>
+  );
+}
+
+/** How the scene stands, at the row's right end: in the same place on every row, whatever buttons the row has. */
+function SceneStatus({ scene }: { scene: SceneData }) {
+  const { blocking, warnings } = scene;
+  const tone = blocking.length > 0 ? "danger" : warnings.length > 0 ? "warning" : "success";
+  return (
+    <span className={`pill pill--${tone}`} data-testid="scene-status">
+      <StatusText tone={tone}>
+        {blocking.length > 0
+          ? `${blocking.length} lỗi`
+          : warnings.length > 0
+            ? `${warnings.length} cảnh báo`
+            : "Sẵn sàng"}
+      </StatusText>
+    </span>
   );
 }
 

@@ -1,86 +1,47 @@
 "use client";
-import ProductActions from "@/components/actions/ProductActions";
 
 import EmptyState from "@/components/EmptyState";
 import FilterSelect from "@/components/FilterSelect";
 import { useMe } from "@/components/MeContext";
-import StatusText from "@/components/StatusText";
-import { api, errorMessage, formatDateTime, type AffiliateOptions, type AffiliateProduct } from "@/lib/api";
+import {
+  api,
+  errorMessage,
+  type AffiliateOptions,
+  type AffiliateProduct,
+  type AffiliateProductFilter,
+  type AffiliateProductPage,
+  type ProductSort,
+  type ProductStatusTab,
+} from "@/lib/api";
+import { useStoredChoice } from "@/lib/storedChoice";
 import { useUrlChoice, useUrlId, useUrlPage } from "@/lib/urlState";
 import {
   AppstoreOutlined,
   BarsOutlined,
-  CheckOutlined,
-  DeleteOutlined,
   DownOutlined,
   DownloadOutlined,
   FacebookFilled,
-  LoadingOutlined,
   PlusOutlined,
   SearchOutlined,
-  ShoppingOutlined,
   SwapOutlined,
+  SyncOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
-import {
-  App,
-  Avatar,
-  Button,
-  Card,
-  Checkbox,
-  Dropdown,
-  Flex,
-  Input,
-  Popconfirm,
-  Progress,
-  Segmented,
-  Space,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from "antd";
-import type { ColumnsType } from "antd/es/table";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { App, Button, Dropdown, Flex, Input, Progress, Segmented, Select, Space, Tooltip, Typography } from "antd";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import AddProductDrawer, { type AddMode } from "./AddProductDrawer";
 import CustomLinkExport from "./CustomLinkExport";
 import CustomLinkImport from "./CustomLinkImport";
+import ProductBoard, { lanesOf } from "./ProductBoard";
 import ProductModal from "./ProductModal";
-import QuickFill, { needsQuickFill } from "./QuickFill";
+import ProductTable, { PRODUCT_DEFAULT_PAGE_SIZE, PRODUCT_PAGE_SIZES } from "./ProductTable";
+import SheetSync from "./SheetSync";
 
 type Filters = { topicId?: number; platform?: string; q: string };
 
-/** The tabs over the list: everything, drafts short on stars or sales, drafts ready to approve, approved. */
-type Stage = "all" | "fill" | "waiting" | "approved";
-
-function stageOf(product: AffiliateProduct): Exclude<Stage, "all"> {
-  if (product.status === "approved") return "approved";
-  return product.short_on_counts ? "fill" : "waiting";
-}
-
-const STAGES: { value: Stage; label: string }[] = [
-  { value: "all", label: "Tất cả" },
-  { value: "fill", label: "Cần điền sao, lượt bán" },
-  { value: "waiting", label: "Chờ duyệt" },
-  { value: "approved", label: "Đã duyệt" },
-];
-
-/** The four steps a product goes through, one column each on the board: drafts short on stars or sales, drafts ready to
- * approve, approved Shopee products with no affiliate link yet (what Custom Link converts), and ready to use. */
-type Lane = "fill" | "waiting" | "link" | "ready";
-
-function laneOf(product: AffiliateProduct): Lane {
-  if (product.status !== "approved") return product.short_on_counts ? "fill" : "waiting";
-  return product.platform === "shopee" && !product.url ? "link" : "ready";
-}
-
-const LANES: { value: Lane; title: string; hint: string }[] = [
-  { value: "fill", title: "1 · Cần điền", hint: "Điền sao, lượt bán ngay trên thẻ rồi duyệt" },
-  { value: "waiting", title: "2 · Chờ duyệt", hint: "Đạt tiêu chí, chờ một người duyệt" },
-  { value: "link", title: "3 · Cần link", hint: "Đã duyệt nhưng chưa có link affiliate" },
-  { value: "ready", title: "4 · Sẵn sàng", hint: "Dùng được trong video và bộ bình luận" },
-];
-const LANE_CARDS = 5; // cards a column shows before "Xem thêm"
+/** What the address may say for the table's tab and order; anything else reads as the first. */
+const STAGES: ProductStatusTab[] = ["need_info", "pending", "approved"];
+const SORTS: ProductSort[] = ["commission_asc", "sold_desc", "rating_desc", "created_desc", "updated_desc"];
 
 const VIEW_KEY = "affiliate-products-view";
 const viewListeners = new Set<() => void>();
@@ -107,18 +68,68 @@ function subscribeView(listener: () => void) {
   return () => void viewListeners.delete(listener);
 }
 
-/** The product list by topic group (the groups on the left, mine first, each with the Pages that post it), best
- * expected commission first. */
+/** The query string of the filters that are set. */
+function queryOf(values: Record<string, string | number | boolean | undefined>): string {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(values)) {
+    if (value !== undefined && value !== "" && value !== false) params.set(name, String(value));
+  }
+  return params.toString();
+}
+
+/** What a view reads from the api, again whenever its address changes; `null` reads nothing. An answer that arrives
+ * after a later one was asked for is dropped. */
+function useRead<T>(path: string | null) {
+  const { message } = App.useApp();
+  const [read, setRead] = useState<{ data: T | null; loading: boolean }>({ data: null, loading: true });
+  const asked = useRef(0);
+  const reload = useCallback(
+    async (quiet = false) => {
+      if (path === null) return;
+      const turn = ++asked.current;
+      if (!quiet) setRead((before) => ({ ...before, loading: true }));
+      try {
+        const data = await api<T>(path);
+        if (turn === asked.current) setRead({ data, loading: false });
+      } catch (err) {
+        if (turn !== asked.current) return;
+        message.error(errorMessage(err));
+        setRead((before) => ({ ...before, loading: false }));
+      }
+    },
+    [message, path],
+  );
+  useEffect(() => {
+    // A moment's wait, so typing in the search does not read once a letter.
+    const timer = setTimeout(reload, 250);
+    return () => clearTimeout(timer);
+  }, [reload]);
+  return { ...read, reload };
+}
+
+/** The product list, filtered by topic group (mine first, each with the Pages that post it), best
+ * expected commission first: a table read a page at a time, or the board of its steps. */
 export default function Products() {
-  // The table's page is in the address too, back to 1 when a filter changes.
-  const tablePage = useUrlPage();
   const { message } = App.useApp();
   const { me } = useMe();
-  // The search and filters are in the address (the Affiliate page clears them when its tab changes).
-  const [search, setSearch] = useUrlChoice<string>("q", "");
+  // The search, filters, tab, order and page are in the address (the Affiliate page clears them when its tab changes);
+  // changing any of them goes back to page 1.
+  const [q, setSearch] = useUrlChoice<string>("q", "");
   const [topicParam, setTopicParam] = useUrlId("group");
   const [platformParam, setPlatformParam] = useUrlChoice<string | null>("platform", null);
-  const q = search;
+  // "Kho của": a member's id or "all"; null until chosen.
+  const [ownerParam, setOwnerParam] = useUrlChoice<string | null>("owner", null);
+  // "Hạng mục": the Sub_id1 a Google Sheet gives its products.
+  const [category, setCategory] = useUrlChoice<string | null>("category", null);
+  // "Việc cần làm": my products ready for content that have no video, or no photo post, yet.
+  const [todo, setTodo] = useUrlChoice<"video" | "photo" | null>("todo", null, ["video", "photo"]);
+  const [stage, setStage] = useUrlChoice<ProductStatusTab>("stage", "all", STAGES);
+  // "Chưa có link" narrows the table to what Custom Link still has to convert.
+  const [noLinkParam, setNoLinkParam] = useUrlChoice<string | null>("no_link", null, ["1"]);
+  const [sort, setSort] = useUrlChoice<ProductSort>("sort", "commission_desc", SORTS);
+  const { current: page, onChange: setPage } = useUrlPage();
+  const [storedSize, storeSize] = useStoredChoice("affiliate-products-page-size", String(PRODUCT_DEFAULT_PAGE_SIZE));
+  const pageSize = PRODUCT_PAGE_SIZES.find((size) => String(size) === storedSize) ?? PRODUCT_DEFAULT_PAGE_SIZE;
   const topicId = topicParam ?? undefined;
   const platform = platformParam ?? undefined;
   const filters: Filters = { q, topicId, platform };
@@ -134,272 +145,143 @@ export default function Products() {
     pages: [],
     shopee_lookup: false,
   });
-  const [products, setProducts] = useState<AffiliateProduct[]>([]);
-  const [loading, setLoading] = useState(true);
   const [target, setTarget] = useState<AffiliateProduct | "new" | null>(null);
   const [adding, setAdding] = useState<AddMode | null>(null);
-  const [stage, setStage] = useUrlChoice<Stage>("stage", "all", ["fill", "waiting", "approved"]);
-  // The rows ticked for "Xoá đã chọn"; only the ones still listed count, so a filter never deletes hidden rows.
-  const [ticked, setTicked] = useState<number[]>([]);
-  // "Nhập / Xuất" opens these two; "Chưa có link" narrows the list to what Custom Link still has to convert.
+  const [syncing, setSyncing] = useState(false);
+  // "Nhập / Xuất" opens these two.
   const [customLink, setCustomLink] = useState<"export" | "import" | null>(null);
-  const [noLink, setNoLink] = useState(false);
+  const [convertedFile, setConvertedFile] = useState<File | null>(null);
   // The table is the default; the member's choice of the board is remembered in this browser.
   const view = useSyncExternalStore(subscribeView, readView, () => "table" as const);
-  const [expanded, setExpanded] = useState<Lane[]>([]);
-  const query = useMemo(() => {
-    const params = new URLSearchParams();
-    const values: [string, string | undefined][] = [
-      ["topic_id", topicId?.toString()],
-      ["platform", platform],
-      ["q", q.trim()],
-    ];
-    for (const [name, value] of values) {
-      if (value) {
-        params.set(name, value);
-      }
-    }
-    return params.toString();
-  }, [topicId, platform, q]);
 
-  const reload = useCallback(
-    async (quiet = false) => {
-      setLoading(!quiet);
-      try {
-        setProducts(await api<AffiliateProduct[]>(`/affiliate-products?${query}`));
-      } catch (err) {
-        message.error(errorMessage(err));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [message, query],
+  const query = queryOf({ topic_id: topicId, platform, q: q.trim() });
+  const askedOwner = ownerParam === "all" ? "all" : Number(ownerParam) || undefined;
+  const filter: AffiliateProductFilter = {
+    topic_id: topicId,
+    platform,
+    q: q.trim() || undefined,
+    owner: askedOwner,
+    category: category ?? undefined,
+    todo: todo ?? undefined,
+  };
+  const noLink = noLinkParam === "1";
+  const table = useRead<AffiliateProductPage>(
+    view === "table"
+      ? `/affiliate-products/page?${queryOf({ ...filter, status: stage, no_link: noLink, sort, page, page_size: pageSize })}`
+      : null,
   );
+  // The board shows every step at once, so it reads the whole list and narrows it here.
+  const list = useRead<AffiliateProduct[]>(view === "board" ? `/affiliate-products?${query}` : null);
+  const { reload: reloadActive } = view === "table" ? table : list;
+  const reload = useCallback(() => reloadActive(true), [reloadActive]);
 
-  useEffect(() => {
-    const timer = setTimeout(reload, 250);
-    return () => clearTimeout(timer);
-  }, [reload]);
-
-  const pending = products.some((product) => product.lookup === "pending");
+  const shownItems = (view === "table" ? table.data?.items : list.data) ?? [];
+  const pending = shownItems.some((product) => product.lookup === "pending");
   useEffect(() => {
     // The worker reads a pasted link within seconds; the list follows it without a reload.
     if (!pending) {
       return;
     }
-    const timer = setInterval(() => void reload(true), 3000);
+    const timer = setInterval(() => void reload(), 3000);
     return () => clearInterval(timer);
   }, [pending, reload]);
 
   const loadOptions = useCallback(() => {
     // Without the lists the selects stay empty and the api still refuses unknown values.
     api<AffiliateOptions>("/affiliate-products/options").then(setOptions, () => undefined);
-  }, []);
+  }, [setOptions]);
 
   useEffect(loadOptions, [loadOptions]);
 
-  // The whole list of the group: new rows are only the group maker's, so there is no "Tôi thêm / Cả đội" here (decision
-  // 2026-11-25); each row says who added it.
-  const allRows = products;
-  const stageCounts = Object.fromEntries(
-    STAGES.map(({ value }) => [
-      value,
-      value === "all" ? allRows.length : allRows.filter((product) => stageOf(product) === value).length,
-    ]),
-  ) as Record<Stage, number>;
-  const staged = stage === "all" ? allRows : allRows.filter((product) => stageOf(product) === stage);
-  const shown = noLink ? staged.filter((product) => !product.url) : staged;
-  const withoutLink = allRows.filter((product) => !product.url).length;
-  // "Xuất danh sách (CSV)" follows the group, platform and search, and the stage as far as the api knows it (draft or approved).
-  const exportQuery = [query, stage === "approved" ? "status=approved" : stage === "all" ? "" : "status=draft"]
+  const changed = useCallback(async () => {
+    await reload();
+    loadOptions();
+  }, [reload, loadOptions]);
+
+  // "Kho của": a Page takes only its owner's products (decision 2026-11-30), so the list is read one member's stock at
+  // a time. It starts on mine once I have a product here, else on everyone's; the counts follow it. The table's api
+  // says which was applied; the board works it out the same way.
+  const all = list.data ?? [];
+  const boardOwner = askedOwner ?? (all.some((product) => product.created_by_id === me.id) ? me.id : "all");
+  const owner = view === "table" ? (table.data?.owner ?? askedOwner ?? "all") : boardOwner;
+  const owners =
+    view === "table"
+      ? (table.data?.owners ?? [])
+      : [...new Map(all.map((product) => [product.created_by_id, product.created_by]))].map(([id, name]) => ({
+          id,
+          name,
+        }));
+  const ownerOptions = [
+    { value: String(me.id), label: "Kho của tôi" },
+    ...owners
+      .filter((one) => one.id !== me.id)
+      .sort((a, b) => a.name.localeCompare(b.name, "vi"))
+      .map((one) => ({ value: String(one.id), label: `Kho của ${one.name}` })),
+    { value: "all", label: "Mọi kho" },
+  ];
+  const categories =
+    view === "table"
+      ? (table.data?.categories ?? [])
+      : [...new Set(all.flatMap((product) => (product.sub_id1 ? [product.sub_id1] : [])))].sort();
+  const boardRows = all
+    .filter((product) => boardOwner === "all" || product.created_by_id === boardOwner)
+    .filter((product) => category === null || product.sub_id1 === category)
+    .filter(
+      (product) =>
+        todo === null ||
+        (product.created_by_id === me.id &&
+          product.ready_for_content &&
+          (todo === "video" ? product.video_state : product.photo_state) === "none"),
+    );
+  const lanes = lanesOf(boardRows);
+  const progress =
+    view === "table"
+      ? {
+          all: table.data?.counts.all ?? 0,
+          ready: table.data?.ready_for_comments ?? 0,
+          waiting: table.data?.waiting_link ?? 0,
+          drafts: (table.data?.counts.need_info ?? 0) + (table.data?.counts.pending ?? 0),
+        }
+      : {
+          all: boardRows.length,
+          ready: lanes.ready.length,
+          waiting: lanes.link.length,
+          drafts: lanes.fill.length + lanes.waiting.length,
+        };
+  /** What keeps the rest of the list out of comments. */
+  const left = [
+    progress.waiting > 0 && `còn ${progress.waiting} món chưa có link`,
+    progress.drafts > 0 && `còn ${progress.drafts} món chưa duyệt`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const listed = view === "table" ? (table.data?.listed ?? 0) : all.length;
+  // "Xuất danh sách (CSV)" follows the group, platform and search, and the tab as far as the api knows it (draft or approved).
+  const exportQuery = [
+    query,
+    stage === "approved" ? "status=approved" : stage === "all" ? "" : "status=draft",
+    owner === "all" ? "" : `owner_id=${owner}`,
+  ]
     .filter(Boolean)
     .join("&");
   const open = options.topics.find((topic) => topic.id === topicId);
-  const pagesOf = (id: number) => options.pages.filter((page) => page.knowledge_topic_id === id);
+  const pagesOf = (id: number) => options.pages.filter((one) => one.knowledge_topic_id === id);
 
-  const listed = new Set(shown.map((product) => product.id));
-  const selected = ticked.filter((id) => listed.has(id));
-
-  async function approveSelected() {
-    await approveIds(selected);
-  }
-
-  async function approveIds(ids: number[]) {
+  /** "Duyệt": the ticked products (`product_ids`), or everything a `filter` matches. */
+  async function approve(body: object) {
     try {
       const { approved, skipped } = await api<{ approved: number; skipped: number }>(
         "/affiliate-products/approve",
         "POST",
-        { product_ids: ids },
+        body,
       );
-      const note = skipped ? `; ${skipped} sản phẩm chưa đạt tiêu chí nên vẫn là nháp` : "";
+      const note = skipped ? `; ${skipped} sản phẩm chưa đạt tiêu chí nên chưa được duyệt` : "";
       (skipped ? message.warning : message.success)(`Đã duyệt ${approved} sản phẩm${note}`);
-      setTicked([]);
     } catch (err) {
       message.error(errorMessage(err));
     }
     await reload();
   }
-
-  async function deleteSelected() {
-    try {
-      const { deleted } = await api<{ deleted: number }>("/affiliate-products/delete", "POST", {
-        product_ids: selected,
-      });
-      message.success(`Đã xoá ${deleted} sản phẩm`);
-      setTicked([]);
-    } catch (err) {
-      message.error(errorMessage(err));
-    }
-    await reload();
-  }
-
-  const columns: ColumnsType<AffiliateProduct> = [
-    {
-      title: "Sản phẩm",
-      key: "name",
-      width: 420,
-      render: (_, product) => {
-        const link = product.url ?? product.page_url ?? undefined;
-        return (
-          <Flex gap={10} align="flex-start">
-            <Avatar
-              shape="square"
-              size={44}
-              src={product.image_url ?? undefined}
-              icon={<ShoppingOutlined />}
-              style={{ flex: "none" }}
-            />
-            <Flex vertical gap={2} style={{ minWidth: 0 }}>
-              <a
-                href={link}
-                target="_blank"
-                rel="noreferrer"
-                style={{
-                  wordBreak: "break-word",
-                  fontWeight: 600,
-                  display: "-webkit-box",
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: "vertical",
-                  overflow: "hidden",
-                }}
-              >
-                {product.name}
-              </a>
-              {product.lookup === "pending" && (
-                <Typography.Text type="secondary">
-                  <LoadingOutlined /> Đang lấy thông tin từ Shopee…
-                </Typography.Text>
-              )}
-              {product.lookup === "failed" && <Typography.Text type="danger">{product.lookup_error}</Typography.Text>}
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {[product.shop_name, product.shop_type_label].filter(Boolean).join(" · ") || "—"}
-              </Typography.Text>
-              <Space size={4} wrap>
-                <Tag bordered={false} style={{ margin: 0 }}>
-                  {product.platform_label}
-                </Tag>
-                {product.from_shopee_api && (
-                  <Tag bordered={false} style={{ margin: 0 }}>
-                    Tìm qua API
-                  </Tag>
-                )}
-                {topicId === undefined && <Typography.Text type="secondary">{product.topic}</Typography.Text>}
-              </Space>
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                <Tooltip title="Link lưu sẵn của sản phẩm được dùng trong bình luận khi Page đăng bài chưa có tài khoản Shopee dùng được.">
-                  <span>Người thêm: {product.created_by_id === me.id ? "bạn" : product.created_by}</span>
-                </Tooltip>
-                {product.video_count > 0 && `, ${product.video_count} video`}
-              </Typography.Text>
-            </Flex>
-          </Flex>
-        );
-      },
-    },
-    {
-      title: "Sao / đã bán",
-      key: "trust",
-      width: 110,
-      render: (_, product) =>
-        product.lookup === "pending" ? "—" : `${product.rating} / ${product.sold.toLocaleString("vi-VN")}`,
-    },
-    {
-      title: "Hoa hồng ước tính",
-      key: "commission",
-      width: 150,
-      render: (_, product) => (
-        <Flex vertical gap={2}>
-          <Typography.Text strong>{product.expected_commission.toLocaleString("vi-VN")}đ/đơn</Typography.Text>
-          <Typography.Text type="secondary">
-            {product.commission_rate}%{product.price > 0 ? ` của ${product.price.toLocaleString("vi-VN")}đ` : ""}
-          </Typography.Text>
-        </Flex>
-      ),
-    },
-    {
-      title: "Trạng thái",
-      key: "status",
-      width: 240,
-      render: (_, product) =>
-        product.lookup === "pending" ? (
-          <StatusText tone="idle">Đang lấy thông tin</StatusText>
-        ) : product.status === "approved" ? (
-          <Flex vertical gap={2} align="flex-start">
-            <StatusText tone="success">Đã duyệt</StatusText>
-            {product.checked_at && (
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {product.checked_by}, {formatDateTime(product.checked_at)}
-              </Typography.Text>
-            )}
-            {product.problems.map((problem) => (
-              <Typography.Text key={problem} type="warning">
-                {problem}
-              </Typography.Text>
-            ))}
-          </Flex>
-        ) : (
-          <Flex vertical gap={2} align="flex-start">
-            <StatusText tone="idle">Nháp</StatusText>
-            {product.problems.map((problem) => (
-              <Typography.Text key={problem} type="warning">
-                {problem}
-              </Typography.Text>
-            ))}
-            {needsQuickFill(product) && <QuickFill product={product} options={options} onSaved={() => reload(true)} />}
-          </Flex>
-        ),
-    },
-    {
-      title: "Link",
-      key: "link",
-      width: 130,
-      render: (_, product) =>
-        product.url ? (
-          <Space size={4}>
-            <Tag color="success" bordered={false} style={{ margin: 0 }}>
-              Có link
-            </Tag>
-            <Typography.Text copyable={{ text: product.url, tooltips: ["Sao chép link", "Đã sao chép"] }} />
-          </Space>
-        ) : product.platform === "shopee" ? (
-          <Tooltip title="Chưa có link lưu sẵn. Page có tài khoản Shopee riêng tự tạo link; còn lại dùng “Xuất file Custom Link” để chuyển đổi hàng loạt.">
-            <Tag color="warning" bordered={false} style={{ margin: 0 }}>
-              Chưa có link
-            </Tag>
-          </Tooltip>
-        ) : (
-          "—"
-        ),
-    },
-    {
-      title: "",
-      key: "actions",
-      width: 190,
-      render: (_, product) => (
-        <ProductActions product={product} onEdit={setTarget} onChanged={() => reload(true)} compact />
-      ),
-    },
-  ];
 
   const myTopics = options.topics.filter((topic) => topic.mine);
   const otherTopics = options.topics.filter((topic) => !topic.mine);
@@ -455,191 +337,24 @@ export default function Products() {
     },
   ];
 
-  const lanes = Object.fromEntries(LANES.map(({ value }) => [value, [] as AffiliateProduct[]])) as Record<
-    Lane,
-    AffiliateProduct[]
-  >;
-  for (const product of allRows) lanes[laneOf(product)].push(product);
-  const mineToLink = lanes.link.filter((product) => product.created_by_id === me.id).length;
-
-  /** The button at the head of a column: the one bulk step that column has. */
-  function laneAction(lane: Lane) {
-    if (lane === "waiting" && lanes.waiting.length > 0) {
-      return (
-        <Button
-          icon={<CheckOutlined />}
-          block
-          onClick={() => void approveIds(lanes.waiting.slice(0, 500).map((product) => product.id))}
-        >
-          Duyệt tất cả ({lanes.waiting.length})
-        </Button>
-      );
-    }
-    if (lane === "link" && lanes.link.length > 0) {
-      return (
-        <Flex vertical gap={6}>
-          <Tooltip
-            title={topicId === undefined ? needsGroup : mineToLink === 0 ? "Không có món nào của bạn" : undefined}
-          >
-            <Button
-              type="primary"
-              icon={<DownloadOutlined />}
-              block
-              disabled={topicId === undefined || mineToLink === 0}
-              onClick={() => setCustomLink("export")}
-            >
-              Xuất file Custom Link ({mineToLink})
-            </Button>
-          </Tooltip>
-          <Tooltip title={topicId === undefined ? needsGroup : undefined}>
-            <Button
-              icon={<UploadOutlined />}
-              block
-              disabled={topicId === undefined}
-              onClick={() => setCustomLink("import")}
-            >
-              Nhập kết quả Shopee
-            </Button>
-          </Tooltip>
-        </Flex>
-      );
-    }
-    return null;
-  }
-
-  function card(product: AffiliateProduct, lane: Lane) {
-    return (
-      <Card key={product.id} size="small" styles={{ body: { padding: 8 } }} data-testid="product-card">
-        <Flex gap={8} align="flex-start">
-          <Avatar
-            shape="square"
-            size={36}
-            src={product.image_url ?? undefined}
-            icon={<ShoppingOutlined />}
-            style={{ flex: "none" }}
-          />
-          <Flex vertical gap={2} style={{ minWidth: 0, flex: 1 }}>
-            <a
-              href={product.url ?? product.page_url ?? undefined}
-              target="_blank"
-              rel="noreferrer"
-              style={{
-                fontWeight: 600,
-                fontSize: 13,
-                wordBreak: "break-word",
-                display: "-webkit-box",
-                WebkitLineClamp: 2,
-                WebkitBoxOrient: "vertical",
-                overflow: "hidden",
-              }}
-            >
-              {product.name}
-            </a>
-            {product.lookup === "pending" ? (
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                <LoadingOutlined /> Đang lấy thông tin từ Shopee…
-              </Typography.Text>
-            ) : (
-              <Typography.Text style={{ fontSize: 12 }}>
-                <Typography.Text strong type="success">
-                  {product.expected_commission.toLocaleString("vi-VN")}đ/đơn
-                </Typography.Text>{" "}
-                <Typography.Text type="secondary">
-                  · {product.rating} / {product.sold.toLocaleString("vi-VN")}
-                </Typography.Text>
-              </Typography.Text>
-            )}
-            {product.lookup === "failed" && (
-              <Typography.Text type="danger" style={{ fontSize: 12 }}>
-                {product.lookup_error}
-              </Typography.Text>
-            )}
-            {product.problems.map((problem) => (
-              <Typography.Text key={problem} type="warning" style={{ fontSize: 12 }}>
-                {problem}
-              </Typography.Text>
-            ))}
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {product.shop_name || "—"}
-              {product.created_by_id !== me.id && ` · ${product.created_by}`}
-              {topicId === undefined && ` · ${product.topic}`}
-            </Typography.Text>
-          </Flex>
-        </Flex>
-        {lane === "fill" && needsQuickFill(product) && (
-          <div style={{ marginTop: 6 }}>
-            <QuickFill product={product} options={options} onSaved={() => reload(true)} />
-          </div>
-        )}
-        <div style={{ marginTop: 6 }}>
-          <ProductActions product={product} onEdit={setTarget} onChanged={() => reload(true)} compact />
-        </div>
-      </Card>
-    );
-  }
-
-  const ready = lanes.ready.length;
-  const board = (
-    <div
-      data-testid="product-board"
-      style={{
-        display: "grid",
-        gap: 12,
-        gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))",
-        alignItems: "start",
-      }}
-    >
-      {LANES.map(({ value, title, hint }) => {
-        const items = lanes[value];
-        const all = expanded.includes(value);
-        const shownItems = all ? items : items.slice(0, LANE_CARDS);
-        const attention = value === "link" && items.length > 0;
-        return (
-          <Card
-            key={value}
-            size="small"
-            data-testid={`lane-${value}`}
-            style={attention ? { borderColor: "var(--ant-color-warning)" } : undefined}
-            styles={{ body: { padding: 10 } }}
-          >
-            <Flex vertical gap={8}>
-              <Flex justify="space-between" align="center">
-                <Typography.Text strong>{title}</Typography.Text>
-                <Tag
-                  bordered={false}
-                  color={items.length === 0 ? undefined : value === "ready" ? "success" : "warning"}
-                  style={{ margin: 0 }}
-                >
-                  {items.length}
-                </Tag>
-              </Flex>
-              {laneAction(value)}
-              {items.length === 0 ? (
-                <Typography.Text type="secondary" style={{ textAlign: "center", padding: "12px 0" }}>
-                  {value === "ready" ? "Chưa có sản phẩm nào" : "✓ Đã sạch"}
-                </Typography.Text>
-              ) : (
-                <>
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {hint}
-                  </Typography.Text>
-                  {shownItems.map((product) => card(product, value))}
-                  {items.length > LANE_CARDS && (
-                    <Button
-                      type="link"
-                      size="small"
-                      onClick={() => setExpanded(all ? expanded.filter((x) => x !== value) : [...expanded, value])}
-                    >
-                      {all ? "Thu gọn" : `Xem thêm ${items.length - LANE_CARDS} món`}
-                    </Button>
-                  )}
-                </>
-              )}
-            </Flex>
-          </Card>
-        );
-      })}
-    </div>
+  const empty = (
+    <EmptyState
+      description={
+        listed === 0
+          ? open
+            ? `Nhóm “${open.name}” chưa có sản phẩm nào`
+            : "Chưa có sản phẩm nào"
+          : "Không có sản phẩm nào khớp"
+      }
+      action={
+        listed === 0 &&
+        canAdd && (
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding("links")}>
+            Nhập sản phẩm đầu tiên
+          </Button>
+        )
+      }
+    />
   );
 
   return (
@@ -652,7 +367,6 @@ export default function Products() {
           value={topicId}
           onChange={(value) => {
             setFilters({ ...filters, topicId: value ?? undefined });
-            setTicked([]);
           }}
           options={topicOptions}
           optionRender={(option) => (
@@ -688,6 +402,9 @@ export default function Products() {
               { value: "table", label: "Bảng", icon: <BarsOutlined /> },
             ]}
           />
+          <Button icon={<SyncOutlined />} onClick={() => setSyncing(true)}>
+            Đồng bộ sheet
+          </Button>
           <Dropdown menu={{ items: importExport }} trigger={["click"]}>
             <Button icon={<SwapOutlined />}>
               Nhập / Xuất <DownOutlined />
@@ -701,6 +418,23 @@ export default function Products() {
         </Space>
       </Flex>
       <Flex wrap gap={12} align="center">
+        <Select
+          aria-label="Kho của"
+          value={String(owner)}
+          onChange={setOwnerParam}
+          options={ownerOptions}
+          style={{ width: 220 }}
+        />
+        {(categories.length > 0 || category !== null) && (
+          <FilterSelect
+            aria-label="Lọc theo hạng mục"
+            placeholder="Mọi hạng mục"
+            value={category ?? undefined}
+            onChange={(value) => setCategory(value ?? null)}
+            options={categories.map((one) => ({ value: one, label: one }))}
+            style={{ width: 180 }}
+          />
+        )}
         <Input
           aria-label="Tìm theo sản phẩm hoặc shop"
           prefix={<SearchOutlined />}
@@ -710,6 +444,17 @@ export default function Products() {
           onChange={(event) => setFilters({ ...filters, q: event.target.value })}
           style={{ flex: "1 1 200px", maxWidth: 320 }}
         />
+        <FilterSelect<"video" | "photo">
+          aria-label="Việc cần làm"
+          placeholder="Việc cần làm"
+          value={todo ?? undefined}
+          onChange={(value) => setTodo(value ?? null)}
+          options={[
+            { value: "video", label: "Nên làm video" },
+            { value: "photo", label: "Nên làm bài ảnh" },
+          ]}
+          style={{ width: 180 }}
+        />
         <FilterSelect
           aria-label="Lọc theo nền tảng"
           placeholder="Mọi nền tảng"
@@ -718,121 +463,61 @@ export default function Products() {
           options={options.platforms}
           style={{ width: 160 }}
         />
-        {view === "table" && (
-          <Checkbox checked={noLink} onChange={(event) => setNoLink(event.target.checked)}>
-            Chưa có link ({withoutLink})
-          </Checkbox>
-        )}
       </Flex>
       <div data-testid="product-progress">
         <Flex justify="space-between" gap={8} wrap>
           <Typography.Text strong>
-            {ready} / {allRows.length} sẵn sàng dùng trong bình luận
+            {progress.ready} / {progress.all} sẵn sàng dùng trong bình luận
           </Typography.Text>
-          <Typography.Text type={lanes.link.length > 0 ? "warning" : "secondary"}>
-            {lanes.link.length > 0 ? `còn ${lanes.link.length} món chưa có link` : "mọi món đã duyệt đều có link"}
+          <Typography.Text type={left ? "warning" : "secondary"}>
+            {left || (progress.all > 0 && "tất cả đã sẵn sàng")}
           </Typography.Text>
         </Flex>
         <Progress
-          percent={allRows.length === 0 ? 0 : Math.round(((ready + lanes.link.length) / allRows.length) * 100)}
-          success={{ percent: allRows.length === 0 ? 0 : Math.round((ready / allRows.length) * 100) }}
+          percent={progress.all === 0 ? 0 : Math.round(((progress.ready + progress.waiting) / progress.all) * 100)}
+          success={{ percent: progress.all === 0 ? 0 : Math.round((progress.ready / progress.all) * 100) }}
           showInfo={false}
           size="small"
           strokeColor="var(--ant-color-warning)"
         />
       </div>
       {view === "board" ? (
-        loading && products.length === 0 ? null : allRows.length === 0 ? (
-          <EmptyState
-            description={
-              products.length === 0
-                ? open
-                  ? `Nhóm “${open.name}” chưa có sản phẩm nào`
-                  : "Chưa có sản phẩm nào"
-                : "Không có sản phẩm nào khớp"
-            }
-            action={
-              products.length === 0 &&
-              canAdd && (
-                <Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding("links")}>
-                  Nhập sản phẩm đầu tiên
-                </Button>
-              )
-            }
-          />
+        list.data === null ? null : boardRows.length === 0 ? (
+          empty
         ) : (
-          board
+          <ProductBoard
+            products={boardRows}
+            topicId={topicId}
+            options={options}
+            needsGroup={needsGroup}
+            onEdit={setTarget}
+            onChanged={reload}
+            onApprove={(ids) => approve({ product_ids: ids })}
+            onCustomLink={setCustomLink}
+          />
         )
       ) : (
-        <>
-          <div aria-label="Lọc theo trạng thái" role="group">
-            {/* A filter, so it looks like one, not like a second row of the page's tabs. */}
-            <Segmented<Stage>
-              value={stage}
-              onChange={setStage}
-              options={STAGES.map(({ value, label }) => ({ value, label: `${label} (${stageCounts[value]})` }))}
-            />
-          </div>
-          {selected.length > 0 && (
-            <Flex gap={12} align="center" wrap data-testid="product-selection">
-              <Typography.Text>Đã chọn {selected.length} sản phẩm</Typography.Text>
-              <Button icon={<CheckOutlined />} onClick={() => void approveSelected()}>
-                Duyệt đã chọn
-              </Button>
-              <Popconfirm
-                title={`Xoá ${selected.length} sản phẩm đã chọn?`}
-                description="Các sản phẩm này cũng được gỡ khỏi các video đang gắn."
-                okText="Xoá"
-                cancelText="Huỷ"
-                okButtonProps={{ danger: true }}
-                onConfirm={deleteSelected}
-              >
-                <Button danger icon={<DeleteOutlined />}>
-                  Xoá đã chọn
-                </Button>
-              </Popconfirm>
-              <Button type="link" onClick={() => setTicked([])}>
-                Bỏ chọn
-              </Button>
-            </Flex>
-          )}
-          <Card styles={{ body: { padding: 0 } }}>
-            <Table<AffiliateProduct>
-              rowKey="id"
-              rowSelection={{
-                selectedRowKeys: selected,
-                onChange: (keys) => setTicked(keys as number[]),
-                getCheckboxProps: (product) => ({ "aria-label": `Chọn ${product.name}` }),
-              }}
-              columns={columns}
-              dataSource={shown}
-              loading={loading}
-              pagination={{ pageSize: 50, hideOnSinglePage: true, showSizeChanger: false, ...tablePage }}
-              scroll={{ x: 1150 }}
-              locale={{
-                emptyText: (
-                  <EmptyState
-                    description={
-                      products.length === 0
-                        ? open
-                          ? `Nhóm “${open.name}” chưa có sản phẩm nào`
-                          : "Chưa có sản phẩm nào"
-                        : "Không có sản phẩm nào khớp"
-                    }
-                    action={
-                      products.length === 0 &&
-                      canAdd && (
-                        <Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding("links")}>
-                          Nhập sản phẩm đầu tiên
-                        </Button>
-                      )
-                    }
-                  />
-                ),
-              }}
-            />
-          </Card>
-        </>
+        <ProductTable
+          data={table.data}
+          loading={table.loading}
+          filter={{ ...filter, owner: table.data?.owner ?? askedOwner }}
+          stage={stage}
+          onStage={setStage}
+          noLink={noLink}
+          onNoLink={(next) => setNoLinkParam(next ? "1" : null)}
+          sort={sort}
+          onSort={setSort}
+          onPage={(next, size) => {
+            if (size !== pageSize) storeSize(String(size) as typeof storedSize);
+            setPage(size === pageSize ? next : 1);
+          }}
+          showTopic={topicId === undefined}
+          options={options}
+          empty={empty}
+          onEdit={setTarget}
+          onChanged={reload}
+          onApprove={approve}
+        />
       )}
       <CustomLinkExport
         open={customLink === "export"}
@@ -840,12 +525,20 @@ export default function Products() {
         topicId={topicId}
         topicName={open?.name}
         pages={topicId === undefined ? [] : pagesOf(topicId).map((page) => ({ id: page.id, name: page.name }))}
+        onConverted={(file) => {
+          setConvertedFile(file);
+          setCustomLink("import");
+        }}
       />
       <CustomLinkImport
         open={customLink === "import"}
-        onClose={() => setCustomLink(null)}
+        initialFile={convertedFile}
+        onClose={() => {
+          setCustomLink(null);
+          setConvertedFile(null);
+        }}
         topicId={topicId}
-        onDone={() => reload(true)}
+        onDone={reload}
       />
       <AddProductDrawer
         mode={adding}
@@ -856,20 +549,18 @@ export default function Products() {
           setAdding(null);
           setTarget("new");
         }}
-        onDone={async () => {
-          await reload();
-          loadOptions();
-        }}
+        onDone={changed}
       />
+      <SheetSync open={syncing} onClose={() => setSyncing(false)} onChanged={changed} />
       <ProductModal
         target={target}
         options={options}
         onClose={() => setTarget(null)}
+        onImageChanged={reload}
         onDone={async () => {
           message.success("Đã lưu");
           setTarget(null);
-          await reload();
-          loadOptions();
+          await changed();
         }}
       />
     </Flex>

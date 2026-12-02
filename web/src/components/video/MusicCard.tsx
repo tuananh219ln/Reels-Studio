@@ -13,6 +13,8 @@ import { useEditor } from "./AutoSaveField";
 export default function MusicCard({ video }: { video: VideoDetail }) {
   const { message } = App.useApp();
   const editor = useEditor();
+  // A finished MP4 has its own sound: the music goes under it, at "Xuất video".
+  const uploaded = video.mode === "upload";
   // A running job or the page's view mode: the music cannot change.
   const frozen = editor.locked || editor.readOnly;
   const input = useRef<HTMLInputElement>(null);
@@ -138,7 +140,7 @@ export default function MusicCard({ video }: { video: VideoDetail }) {
           {sources}
           <Flex wrap gap={8}>
             <Popconfirm
-              title="Gỡ nhạc? Video render sau sẽ im lặng."
+              title={uploaded ? "Gỡ nhạc? Bấm “Xuất video” để áp dụng." : "Gỡ nhạc? Video render sau sẽ im lặng."}
               okText="Gỡ nhạc"
               cancelText="Huỷ"
               onConfirm={() => run(() => api<VideoDetail>(`/videos/${video.id}/music`, "DELETE"), "Đã gỡ nhạc")}
@@ -166,8 +168,9 @@ export default function MusicCard({ video }: { video: VideoDetail }) {
       ) : (
         <Flex vertical gap={8}>
           <Typography.Text type="secondary">
-            Chưa có nhạc: video render ra im lặng. Có thể chọn nhạc trong TikTok hoặc Facebook khi đăng (xem gợi ý
-            nhạc), chọn một bài trong thư viện nhạc, hoặc tải lên một file MP3 (tối đa 20 MB).
+            {uploaded
+              ? "Chọn một bài trong thư viện nhạc hoặc tải lên file MP3 (tối đa 20 MB). Nhạc phát dưới tiếng có sẵn của video."
+              : "Chưa có nhạc: video render ra im lặng. Có thể chọn nhạc trong TikTok hoặc Facebook khi đăng (xem gợi ý nhạc), chọn một bài trong thư viện nhạc, hoặc tải lên một file MP3 (tối đa 20 MB)."}
           </Typography.Text>
           {sources}
         </Flex>

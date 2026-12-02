@@ -10,6 +10,7 @@ member sets any provider up, through its base URL on /settings/ai. Run `python f
 """
 
 import base64
+import functools
 import hashlib
 import io
 import json
@@ -27,6 +28,9 @@ from email import policy as email_policy
 from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from PIL import Image
 
 PIXABAY_KEY = "fake-pixabay-key"
@@ -64,6 +68,16 @@ INSTAGRAM_USER = "17841400000000001"  # the Instagram Business account linked to
 INSTAGRAM_USERNAME = "duongsinh.ig"
 SHOPEE_APP_ID = "1000001"
 SHOPEE_SECRET = "fake-shopee-secret"
+SHEET_ROBOT = "reels-sheet-reader@test-project.iam.gserviceaccount.com"
+SHEET_TOKEN = "fake-sheet-token"
+
+
+@functools.cache
+def _sheet_key() -> rsa.RSAPrivateKey:
+    """One RSA key for the whole run: making one takes a moment."""
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
 YOUTUBE_KEY = "fake-youtube-key"
 TIKTOK_CLIENT_KEY = "fake-tiktok-client-key"
 TIKTOK_CLIENT_SECRET = "fake-tiktok-client-secret"
@@ -185,6 +199,21 @@ def article_json(topic: str) -> dict:
         "hashtags": ["#suckhoe", "#meovat"],
         "pinned_comment": "Bạn làm cách này lâu chưa, kể mình nghe với!",
         "affiliates": ["bình giữ nhiệt"],
+    }
+
+
+def split_json(prompt: str) -> dict:
+    """ "Chia cảnh từ lời đọc": the transcript's first line as the title, each following line a scene, word for word."""
+    spoken = prompt.split("<loi-doc>", 1)[1].split("</loi-doc>", 1)[0]
+    first, *rest = [line.strip() for line in spoken.split("\n") if line.strip()]
+
+    def scene(voice: str, text: str) -> dict:
+        return {"text": text, "voice": voice, "keywords": ["rau xanh", "green vegetables"]}
+
+    return {
+        "title": scene(first, "Chia *tự động*"),
+        "scenes": [scene(line, f"{number}. MÓN {number}\n*Dễ làm*") for number, line in enumerate(rest or [first], 1)],
+        "warnings": ["Không chắc một từ, hãy nghe lại"],
     }
 
 
@@ -425,6 +454,9 @@ class FakeServices:
         self.facebook_comments: dict[str, dict] = {}
         self.facebook_comment_refused = False  # the token lacks pages_manage_engagement: 403, code 200
         self.facebook_comment_replies_lost = 0  # that many comments are written, then answer 500
+        # (status, code, message) answered to every new comment, which is not written; None: comments are taken.
+        self.facebook_comment_error: tuple[int, int, str] | None = None
+        self.facebook_comment_calls = 0  # new comments asked for, taken or not
         # Reels whose comments the token cannot read: 400, code 100, subcode 33, as Facebook answers for a reel it
         # will not show this token and for one it no longer has (a lost reel's comments answer the same).
         self.facebook_comments_unreadable: set[str] = set()
@@ -436,6 +468,9 @@ class FakeServices:
             "page_post_engagements": {"2026-11-02T08:00:00+0000": 40, "2026-11-03T08:00:00+0000": 55},
         }
         self.facebook_page_metrics_dropped: set[str] = set()
+        # Google Sheets: the spreadsheets shared with the service account, and ids that were not shared.
+        self.sheets: dict[str, dict[str, list[list]]] = {}
+        self.sheets_unshared: set[str] = set()
         # Shopee Affiliate: the apps it knows (App ID -> Secret, checked in the signature), its answers and its calls.
         self.shopee_apps = {SHOPEE_APP_ID: SHOPEE_SECRET}
         self.shopee_mode = "ok"  # ok | rate_limit | error500
@@ -565,8 +600,58 @@ class FakeServices:
             "GOOGLE_OAUTH_URL": f"{self.url}/google",
             "YOUTUBE_UPLOAD_URL": f"{self.url}/youtube-upload",
             "CHANGELOG_URL": f"{self.url}/changelog.json",
+            "GOOGLE_SHEETS_API_URL": f"{self.url}/google-sheets",
+            "GOOGLE_SERVICE_ACCOUNT_JSON": self._service_account_json(),
             "TELEGRAM_API_URL": f"{self.url}/telegram",
         }
+
+    def _service_account_json(self) -> str:
+        """A service account key file as Google gives it, whose `token_uri` is this fake."""
+        pem = (
+            _sheet_key()
+            .private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+            .decode()
+        )
+        return json.dumps(
+            {"client_email": SHEET_ROBOT, "private_key": pem, "token_uri": f"{self.url}/google-sheets/token"}
+        )
+
+    def _sheet_token(self, form: dict) -> tuple[int, dict]:
+        """OAuth for service accounts: the signature and the claims of the JWT are checked."""
+        try:
+            header, claims, signature = form["assertion"].split(".")
+
+            def decoded(part: str) -> bytes:
+                return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
+
+            _sheet_key().public_key().verify(
+                decoded(signature), f"{header}.{claims}".encode(), padding.PKCS1v15(), hashes.SHA256()
+            )
+            said = json.loads(decoded(claims))
+            assert said["iss"] == SHEET_ROBOT and said["scope"].endswith("/spreadsheets.readonly")
+        except (KeyError, ValueError, AssertionError, InvalidSignature):
+            return 400, {"error": "invalid_grant"}
+        return 200, {"access_token": SHEET_TOKEN, "expires_in": 3600}
+
+    def _sheet_values(self, authorization: str | None, path: str, query: dict) -> tuple[int, dict]:
+        """`values.get`: `sheets` maps a spreadsheet id to its tabs, a tab's rows holding for each cell the text shown,
+        or (value held, text shown). A spreadsheet in `sheets_unshared` was never shared with the service account."""
+        if authorization != f"Bearer {SHEET_TOKEN}":
+            return 401, {"error": {"message": "unauthenticated"}}
+        sheet, _, cells = path.removeprefix("/google-sheets/v4/spreadsheets/").partition("/values/")
+        if sheet in self.sheets_unshared:
+            return 403, {"error": {"status": "PERMISSION_DENIED"}}
+        if sheet not in self.sheets:
+            return 404, {"error": {"status": "NOT_FOUND"}}
+        tab = urllib.parse.unquote(cells).strip("'").replace("''", "'")
+        if tab not in self.sheets[sheet]:
+            return 400, {"error": {"message": "Unable to parse range"}}
+        held = query.get("valueRenderOption") == "UNFORMATTED_VALUE"
+        values = [
+            [(cell[0] if held else cell[1]) if isinstance(cell, tuple) else cell for cell in row]
+            for row in self.sheets[sheet][tab]
+        ]
+        return 200, {"values": values}
 
     def telegram_sent(self, method: str | None = None) -> list[dict]:
         with self.lock:
@@ -635,6 +720,8 @@ class FakeServices:
             reply = revise_json(prompt)
         elif reply is None and "phong cách chữ và phụ đề KHÁC HẲN" in prompt:
             reply = text_looks_json()
+        elif reply is None and "<loi-doc>" in prompt:
+            reply = split_json(prompt)
         elif reply is None:
             topic = prompt.split("Chủ đề: ", 1)[-1].split("\n", 1)[0].strip() or "sức khỏe"
             reply = script_json(topic, self.default_seconds)
@@ -1737,6 +1824,10 @@ class FakeServices:
                 else:
                     comment["message"], comment["edits"] = form["message"], comment["edits"] + 1
                 return 200, {"success": True}
+            self.facebook_comment_calls += 1
+            if self.facebook_comment_error:
+                status, code, message = self.facebook_comment_error
+                return status, {"error": {"message": message, "code": code}}
             if (
                 object_id not in self.reels
                 and object_id not in self.facebook_comments
@@ -2371,6 +2462,9 @@ class FakeServices:
                         *fake._speech_to_text(self.headers.get("xi-api-key"), self.headers.get("Content-Type", ""), raw)
                     )
                     return
+                if path == "/google-sheets/token":
+                    self._send(*fake._sheet_token(dict(urllib.parse.parse_qsl(raw.decode()))))
+                    return
                 if path == "/shopee/graphql":
                     self._send(*fake._shopee(self.headers.get("Authorization"), raw))
                     return
@@ -2479,6 +2573,9 @@ class FakeServices:
                 parts = urllib.parse.urlsplit(self.path)
                 if parts.path == "/health":
                     self._send(200, {"ok": True})
+                elif parts.path.startswith("/google-sheets/v4/"):
+                    query = dict(urllib.parse.parse_qsl(parts.query))
+                    self._send(*fake._sheet_values(self.headers.get("Authorization"), parts.path, query))
                 elif parts.path == "/changelog.json":
                     self._send(*((200, fake.changelog) if fake.changelog is not None else (404, {})))
                 elif parts.path == "/v1/voices":

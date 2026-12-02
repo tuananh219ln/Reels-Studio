@@ -1,10 +1,11 @@
 """Visitors' comments under the reels and articles the app posted, read by the worker so an article can answer one
-("Trả lời bình luận", routes_comments.py).
+("Trả lời bình luận", routes_comments.py) and an assistant can reply to one (comment_replies.py).
 
 Like reading a post's numbers (metrics.py) this is not a job: between jobs the worker reads the comments of up to
 `BATCH` live posts due a reading, each post of the last `FOLLOW_DAYS` days every `READ_EVERY`. A request never calls
 Facebook. The "Bình luận" page that answered and hid comments is gone (decisions 2026-11-10): nothing here writes to
-Facebook, and a reply or hide asked for before it went is never sent.
+Facebook, and a reply or hide asked for before it went is never sent. A reading keeps visitors' comments only, so the
+Page's own replies never show as new ones, and never writes the reply columns.
 """
 
 import logging
@@ -113,6 +114,18 @@ def run_round(factory: sessionmaker) -> None:
                     read(db, post)
         except Exception:
             log.exception("Could not read the comments of post %s", post_id)
+
+
+def reply_of(comment: PageComment) -> dict | None:
+    """The reply the app sent to the comment; None when it sent none (an answer typed on Facebook is not kept)."""
+    if comment.reply_id is None:
+        return None
+    by = comment.replied_by or (comment.handled_by.name if comment.handled_by else None)
+    return {
+        "message": comment.reply_text,
+        "replied_at": comment.reply_sent_at.isoformat() if comment.reply_sent_at else None,
+        "replied_by": by,
+    }
 
 
 def state(comment: PageComment) -> str:

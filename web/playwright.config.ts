@@ -16,6 +16,7 @@ export const API_PYTHON = path.join(
 // Fake Claude and Pixabay (api/scripts/fake_services.py), reached only through the base-URL variables.
 const FAKES_URL = "http://127.0.0.1:8199";
 const BACKEND_ENV = {
+  REVIEW_GATE: "on", // production runs with the gate off (docs/decisions/2026-11-27-review-gate-off.md); tests cover it
   DATABASE_URL: E2E_DATABASE_URL,
   MCP_PUBLIC_URL: "http://localhost:3100/api/mcp",
   STORAGE_DIR: path.resolve(__dirname, ".e2e-data/storage"),
@@ -47,6 +48,9 @@ const BACKEND_ENV = {
   INSTAGRAM_UPLOAD_URL: `${FAKES_URL}/instagram-upload`,
   SHOPEE_AFFILIATE_API_URL: `${FAKES_URL}/shopee/graphql`,
   SHOPEE_SHORT_LINK_URL: `${FAKES_URL}/shopee-short`,
+  // No Google service account: a developer's own key in .env never reaches Google from a test.
+  GOOGLE_SERVICE_ACCOUNT_JSON: "",
+  GOOGLE_SHEETS_API_URL: `${FAKES_URL}/google-sheets`,
   // The fake TikTok's own app; TikTok's authorize page on www.tiktok.com is answered by the test itself.
   TIKTOK_API_URL: `${FAKES_URL}/tiktok`,
   TIKTOK_CLIENT_KEY: "fake-tiktok-client-key",

@@ -602,8 +602,9 @@ def test_preview_uses_the_photo_and_the_renderers_text_box(an, db, me, storage):
     from PIL import ImageChops, ImageOps, ImageStat
 
     from reels_api.frames import _yuv420
+    from reels_render.layout import place_box
     from reels_render.markup import parse_scene_text
-    from reels_render.textbox import SCENE_STYLE, layout_text, render_box, scene_box_position
+    from reels_render.textbox import SCENE_STYLE, layout_text, render_box
 
     video = make_video(db, storage, me)
     scene = an.get(f"/api/videos/{video.id}").json()["scenes"][0]
@@ -615,7 +616,7 @@ def test_preview_uses_the_photo_and_the_renderers_text_box(an, db, me, storage):
     box = render_box(layout)
     photo_key = db.scalar(select(Scene.image_key).where(Scene.id == scene["id"]))
     expected = ImageOps.fit(Image.open(storage.path(photo_key)).convert("RGB"), (1080, 1920), Image.Resampling.BICUBIC)
-    expected.paste(box, scene_box_position(layout.width, layout.height), box)
+    expected.paste(box, place_box(layout.width, layout.height, None, is_title=False), box)
     difference = sum(ImageStat.Stat(ImageChops.difference(preview, _yuv420(expected))).mean) / 3
     assert difference < 1, "only JPEG noise may differ"
 
@@ -1196,6 +1197,19 @@ def test_a_blurry_photo_warns_and_a_sharp_or_plain_one_does_not(an, db, me, stor
     assert {"message": BLURRY_PHOTO, "field": "image", "level": "warning"} in shown_scene(data, first)["issues"]
     assert BLURRY_PHOTO not in shown_scene(data, second)["warnings"]
     assert all(BLURRY_PHOTO not in scene["warnings"] for scene in data["scenes"][2:])
+
+
+def test_a_scenes_banned_word_issues_name_the_word_and_the_field(an, db, me, storage):
+    """The scene card lists a field's banned words on one line: each issue carries its word; others carry none."""
+    video = make_video(db, storage, me)
+    first = scene_ids(db, video)[0]
+    an.patch(f"/api/scenes/{first}", json={"text": "Lá lốt chữa khỏi đau lưng", "voice_text": "Ăn là chữa khỏi"})
+    issues = shown_scene(an.get(f"/api/videos/{video.id}").json(), first)["issues"]
+    banned = [issue for issue in issues if "word" in issue]
+    assert banned == [
+        {"message": "Có từ cấm: “chữa khỏi”", "field": "text", "level": "warning", "word": "chữa khỏi"},
+        {"message": "Lời đọc có từ cấm: “chữa khỏi”", "field": "voice", "level": "warning", "word": "chữa khỏi"},
+    ]
 
 
 def test_every_scenes_photo_and_text_share_one_line_whatever_the_text_height(an, db, me, storage):

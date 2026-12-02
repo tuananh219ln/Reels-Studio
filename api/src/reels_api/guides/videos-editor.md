@@ -3,14 +3,57 @@
 
 Trang một video (`/videos/<số>`) tự cập nhật khi có job chạy và khi đồng đội sửa cùng lúc.
 
+## Vị trí chữ, phụ đề và logo
+Mọi video dùng chung các mốc này khi bạn chưa tự kéo: **tiêu đề và chữ cảnh** bắt đầu cách mép trên 290 px, **phụ đề** nằm gần mép dưới, **logo** ở góc trên bên phải, phía trên chữ. Cỡ chữ, phông và kiểu chữ vẫn theo cài đặt của video và của nhóm chủ đề.
+- **Vùng an toàn** (tab Thiết lập): **TikTok, Facebook** (mặc định) cho bài đăng thường; **Mọi nền tảng** khi đăng cả YouTube Shorts, Instagram hoặc chạy quảng cáo (phụ đề cao hơn, lề phải rộng hơn).
+- **Dời logo:** ở thẻ **Logo**, bấm **Vị trí & cỡ**, kéo logo, chỉnh **Cỡ** rồi **Lưu**. **Đặt lại vị trí** đưa về chỗ mặc định. Một vị trí dùng cho cả video; cảnh tiêu đề không có logo. QC nhắc khi logo đè lên chữ.
+- **Kéo chữ** như trước (**Vị trí chữ**); chữ luôn được giữ trong vùng an toàn.
+- Video đã render giữ nguyên MP4. Render lại thì chữ, phụ đề và logo theo chỗ mới.
+
+## Ảnh chèn full ngang (Video xuyên suốt)
+Bật **Ảnh chèn** ở thẻ cảnh: ảnh của cảnh nằm **hết bề ngang khung, ngay dưới chữ**, khoảng trống phía trên bằng phía dưới. Chữ dài thêm dòng thì ảnh tự dịch xuống.
+- **Cỡ ảnh** (30–100%): bấm **Full ngang** để về 100%. Ảnh hẹp hơn video thì được bo góc.
+- **Khung ảnh:** **Tự động** cắt trên dưới khi ảnh hơi cao hơn chỗ trống (nhiều nhất 20%); ảnh cao hơn nữa thì thu nhỏ cho vừa. **Không cắt** thì luôn thu nhỏ.
+- Khi ảnh bị cắt, chọn phần giữ lại bằng thanh **Vị trí cắt** (Trên … Dưới) hoặc **Chỉnh khung**.
+- **Lề trên/dưới** mặc định 86 px. Đặt cho cả video ở tab **Thiết lập** › **Hình ảnh**, cho video mới ở **Cài đặt › Thiết lập mặc định**.
+- Muốn đặt tay: bấm **Chỉnh vị trí chữ & ảnh chèn** rồi kéo ảnh, hoặc sửa **Mép trên**. Đã đặt tay thì đổi chữ ảnh không nhảy; **Vị trí gốc** đưa về tự căn.
+- Cảnh báo vàng hiện khi chữ đặt quá thấp (ảnh không đủ chỗ) hoặc ảnh quá nhỏ (phóng to hơn 2 lần sẽ mờ).
+- **Cảnh cuối** cũng nằm full ngang như các cảnh khác. **Ảnh chèn đã bật từ trước** giữ hình vuông; muốn đổi, bấm **Dùng bố cục full ngang**.
+
+## Phông chữ của hộp chữ
+Tab **Thiết lập** có ô **Phông chữ**: **Be Vietnam Pro** (chữ gốc) hoặc **Bungee** (chữ to, vuông, kiểu game). Áp cho chữ tiêu đề và chữ các cảnh. Muốn cả nhóm (như Sức khỏe) dùng Bungee, chọn ở thẻ **Chữ & phụ đề** của nhóm đó trong Kho kiến thức; video mới của nhóm sẽ bắt đầu bằng phông đó.
+
+## Cỡ chữ gọn của PC Shopee
+Chữ gọn (tiêu đề 3 tầng, cảnh 2 tầng) theo mục **Cỡ chữ** ở tab Thiết lập: **Lớn** như cũ, **Vừa** nhỏ khoảng 80%, **Nhỏ** khoảng 65%. Chữ thu nhỏ vẫn giữ mép trên, căn giữa.
+
+## Chữ gọn và kiểu chữ tiêu đề
+Mọi nhóm đều chọn được **Chữ cảnh gọn** (2 tầng) và **Bố cục tiêu đề** (3 tầng) ở tab **Thiết lập**, mặc định vẫn là hộp chữ; nhóm PC Shopee bắt đầu bằng chữ gọn. Muốn cả nhóm (như Sức khỏe) dùng chữ gọn, chọn ở thẻ **Chữ & phụ đề** của nhóm. Khi bật, có ô **Kiểu chữ cảnh gọn** và **Kiểu chữ tiêu đề**. Ngoài Neon game và Thương hiệu, có thêm 4 kiểu cụm 2–3 dòng: **Giá neon viền**, **Vàng kim loại**, **Grunge cầu vồng** và **Esports xanh**.
+- Chọn kiểu rồi chỉ nhập chữ cho từng dòng (Dòng nhỏ, Dòng chính, Dòng phụ). Dòng dài tự co để không tràn khung.
+- Chữ có dấu tiếng Việt vẫn đủ dấu: kiểu dùng phông không có tiếng Việt sẽ tự đổi sang phông thay thế cho cả dòng.
+- **Grunge cầu vồng** có thêm hiệu ứng glitch và tối viền trên cảnh tiêu đề; **Vàng kim loại** có thêm ngôi sao lấp lánh. Bỏ tick ô bên dưới ô kiểu chữ tiêu đề nếu không muốn.
+- Mở ô chọn kiểu chữ, 4 kiểu mới có ảnh mẫu bên dưới tên. Dòng quá dài tự xuống dòng thay vì thu nhỏ quá mức.
+- Đổi kiểu thì bấm **Dựng lại tiêu đề** để video dùng kiểu mới.
+
+## Video "MP4 tải lên": thêm chữ và nhạc
+Video dựng sẵn (Muse tải lên, hoặc **Import MP4**) không có cảnh hay thiết lập; trang chỉ có hai việc:
+- **Chữ trên video:** bấm **Thêm chữ**, gõ chữ, chọn **Trên / Giữa / Dưới**, giây bắt đầu và **Tắt sau** (mặc định 3 giây; để trống là ở tới hết video). Tối đa 10 dòng. Bọc `*từ*` để tô màu nổi.
+- **Xem trước:** chữ hiện ngay trên video đúng như lúc xuất, đúng giây của nó. **Kéo chữ** trên video để đặt chỗ (ô vị trí đổi thành *Đã kéo*; bấm Trên, Giữa hay Dưới để bỏ chỗ đã kéo).
+- **Thiết lập chữ:** kiểu hộp chữ, màu chữ, chữ đánh dấu, nền, độ trong, cỡ, dạng chữ, phông và vùng an toàn, như cảnh tiêu đề. Áp dụng cho mọi chữ của video đó.
+- **Nhạc nền:** chọn từ thư viện hoặc tải MP3, chỉnh âm lượng và giây bắt đầu của bài. Tiếng có sẵn trong video được giữ, nhạc phát bên dưới.
+- Bấm **Xuất video**, đợi xong rồi xem ở **Bản đã xuất** (nghe được nhạc ở đây) và **Duyệt**. Sửa chữ, kiểu chữ hoặc nhạc sau đó thì phải xuất và duyệt lại.
+- Bỏ hết chữ và nhạc rồi xuất: video trở về đúng file gốc. **Thay MP4** giữ nguyên chữ và nhạc, bạn chỉ cần xuất lại.
+
 ## Đầu trang cố định
-- Hàng trên: **← Danh sách video**, tiêu đề, trạng thái, ai đang chỉnh sửa; các nút **Chỉnh sửa / Xong**, **⋯**, **Xem trước**, **Render** (nút chính).
+- Hàng trên: nút **←** (về danh sách video), tiêu đề, trạng thái, ai đang chỉnh sửa; các nút **Chỉnh sửa / Xong**, **⋯**, **Xem trước**, **Render** (nút chính).
 - Hàng dưới là **thanh tiến độ**: Kịch bản → Ảnh (số cảnh đã có ảnh hoặc clip) → Render → Đăng → Affiliate → 48 giờ. Dấu xanh là xong, dấu cam là cần xem, đồng hồ xám là chưa tới. Bấm một bước để nhảy tới tab liên quan.
 - **QC:** sau khi có MP4, chip QC cho biết video đạt hay còn mục chưa đạt; bấm để xem chi tiết.
 - Nút ⌃ thu đầu trang gọn lại; một nhãn nhỏ vẫn cho biết việc cần xem.
 
+## Thẻ ngữ cảnh
+Ngay dưới đầu trang: chủ đề, nhóm, người tạo, **Loại nội dung**, cách làm và nơi đã đăng. Video làm từ kế hoạch 30 ngày thì thẻ chỉ hiện một dòng ý tưởng (ngày, nhóm nỗi đau, hook, nỗi đau); bấm **Chi tiết** để xem phần còn lại.
+
 ## Video này được làm như thế nào
-Thẻ gấp dưới dòng "Chủ đề…, tạo bởi…". Mở ra có hai tab:
+Thẻ gấp dưới thẻ ngữ cảnh. Khi đóng, một dòng tóm tắt đã cho biết ai viết kịch bản, nguồn giọng đọc và nhạc. Mở ra có hai tab:
 - **Cách làm:** ai tạo, lúc nào, bằng cách nào (Muse qua MCP, AI của nhóm, tự viết, nhân bản…), nhóm, **giọng từng cảnh** kèm nguồn (VieNeu, ElevenLabs, Gemini, Google, MP3 tải lên; trộn nhiều nguồn thì có nhãn cam), nhạc, thời gian từ lúc tạo tới lúc render xong, và **dòng thời gian** các job, các bước duyệt và các lần sửa. **Sao chép hồ sơ video** copy cả thẻ thành chữ để dán vào báo cáo hoặc chat.
 - **Lịch sử sửa:** mỗi lần sửa video hoặc cảnh (trên web hay qua Claude/Muse): ai sửa, lúc nào, mục nào, cũ → mới. **Hoàn tác** đưa lần sửa đó về giá trị cũ thành một lần sửa mới, không xoá gì. Nếu sau đó đã có người sửa cùng mục, app báo và không đè lên. Giọng đã tạo và MP4 không hoàn tác được: hoàn tác xong thì render lại như mọi lần sửa. Lịch sử bắt đầu từ 26/11/2026; thay ảnh/clip và thêm, xoá, đổi thứ tự cảnh chưa được ghi.
 
@@ -21,17 +64,31 @@ Thẻ gấp dưới dòng "Chủ đề…, tạo bởi…". Mở ra có hai tab:
 - Dòng **Trên màn hình sẽ hiện: …** cho biết chữ sẽ hiện. Đổi tiêu đề sau khi render thì cần render lại trước khi duyệt.
 
 ## Các cảnh (cột trái)
+- Đầu danh sách: số cảnh, tổng số giây, số cảnh báo, **Mở tất cả / Thu gọn tất cả** và **Thêm cảnh**. Mỗi dòng cảnh có ảnh nhỏ đánh số (**T** là cảnh tiêu đề), chữ trên màn hình (cảnh không có chữ thì hiện **Lời đọc: …**) và trạng thái ở cuối dòng.
 - Mỗi cảnh có ảnh hoặc clip, chữ trên màn hình, lời đọc và chuyển động. **Cảnh chưa có ảnh sẽ chặn việc render.**
 - Cách có ảnh cho cảnh: tải lên, dán link, lấy từ Kho tư liệu, tìm ảnh kho miễn phí (Pexels, Unsplash, Pixabay…) hoặc ảnh AI.
 - Bấm **Chỉnh sửa** để sửa chữ, thứ tự, hiệu ứng và chuyển động của từng cảnh.
+- **Cảnh báo của cảnh** nằm gọn trong một hộp vàng, chia theo chỗ cần sửa (Chữ trên màn hình, Lời đọc, Ảnh, Clip…), mỗi nhóm một nút sửa đưa con trỏ tới đúng ô. Từ cấm được gộp trên một dòng **Từ cấm:**. Có từ 3 cảnh báo trở lên thì hộp tự thu gọn thành một dòng "N cảnh báo ở …", bấm vào để mở. Lỗi màu đỏ (chặn render) luôn hiện riêng. Các cảnh báo vàng khác (tổng độ dài, caption, bài viết, Xáo cảnh…) cũng gom vào một hộp như vậy.
+- Key giọng đọc có vấn đề (ví dụ key Google không được gọi Text-to-Speech) chỉ báo một lần ở đầu danh sách cảnh, kèm link **Mở AI và nguồn tư liệu**.
 
 ## Bảng bên phải: ba tab
 1. **Đăng bài:** thẻ trạng thái, xem và tải MP4, **Render lại**, chọn nền tảng (Facebook, Instagram, TikTok, YouTube Shorts) rồi **Đăng ngay** hoặc **Hẹn giờ**. Bên dưới là **Nội dung đăng** (caption có nút "Copy caption + hashtag") và **Hashtag**. Chỉ đăng lên Page của chính bạn.
 2. **Bình luận & Sản phẩm:** **Bình luận** ghim (có "Copy ghim", dòng khảo sát), **Bình luận thêm** (tối đa 5), **Bình luận aff tự động** và **Sản phẩm Shopee** (gợi ý của AI, tìm từ Shopee, sản phẩm đã duyệt, hoặc dán link). Link sản phẩm nằm sau bình luận ghim. Facebook không cho app tự ghim bình luận, nên bạn ghim tay.
 3. **Thiết lập:** các cài đặt riêng của video này (như giọng đọc, nhạc, chữ và phụ đề), bắt đầu theo cài đặt của nhóm. Đầu tab có công tắc **Giữ media** (xem "Dọn media" bên dưới).
 
+## Nháp TikTok không thấy trong app TikTok
+- Nháp nằm ở **Hộp thư** của app TikTok (thông báo hệ thống), không nằm ở mục Bản nháp trên trang cá nhân. Bấm vào thông báo để làm tiếp.
+- Ở dòng TikTok của thẻ **Đăng bài**, người đã gửi bấm **Kiểm tra TikTok** để hỏi lại TikTok: đã tới Hộp thư, đã đăng, đang xử lý hay bị lỗi. Bài bị lỗi chuyển sang đỏ và chọn đăng lại được.
+- Hộp thư vẫn không có video thì bấm **Gửi lại**. Xem Hộp thư trước để khỏi đăng trùng; TikTok chỉ giữ khoảng 5 nháp đang chờ.
+
+## Cảnh đọc bằng file MP3 tải lên
+File MP3 bạn (hoặc Muse qua MCP) tải lên cho cảnh được dùng nguyên: đổi dịch vụ, giọng hay tốc độ không đụng tới nó, chữ lời đọc của cảnh chỉ làm phụ đề, còn **Nghỉ sau lời đọc** vẫn áp dụng.
+- Ở tab Thiết lập › **Âm thanh**, app báo video đang đọc bằng file tải lên, hoặc **trộn 2 nguồn giọng** (khi đó dòng cảnh có file mang nhãn "MP3 tải lên"). Mọi cảnh đều dùng file thì ô chọn giọng và tốc độ được ẩn.
+- Muốn dịch vụ đọc lại: bấm **Bỏ file** ở cảnh, hoặc người tạo video bấm **Bỏ tất cả file, dùng giọng dịch vụ**.
+- Đổi giọng hay tốc độ sau khi đã tạo giọng, app báo số cảnh sẽ đọc lại ở lần render sau (tốn ký tự), kèm nút **Hoàn tác**.
+
 ## Render và đăng
-1. Đủ ảnh cho mọi cảnh → **Render** (có thể **Xem trước** trước). App dựng MP4 9:16.
+1. Đủ ảnh cho mọi cảnh → **Render** (có thể **Xem trước** trước). App dựng MP4 9:16. Thanh **Âm lượng nghe** chỉ chỉnh độ to trên máy bạn; bấm vào thanh rồi dùng phím mũi tên để chỉnh từng 1%.
 2. Xem lại MP4 → chọn nền tảng → **Đăng**. Nếu QC đỏ, app hỏi lại trước khi cho đăng.
 3. Video Facebook xong thì Page tự viết bình luận ghim và link sản phẩm; bạn ghim tay.
 4. Sau 48 giờ, app đọc view, share và so với trung vị của Page.

@@ -189,7 +189,7 @@ test("a TikTok version is its own video, linked both ways, with TikTok's posting
   await expect(async () => {
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Thao tác khác với video" }).click();
-    await expect(page.getByRole("menuitem", { name: /^(copy )?Nhân bản$/ })).toBeVisible({ timeout: 2_000 });
+    await expect(page.getByRole("menuitem", { name: "Nhân bản y hệt" })).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
   await expect(page.getByRole("menuitem", { name: "Tạo bản TikTok" })).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -511,6 +511,51 @@ test("Sản phẩm: my groups first, who added each product, and stars or sales 
   await expect(product).toContainText("Đã duyệt");
 });
 
+test("Sản phẩm: columns are dragged wider or narrower, and the browser keeps the widths", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await loginAsSeed(page);
+  await page.goto("/affiliate?tab=products");
+  const table = page.locator(".resizable-table");
+  const header = table.getByRole("columnheader", { name: "Sản phẩm" });
+  const width = async () => Math.round((await header.boundingBox())!.width);
+  /** Drags a column's right edge by `by` px. */
+  async function drag(column: string, by: number) {
+    const box = (await table.getByTestId(`resize-${column}`).boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + by, y, { steps: 5 });
+    await page.mouse.up();
+  }
+
+  // At the default widths nothing scrolls sideways, and there is nothing to reset.
+  await expect.poll(width).toBe(270);
+  const content = table.locator(".ant-table-content");
+  expect(await content.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+  const reset = page.getByRole("button", { name: "Đặt lại độ rộng cột" });
+  await expect(reset).toBeHidden();
+  await expect(table.getByTestId("resize-actions")).toHaveCount(0);
+
+  await drag("name", -40);
+  await expect.poll(width).toBe(230);
+  await page.reload();
+  await expect.poll(width).toBe(230);
+  // Never under the column's minimum.
+  await drag("name", -300);
+  await expect.poll(width).toBe(200);
+
+  // Dragging an ordering column does not reorder; pressing its title still does.
+  await drag("commission", 30);
+  await expect(page).not.toHaveURL(/sort=/);
+  await table.getByRole("button", { name: "Hoa hồng ước tính" }).click();
+  await expect(page).toHaveURL(/sort=commission_asc/);
+
+  await reset.click();
+  await expect.poll(width).toBe(270);
+  await page.reload();
+  await expect.poll(width).toBe(270);
+});
+
 test("Nhập file: a preview first, and a teammate's product is added again with my link, theirs untouched", async ({
   page,
   browser,
@@ -561,10 +606,16 @@ test("Nhập file: a preview first, and a teammate's product is added again with
   await dialog.getByRole("button", { name: "Huỷ" }).click();
   await expect(dialog).toBeHidden();
   const rows = page.getByRole("row", { name: /Gối của Bình/ });
+  // The list starts on my own stock; the teammate's row shows under "Mọi kho".
+  await expect(rows).toHaveCount(1);
+  await chooseOption(page, page.getByLabel("Kho của", { exact: true }), "Mọi kho");
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: "Người thêm: Trần Bình" })).toHaveCount(1);
   await expect(rows.filter({ hasText: "Người thêm: bạn" })).toHaveCount(1);
   await expect(page.getByRole("row", { name: /Nồi của An/ })).toContainText("Người thêm: bạn");
+  // A file's row was not found by Shopee's search, and three drafts are not "ready".
+  await expect(page.getByRole("row", { name: /Nồi của An/ })).not.toContainText("Tìm qua API");
+  await expect(page.getByTestId("product-progress")).toContainText("còn 3 món chưa duyệt");
 });
 
 test("Tất cả hướng dẫn lists every screen's guides and reads one", async ({ page }) => {
@@ -572,10 +623,11 @@ test("Tất cả hướng dẫn lists every screen's guides and reads one", asyn
   await page.getByRole("menuitem", { name: "Tất cả hướng dẫn" }).click();
   await expect(page).toHaveURL(/\/guides/);
   const menu = page.getByTestId("guides-menu");
-  for (const screen of ["Affiliate", "Video", "Kho kiến thức", "Thư viện nhạc", "Có gì mới", "Thông báo Telegram"]) {
+  const screens = ["Affiliate", "Video", "Kho kiến thức", "Thư viện nhạc", "Có gì mới", "Thông báo Telegram"];
+  for (const screen of [...screens, "Phân tích đối thủ"]) {
     await expect(menu.locator(".ant-menu-item-group-title", { hasText: screen })).toBeVisible();
   }
-  await expect(menu.getByRole("menuitem")).toHaveCount(8);
+  await expect(menu.getByRole("menuitem")).toHaveCount(9);
   await menu.getByText("gắn link affiliate hàng loạt").click();
   await expect(page.getByRole("heading", { name: /Custom Link của Shopee/ })).toBeVisible();
   await expect(page).toHaveURL(/[?&]guide=custom-link/);

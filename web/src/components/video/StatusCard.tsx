@@ -43,6 +43,7 @@ import {
 } from "@/lib/postResults";
 import { useEditor } from "./AutoSaveField";
 import PostActions from "./PostActions";
+import TikTokPostTools from "./TikTokPostTools";
 import YouTubeClaimLine from "./YouTubeClaimLine";
 import { YOUTUBE_TITLE_MAX } from "./ManualPostCard";
 import { PostRows, PublishButton } from "./PublishCard";
@@ -319,10 +320,11 @@ function ResultRow({ video, result }: { video: VideoDetail; result: PlatformResu
   const editor = useEditor();
   const [retrying, setRetrying] = useState(false);
   const label = PLATFORM_LABELS[result.platform];
-  const draft =
-    result.platform === "tiktok" &&
-    result.state === "ok" &&
-    video.tiktok_posts.find((post) => post.status === "published")?.mode === "draft";
+  const tiktok =
+    result.platform === "tiktok" && result.state === "ok"
+      ? video.tiktok_posts.find((post) => post.status === "published")
+      : undefined;
+  const draft = tiktok?.mode === "draft";
   const scheduled = result.state === "wait" && result.scheduled && result.at;
   const [cancelling, setCancelling] = useState(false);
 
@@ -444,6 +446,7 @@ function ResultRow({ video, result }: { video: VideoDetail; result: PlatformResu
           </Button>
         </Popconfirm>
       )}
+      {tiktok && <TikTokPostTools video={video} post={tiktok} className="post-row__tools" />}
       {result.post && result.state !== "err" && (
         // "Kiểm tra" and "Hủy đăng"/"Xóa" of the Facebook post.
         <span className="post-row__tools">
@@ -853,7 +856,9 @@ function Platforms({
       )}
       {video.mp4_outdated && (
         <Typography.Text type="warning" style={{ fontSize: 12.5 }}>
-          MP4 cũ hơn bản sửa: hãy render lại trước khi đăng.
+          {video.mode === "upload"
+            ? "Chữ hoặc nhạc đã đổi: hãy bấm “Xuất video” trước khi đăng."
+            : "MP4 cũ hơn bản sửa: hãy render lại trước khi đăng."}
         </Typography.Text>
       )}
       <Button

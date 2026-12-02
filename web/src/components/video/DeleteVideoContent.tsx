@@ -1,5 +1,5 @@
 import { formatDateTime, type VideoDetail } from "@/lib/api";
-import { Typography } from "antd";
+import { Alert, Typography } from "antd";
 
 type Line = { key: string; platform: string; state: string; where: string; url: string | null };
 
@@ -56,11 +56,31 @@ export function postLines(video: Pick<VideoDetail, "publications" | "tiktok_post
   return lines;
 }
 
+/** Why "Xóa video" is greyed out for this video, or null: a job holds it. */
+export function deleteBlock(video: Pick<VideoDetail, "locked">): string | null {
+  return video.locked ? "Video đang render" : null;
+}
+
 /** The body of the "Xóa video" confirmation: what is deleted, and every post the video has on a platform. */
 export default function DeleteVideoContent({ video }: { video: VideoDetail | null }) {
   const lines = video ? postLines(video) : [];
+  // A posted video may go (decision 2026-12-01), so the member is told what the app loses with it before saying yes.
+  const posted = [video?.publications, video?.tiktok_posts, video?.manual_posts].some((posts) =>
+    posts?.some((post) => post.status === "published"),
+  );
+  const facebookScheduled = video?.publications.some((post) => post.status === "scheduled");
   return (
     <div data-testid="delete-video-content">
+      {posted && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          data-testid="delete-video-posted"
+          message="Video đã đăng. Bạn chắc chắn muốn xóa?"
+          description="App sẽ mất luôn số liệu view, bình luận đã lưu và link affiliate của các bài này, nên báo cáo sẽ ít đi."
+        />
+      )}
       <Typography.Paragraph>
         Xóa hẳn video, các cảnh, job và mọi file (ảnh, MP4, ảnh thu nhỏ). Không khôi phục được.
       </Typography.Paragraph>
@@ -93,6 +113,12 @@ export default function DeleteVideoContent({ video }: { video: VideoDetail | nul
             Các bài này vẫn còn trên nền tảng sau khi xóa video, nhưng app sẽ không còn theo dõi, đo view hay quản lý
             chúng nữa. Muốn gỡ bài Facebook khỏi Page, hãy bấm “Xóa” ở từng bài trước khi xóa video.
           </Typography.Paragraph>
+          {facebookScheduled && (
+            <Typography.Paragraph type="danger">
+              Bài đã hẹn giờ trên Facebook không tự hủy: đến giờ vẫn đăng. Muốn dừng, hãy bấm “Hủy hẹn” trước khi xóa
+              video.
+            </Typography.Paragraph>
+          )}
         </>
       )}
     </div>

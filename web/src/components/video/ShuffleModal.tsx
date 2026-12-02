@@ -1,9 +1,10 @@
 "use client";
+import WarningBox from "@/components/WarningBox";
 import Hint from "@/components/Hint";
 import FormDrawer from "@/components/FormDrawer";
 import { api, errorMessage } from "@/lib/api";
 import { PushpinFilled, ReloadOutlined } from "@ant-design/icons";
-import { Alert, App, Button, Checkbox, Collapse, Flex, InputNumber, Spin, Typography } from "antd";
+import { App, Button, Checkbox, Collapse, Flex, InputNumber, Spin, Typography } from "antd";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -227,9 +228,7 @@ export default function ShuffleModal({
                 ))}
               </Flex>
             </Spin>
-            {preview?.warnings.map((warning) => (
-              <Alert key={warning} type="warning" showIcon title={warning} />
-            ))}
+            <WarningBox messages={preview?.warnings ?? []} testId="shuffle-warnings" />
           </>
         )}
       </Flex>

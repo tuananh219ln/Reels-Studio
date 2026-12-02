@@ -220,6 +220,36 @@ test("Tự viết: a pasted script becomes scenes at once, with no AI and a safe
   await expect(page.getByTestId("hand-written-review")).toBeVisible();
 });
 
+test("Tự viết: Import .txt fills both boxes, thirteen scenes wait, and the video keeps the file's name", async ({
+  page,
+}) => {
+  await loginAsSeed(page);
+  await page.getByRole("button", { name: "Tạo video" }).click();
+  const dialog = page.getByRole("dialog", { name: "Tạo video" });
+  await dialog.getByText("Tự viết", { exact: true }).click();
+  await dialog.getByLabel("Chủ đề", { exact: true }).fill("Lá hẹ");
+  const create = dialog.getByRole("button", { name: "Tạo video" });
+  const script = dialog.getByLabel("Kịch bản", { exact: true });
+  await script.fill(Array.from({ length: 13 }, (_, index) => `Cảnh ${index + 1}`).join("\n\n"));
+  await expect(dialog.getByTestId("script-preview")).toContainText("Kịch bản có 13 cảnh, tối đa 12");
+  await expect(create).toBeDisabled();
+
+  const file = "Lá hẹ *tốt*\r\nĐọc: Lá hẹ tốt lắm.\r\nTìm: lá hẹ\r\n\r\n1. HẸ NẤU NGHÊU\r\nĐọc: Hẹ nấu nghêu.";
+  await dialog
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "Lá hẹ.txt", mimeType: "text/plain", buffer: Buffer.from(`﻿${file}`) });
+  await expect(dialog.getByLabel("Chủ đề", { exact: true })).toHaveValue(
+    "Lá hẹ *tốt*\nĐọc: Lá hẹ tốt lắm.\nTìm: lá hẹ",
+  );
+  await expect(script).toHaveValue("1. HẸ NẤU NGHÊU\nĐọc: Hẹ nấu nghêu.");
+  await expect(dialog.getByTestId("script-preview")).toContainText("Xem trước: 1 cảnh");
+  await create.click();
+
+  await expect(page).toHaveURL(/\/videos\/\d+$/);
+  await expect(page.getByTestId("video-kind-line")).toContainText("nguồn: Lá hẹ");
+  await expect(page.getByTestId("scene").first().getByLabel("Lời đọc")).toHaveValue("Hẹ nấu nghêu.");
+});
+
 test("Tạo video starts on the topic group the member last made a video in", async ({ page }) => {
   await loginAsSeed(page);
   await page.goto("/knowledge");
@@ -320,7 +350,7 @@ test("only a thing's maker is offered to delete it: a teammate sees no Xóa on t
   await expect(binh.getByTestId("scene").first()).toBeVisible();
   await expect(binh.getByRole("button", { name: /^(delete )?Xóa$/ })).toHaveCount(0);
   await binh.getByRole("button", { name: "Thao tác khác với video" }).click();
-  await expect(binh.getByRole("menuitem", { name: /^(copy )?Nhân bản$/ })).toBeVisible();
+  await expect(binh.getByRole("menuitem", { name: "Nhân bản y hệt" })).toBeVisible();
   await expect(binh.getByRole("menuitem", { name: "Xóa video" })).toHaveCount(0);
   await binh.keyboard.press("Escape");
   await expect(binh.getByRole("button", { name: "Xóa cảnh" })).toHaveCount(0);
@@ -777,9 +807,9 @@ test("Affiliate: several products are ticked, then deleted or approved at once",
   await page.getByRole("checkbox", { name: "Chọn Hạt mồng tơi" }).check();
   await page.getByRole("checkbox", { name: "Chọn Hạt cải bẹ" }).check();
   await selection.getByRole("button", { name: "Duyệt đã chọn" }).click();
-  await expect(page.getByText("Đã duyệt 1 sản phẩm; 1 sản phẩm chưa đạt tiêu chí nên vẫn là nháp")).toBeVisible();
+  await expect(page.getByText("Đã duyệt 1 sản phẩm; 1 sản phẩm chưa đạt tiêu chí nên chưa được duyệt")).toBeVisible();
   await expect(filled).toContainText("Đã duyệt");
-  await expect(row(page, "Hạt cải bẹ")).toContainText("Nháp");
+  await expect(row(page, "Hạt cải bẹ")).toContainText("Cần điền thông tin");
 });
 
 test("a new user logs in with the temporary password and must change it", async ({ page, browser }) => {
@@ -1082,7 +1112,7 @@ test("a long table's page is in the address too, and a new filter goes back to p
   await importExportItem(page, /Nhập file/);
   const dialog = page.getByRole("dialog", { name: "Thêm sản phẩm" });
   await chooseOption(page, dialog.getByLabel("Nhóm chủ đề"), "Sức khỏe");
-  // 51 products: one more than a page of the table.
+  // 51 products: more than two pages of the table.
   const rows = Array.from({ length: 51 }, (_, index) => {
     const id = 45113237100 + index;
     return `${id},"Sản phẩm số ${index + 1}","45,0k",0,Shop thử,"2,5%",₫900,https://shopee.vn/product/1346703635/${id},https://s.shopee.vn/x${index}\n`;
@@ -1101,11 +1131,17 @@ test("a long table's page is in the address too, and a new filter goes back to p
   await expect(dialog).toBeHidden();
 
   const pager = page.locator(".ant-table-pagination");
-  await pager.getByTitle("2", { exact: true }).click();
-  await expect(page).toHaveURL(/[?&]page=2/);
+  await pager.getByTitle("3", { exact: true }).click();
+  await expect(page).toHaveURL(/[?&]page=3/);
   await page.reload();
-  await expect(pager.locator(".ant-pagination-item-active")).toHaveText("2");
-  await expect(page.getByRole("row")).toHaveCount(2); // the header and the 51st product
+  await expect(pager.locator(".ant-pagination-item-active")).toHaveText("3");
+  await expect(pager).toContainText("Hiển thị 41–51 / 51");
+  await expect(page.getByRole("row")).toHaveCount(12); // the header and the last 11 of 20 a page
+  // The header box ticks the page; "Chọn tất cả" reaches the rest, counted by the api.
+  await page.getByRole("row").first().getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Chọn tất cả 51 món khớp bộ lọc" }).click();
+  await expect(page.getByTestId("product-selection")).toContainText("Đã chọn tất cả 51 món khớp bộ lọc");
+  await page.getByRole("button", { name: "Bỏ chọn" }).click();
   // A search starts the table on page 1 again.
   await page.getByLabel("Tìm theo sản phẩm hoặc shop", { exact: true }).fill("Sản phẩm");
   await expect(page).not.toHaveURL(/[?&]page=/);

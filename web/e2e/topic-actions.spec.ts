@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addUser, chooseOption, login, loginAsSeed, resetDatabase } from "./helpers";
+import { addUser, chooseOption, login, loginAsSeed, openDialog, resetDatabase } from "./helpers";
 
 // Kho kiến thức: deleting a video from its group's list, moving a video to another group, and deleting ideas of the
 // 30-day plan together.
@@ -92,8 +92,13 @@ test("a group's maker sends a teammate's video back to a group of the video's ma
   await page.goto(`/videos/${id}`);
   await page.getByRole("button", { name: "Thao tác khác với video" }).click();
   await expect(page.getByRole("menuitem", { name: "Xóa video" })).toHaveCount(0);
-  await page.getByRole("menuitem", { name: "Chuyển về nhóm của Trần Bình" }).click();
   const drawer = page.getByRole("dialog", { name: "Chuyển về nhóm của Trần Bình" });
+  await openDialog(
+    page,
+    page.getByRole("menuitem", { name: "Chuyển về nhóm của Trần Bình" }),
+    drawer,
+    drawer.getByLabel("Nhóm chủ đề mới"),
+  );
   await chooseOption(page, drawer.getByLabel("Nhóm chủ đề mới"), "Nhóm của Bình");
   await drawer.getByRole("button", { name: "Chuyển nhóm" }).click();
   await expect(page.getByText("Đã chuyển video sang nhóm “Nhóm của Bình”")).toBeVisible();

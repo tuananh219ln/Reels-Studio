@@ -1,6 +1,6 @@
 """Visitors' comments under the app's reels and articles, read by the worker (comments_inbox.py), listed for an article
-that answers one ("Trả lời bình luận"). The "Bình luận" page that answered, hid and set them aside is gone (decisions
-2026-11-10)."""
+that answers one ("Trả lời bình luận") and for the MCP tools that read and reply (comment_replies.py). The "Bình luận"
+page that answered, hid and set them aside is gone (decisions 2026-11-10)."""
 
 from typing import Literal
 
@@ -40,6 +40,7 @@ def _payload(db: DbSession, comment: PageComment, titles: dict[int, str]) -> dic
         "message": comment.message,
         "created_at": comment.created_at.isoformat(),
         "reply_text": comment.reply_text,
+        "reply": comments_inbox.reply_of(comment),
         "error": comment.error,
         "handled_by": comment.handled_by.name if comment.handled_by else None,
         "url": f"https://www.facebook.com/{comment.remote_id}",
@@ -64,8 +65,8 @@ def list_comments(
     me: Session = Depends(current_member),
     db: DbSession = Depends(get_db),
 ) -> dict:
-    """`open`: comments still waiting for an answer, and those whose reply or hide is on its way or failed. `mine`:
-    those under a post the member made or on a Page they own."""
+    """`open`: comments still waiting for an answer (not replied to, not answered or hidden on Facebook, not closed).
+    `mine`: those under a post the member made or on a Page they own."""
     query = (
         select(PageComment)
         .options(
@@ -85,7 +86,8 @@ def list_comments(
         query = query.where(
             PageComment.hidden.is_(False),
             PageComment.answered.is_(False),
-            PageComment.dismissed_at.is_(None) | PageComment.error.is_not(None),
+            PageComment.reply_id.is_(None),
+            PageComment.dismissed_at.is_(None),
         )
     titles: dict[int, str] = {}
     rows = [_payload(db, comment, titles) for comment in db.scalars(query).unique()]

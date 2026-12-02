@@ -4,6 +4,7 @@ import { Alert, App, Form, Input, InputNumber, Select } from "antd";
 import { useEffect, useId, useState } from "react";
 import { api, errorMessage, type AffiliateOptions, type AffiliateProduct } from "@/lib/api";
 import FormDrawer from "@/components/FormDrawer";
+import ProductImageField from "./ProductImageField";
 
 type Fields = Pick<
   AffiliateProduct,
@@ -17,19 +18,23 @@ type Fields = Pick<
   | "sold"
   | "price"
   | "commission_rate"
+  | "xtra_rate"
 >;
 
-/** Adds a product, or edits one; saving a change to an approved product sends it back to draft. */
+/** Adds a product, or edits one; saving a change to an approved product sends it back to draft, except a change to the
+ * Xtra rate alone. */
 export default function ProductModal({
   target,
   options,
   onClose,
   onDone,
+  onImageChanged,
 }: {
   target: AffiliateProduct | "new" | null;
   options: AffiliateOptions;
   onClose: () => void;
   onDone: () => void | Promise<void>;
+  onImageChanged: () => void | Promise<void>;
 }) {
   const { message } = App.useApp();
   const [form] = Form.useForm<Fields>();
@@ -78,9 +83,12 @@ export default function ProductModal({
         <Alert
           type="warning"
           showIcon
-          title="Đổi thông tin sẽ đưa sản phẩm về nháp, cần duyệt lại."
+          title="Đổi thông tin sẽ đưa sản phẩm về Chờ duyệt, cần duyệt lại (chỉ đổi Hoa hồng Xtra thì không)."
           style={{ marginBottom: 16 }}
         />
+      )}
+      {target !== null && target !== "new" && (
+        <ProductImageField key={target.id} product={target} onChanged={onImageChanged} />
       )}
       {/* A unique form name prefixes the field ids: bare ids such as "name" clash with the account form
           every page holds, and a label then points at the other form's box. */}
@@ -160,6 +168,15 @@ export default function ProductModal({
         >
           <InputNumber min={0} max={100} step={0.1} style={{ width: "100%" }} />
         </Form.Item>
+        {platform === "shopee" && (
+          <Form.Item
+            label="Trong đó Hoa hồng Xtra (%)"
+            name="xtra_rate"
+            extra="Phần shop trả thêm, không bị trần. Phần còn lại là của Shopee, tối đa 40.000đ mỗi đơn. Để trống nếu chưa biết (tính như không có Xtra)."
+          >
+            <InputNumber min={0} max={100} step={0.1} style={{ width: "100%" }} />
+          </Form.Item>
+        )}
       </Form>
     </FormDrawer>
   );

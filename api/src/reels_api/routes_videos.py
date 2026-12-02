@@ -20,13 +20,14 @@ from sqlalchemy.orm import Session as DbSession
 from reels_render.blur import parse_blur
 from reels_render.effects import COLOR_PRESETS, SCENE_TRANSITIONS
 from reels_render.errors import InputError
-from reels_render.layers import card_corner, render_card
+from reels_render.layers import card_corner, layer_corner, render_card, render_half, render_inset
 from reels_render.markup import MarkupError, parse_scene_text
 from reels_render.script import MAX_VIDEO_SPEED, MIN_VIDEO_SPEED
 from reels_render.sounds import MUSIC_LEVELS
 from reels_render.textbox import FRAME_HEIGHT, FRAME_WIDTH
 
 from . import (
+    affiliate,
     affiliate_rounds,
     article_posts,
     articles,
@@ -49,14 +50,18 @@ from . import (
     pinned,
     plans,
     post_comments,
+    product_owners,
     qc_config,
     remote_media,
     review,
+    script_split,
+    script_text,
     slot_comments,
     source_keys,
     stock_clips,
     text_looks,
     tts,
+    upload_mp4,
     video_options,
     voice_format,
     youtube_meta,
@@ -91,6 +96,7 @@ from .ownership import ensure_can_take_down, ensure_group_editor, ensure_none_of
 from .pexels import Pexels, PexelsError
 from .pixabay import ORIENTATIONS, Pixabay, PixabayError
 from .script_rules import CROSSFADE_SIDE_SECONDS, MAX_SECONDS, MIN_SECONDS, plain_title, text_problem
+from .script_text import ScriptScene
 from .sessions import current_member, now
 from .stock_sites import stock_site
 from .storage import DirectoryStorage, get_storage
@@ -112,12 +118,17 @@ from .videos import (
     OPEN_POST_STATUSES,
     active_job,
     auto_seconds,
+    drawn_layers,
     drop_original,
     ensure_unlocked,
     follow_narration,
     framable,
     group_video_mode,
+    inset_plan,
+    is_backdrop,
     is_card_layer,
+    is_half_layer,
+    layer_photo_key,
     list_extras,
     list_payload,
     lock_scene,
@@ -138,7 +149,6 @@ from .videos import (
     set_custom_voice,
     split_scenes,
     spoken,
-    text_floor,
     text_position,
     text_reserve,
     thumbnail_url,
@@ -163,12 +173,10 @@ MAX_KEYWORD_LENGTH = 100
 MAX_LIST_ITEMS = 20
 MAX_EXTRA_COMMENTS = 12
 NEW_SCENE_SECONDS = 4
-MAX_MUSIC_START = 600  # seconds into a song; past its end the song loops from its start
 TITLE_SECONDS = 3  # as the script job gives the title scene
-# "Tự viết": a pasted script's limits, well past what a 150-second video can hold.
-MAX_SCRIPT_LENGTH = 5000
-MAX_HAND_SCENES = 20
-VOICE_LINE = re.compile(r"^đọc\s*:\s*(.*)$", re.IGNORECASE)
+# "Tự viết": a pasted script's limits (script_text.py reads the format).
+MAX_SCRIPT_LENGTH = script_text.MAX_SCRIPT_LENGTH
+MAX_SOURCE_NOTE_LENGTH = 300  # videos.source_note
 # "Tìm lại ảnh" runs inside the request, so Pixabay gets about 10 seconds in total.
 FIND_IMAGE_SECONDS = 10
 IMAGE_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
@@ -186,8 +194,11 @@ class NewVideoBody(BaseModel):
     knowledge_topic_id: int | None = None
     plan_item_id: int | None = None  # the 30-day plan idea the video is made from
     # "ai": the script job writes it; "manual" ("Tự viết"): no AI, the scenes come from `script`, or one empty scene.
+    # With "manual", `topic` is the title scene's block of the same format (script_text.py): its "Đọc:" and "Tìm:"
+    # lines are the title's narration and keywords.
     mode: Literal["ai", "manual"] = "ai"
     script: str = ""
+    source_note: str = ""  # where the script came from: the imported file's name, the source video's link
     ai_effects: bool = False  # "AI gợi ý hiệu ứng": the script call also picks each scene's effects (AI scripts only)
     # How the video is built (videos.MODES): "slides", or "single" ("Video xuyên suốt", one backdrop). None: its
     # group's "Kiểu video" (videos.resolve_video_mode).
@@ -231,7 +242,8 @@ class ScenePatchBody(BaseModel):
     image_checked: bool | None = None  # true: a member looked at the app's pick and keeps it ("Giữ ảnh này")
     transition: object = None  # the transition into this scene (reels_render.effects); null: the video's
     color: object = None  # its colour preset; null: as shot
-    text_zone: object = None  # "top" or null (the lower zone): where PC Shopee's tiers and captions sit in the scene
+    # "top", "bottom" or null (each element's usual place: the compact text at the top, "Cộng dồn" captions low).
+    text_zone: object = None
     text_hold_sec: object = None  # "Ẩn chữ sau X giây" of the scene, 1–6 in 0.5 steps; null: the video's
     music_level: object = None  # the music's level during the scene (reels_render.sounds); null: the video's
     # "Khung ảnh" (reels_render.framing): "cover", "whole", "square"; null: "Tự động", by the photo's shape.
@@ -324,8 +336,9 @@ def _enqueue(
 
 
 def _ensure_renderable(db: DbSession, video: Video) -> None:
-    if video.mode == "upload":
-        raise ApiError(409, "upload_video", "Video “MP4 tải lên” đã có MP4 hoàn chỉnh, không render lại")
+    if video.mode == "upload":  # "Xuất video": its texts and music over the sent file
+        upload_mp4.ensure_exportable(db, video)
+        return
     if not video.has_script:
         raise ApiError(409, "no_script", "Video chưa có kịch bản")
     media_cleanup.ensure_media(video, "render")
@@ -395,12 +408,18 @@ def start_video(
     via: str = "",
     app: str = "",
     on: date | None = None,
+    hand: tuple[ScriptScene, list[ScriptScene]] | None = None,
 ) -> Video:
     """A new video, its script queued, typed ("Tự viết") or, as `written`, already written from the group's prompt by
     a member's own Claude through MCP (`via` "assistant"): saved as the script job saves an answer, with no LLM call.
+    A "Tự viết" video's title scene and scenes are read from `topic` and `script`, or given as `hand`, already read.
     Every way of making a video comes here, so its mode is decided here: the one asked, else its group's "Kiểu video"
     on `on` (the day it is made for; today in Vietnam by default). The caller commits."""
-    topic = " ".join(unicodedata.normalize("NFC", body.topic).split())
+    manual = body.mode == "manual"
+    title, scenes = None, []
+    if manual:
+        title, scenes = hand or (script_text.parse_title(body.topic), hand_written_scenes(body.script))
+    topic = " ".join(unicodedata.normalize("NFC", title.text if title else body.topic).split())
     if not topic:
         raise invalid("Hãy nhập chủ đề")
     if len(topic) > MAX_TOPIC_LENGTH:
@@ -408,10 +427,10 @@ def start_video(
     group = db.get(KnowledgeTopic, body.knowledge_topic_id) if body.knowledge_topic_id else None
     if group is None:
         raise invalid("Hãy chọn nhóm chủ đề")
-    manual = body.mode == "manual"
     if not manual and not group.script_prompt:
         raise invalid(f"Nhóm chủ đề “{group.name}” chưa có prompt viết kịch bản")
-    scenes = hand_written_scenes(body.script) if manual else []
+    if title and len(title.voice) > MAX_VOICE_LENGTH:
+        raise invalid(f"Lời đọc cảnh tiêu đề dài quá {MAX_VOICE_LENGTH} ký tự")
     idea = _free_idea(db, body.plan_item_id, group) if body.plan_item_id is not None else None
     video = Video(
         topic=topic,
@@ -422,6 +441,7 @@ def start_video(
         mode=resolve_video_mode(body.video_mode, group, on),
         written_via=via,
         assistant_app=app,
+        source_note=" ".join(unicodedata.normalize("NFC", body.source_note).split())[:MAX_SOURCE_NOTE_LENGTH],
     )
     video_options.apply_defaults(db, video, me.user_id)
     db.add(video)
@@ -429,8 +449,8 @@ def start_video(
     apply_default_music(db, video, get_storage(), me.user_id)
     if idea is not None:
         idea.video_id = video.id
-    if manual:
-        _write_by_hand(db, video, topic, scenes)
+    if title:
+        _write_by_hand(db, video, title, scenes)
         autoedit.apply_default(db, video)
         outro.add(db, get_storage(), video)
     elif written is not None:
@@ -449,67 +469,70 @@ def start_video(
 
 
 def apply_default_music(db: DbSession, video: Video, storage: DirectoryStorage, user_id: int) -> None:
-    """A new video starts with its maker's default music (Cài đặt › Thiết lập mặc định, theirs or the team's),
-    copied like "Chọn từ thư viện" does, so editing or deleting the track later never changes the video. Nothing when
-    no default is set, the track is gone or it was claimed on YouTube since (music_claims.py). Only new videos: the
-    music a video already has is never replaced."""
-    track_id = video_options.member_defaults(db, user_id).get("music_track_id")
+    """A new video starts with the music of its topic group ("Chuyển động & âm thanh": a track from its second, or
+    none), else its maker's default (Cài đặt › Thiết lập mặc định), copied like "Chọn từ thư viện" does, so editing or
+    deleting the track later never changes the video. A group's track that is gone or was claimed on YouTube since
+    (music_claims.py) leaves the maker's; nothing when neither gives a track. Only new videos: the music a video already
+    has is never replaced."""
+    group = db.get(KnowledgeTopic, video.knowledge_topic_id) if video.knowledge_topic_id else None
+    own = video_options.group_video(group)
+    if "music_track_id" in own:
+        if own["music_track_id"] is None:
+            return
+        if _copy_track(db, video, storage, own["music_track_id"]):
+            video.music_start = own.get("music_start", 0.0)
+            return
+    _copy_track(db, video, storage, video_options.member_defaults(db, user_id).get("music_track_id"))
+
+
+def _copy_track(db: DbSession, video: Video, storage: DirectoryStorage, track_id: int | None) -> bool:
+    """The library track copied in as the video's music; False when there is none to take."""
     track = db.get(MusicTrack, track_id) if track_id else None
     if track is None or track.claimed_on_youtube or not storage.exists(track.storage_key):
-        return
+        return False
     video.music_key, video.music_name = new_key(video.id, "music", "mp3"), track.name
     storage.save_file(video.music_key, storage.path(track.storage_key))
+    return True
 
 
-def hand_written_scenes(script: str) -> list[tuple[str, str]]:
-    """A pasted script as (on-screen text, voice text) per scene: one scene per paragraph (blank lines between), its
-    lines starting with "Đọc:" its voice text, the rest its text with the line breaks kept. No paragraph: one empty
-    scene, to fill in on the video page."""
-    text = unicodedata.normalize("NFC", script).replace("\r\n", "\n")
+def hand_written_scenes(script: str) -> list[ScriptScene]:
+    """A pasted script's content scenes, one per block (script_text.py); no block: one empty scene, to fill in on the
+    video page. Too long or with too many scenes is refused, never cut."""
+    text = script_text.normalise(script)
     if len(text) > MAX_SCRIPT_LENGTH:
         raise invalid(f"Kịch bản dài quá {MAX_SCRIPT_LENGTH} ký tự")
-    scenes = []
-    for paragraph in re.split(r"\n\s*\n", text):
-        shown, spoken = [], []
-        for line in paragraph.split("\n"):
-            line = " ".join(line.split())
-            voice = VOICE_LINE.match(line)
-            if voice:
-                spoken.append(voice.group(1).strip())
-            elif line:
-                shown.append(line)
-        if shown or spoken:
-            scenes.append(("\n".join(shown), " ".join(part for part in spoken if part)))
-    if len(scenes) > MAX_HAND_SCENES:
-        raise invalid(f"Kịch bản có quá {MAX_HAND_SCENES} cảnh")
-    return scenes or [("", "")]
+    scenes = script_text.parse_script(text)
+    if problem := script_text.too_many(len(scenes)):
+        raise invalid(problem)
+    return scenes or [ScriptScene()]
 
 
-def _write_by_hand(db: DbSession, video: Video, topic: str, scenes: list[tuple[str, str]]) -> None:
+def _write_by_hand(db: DbSession, video: Video, title: ScriptScene, scenes: list[ScriptScene]) -> None:
     video.hand_written = True
-    video.title_options = [topic]
+    video.title_options = [title.text]
     db.add(
         Scene(
             video_id=video.id,
             is_title=True,
             position=0,
-            text=topic,
+            text=title.text,
+            voice_text=title.voice,
             seconds=TITLE_SECONDS,
             seconds_auto=True,
-            keywords=[],
+            keywords=title.keywords,
         )
     )
-    for position, (text, voice) in enumerate(scenes, start=1):
+    for position, scene in enumerate(scenes, start=1):
         db.add(
             Scene(
                 video_id=video.id,
                 is_title=False,
                 position=position,
-                text=text,
-                voice_text=voice,
+                text=scene.text,
+                voice_text=scene.voice,
                 seconds=NEW_SCENE_SECONDS,
                 seconds_auto=True,
-                keywords=[],
+                keywords=scene.keywords,
                 keywords_en=[],
                 image_prompt="",
             )
@@ -579,8 +602,8 @@ def patch_video(
         start = body.music_start
         if isinstance(start, bool) or not isinstance(start, (int, float)) or not math.isfinite(start):
             raise invalid("Giây bắt đầu của bài nhạc phải là số")
-        if not 0 <= start <= MAX_MUSIC_START:
-            raise invalid(f"Giây bắt đầu của bài nhạc phải từ 0 đến {MAX_MUSIC_START}")
+        if not 0 <= start <= video_options.MAX_MUSIC_START:
+            raise invalid(f"Giây bắt đầu của bài nhạc phải từ 0 đến {video_options.MAX_MUSIC_START}")
         video.music_start = round(start, 1)
     if "voice_enabled" in fields and body.voice_enabled is not None:
         video.voice_enabled = body.voice_enabled
@@ -931,6 +954,9 @@ def publish(
     ensure_page_owner(fanpage, me.user_id)
     if wrong := brands.mismatch(db, video, fanpage):
         raise ApiError(409, "brand_mismatch", wrong)
+    attached = [] if video.manual_comment else affiliate.products_of(db, video.id)
+    if wrong := product_owners.refusal(fanpage, attached):
+        raise ApiError(409, "product_owner_mismatch", wrong)
     if fanpage.id in posted_fanpage_ids(video, publications_of(db, video.id)):
         raise ApiError(
             409, "already_published", "Bản MP4 này đang có trên Fanpage đó, hãy render bản mới hoặc xóa bài cũ"
@@ -1456,7 +1482,7 @@ def patch_scene(
             raise invalid(f"{name} không hợp lệ: {value!r}")
         setattr(scene, field, value)
     if "text_zone" in fields:
-        if body.text_zone is not None and body.text_zone != "top":
+        if body.text_zone not in (None, "top", "bottom"):
             raise invalid("Vị trí chữ chỉ có “top” (Trên) hoặc để trống (Dưới)")
         scene.text_zone = body.text_zone
     if "text_hold_sec" in fields:
@@ -2221,7 +2247,9 @@ def list_jobs(
                 titles[owner] = f"Bài viết · {article.topic or articles.KIND_LABELS[article.kind]}"
             elif job.video_id is None:
                 group = db.get(KnowledgeTopic, job.knowledge_topic_id)
-                what = "Chữ & phụ đề" if job.kind == text_looks.JOB_KIND else "Kế hoạch 30 ngày"
+                what = {text_looks.JOB_KIND: "Chữ & phụ đề", script_split.JOB_KIND: "Tạo video Tự viết"}.get(
+                    job.kind, "Kế hoạch 30 ngày"
+                )
                 titles[owner] = f"{what} · {group.name}"
             else:
                 video = db.get(Video, job.video_id)
@@ -2288,7 +2316,7 @@ def cancel_job(job_id: int, me: Session = Depends(current_member), db: DbSession
         if job.kind == "motion":
             motion.fail_pending(db, job)
         render_nodes.clean(get_storage(), job.id)
-    if job.plan_slot_id is not None:
+    if job.plan_slot_id is not None or job.kind == script_split.JOB_KIND:
         return {"id": job.id, "status": job.status}
     if job.article_id is not None:
         return article_posts.payload(db, db.get(Article, job.article_id))
@@ -2353,6 +2381,9 @@ def _retry_plan(db: DbSession, job_id: int, topic_id: int, me: Session) -> dict:
     job = db.get(Job, job_id)
     if job.status != "failed":
         raise ApiError(409, "job_not_failed", "Chỉ thử lại được job bị lỗi")
+    if job.kind == script_split.JOB_KIND:
+        # Its answer only fills the dialog that asked for it, which is gone: asking again is done from the file.
+        raise ApiError(409, "split_from_dialog", "Hãy import lại file .txt trong hộp Tạo video")
     if job.kind == text_looks.JOB_KIND:
         if not text_looks.enqueue(db, topic_id, me.user_id, retry_of_id=job_id):
             raise ApiError(409, "text_look_busy", "Nhóm đang có gợi ý kiểu chữ chờ hoặc đang tạo")
@@ -2435,17 +2466,21 @@ def scene_preview(
     live: bool = False,  # last: the assistant's connection calls this with the arguments before it, by position
 ) -> Response:
     scene = _scene(db, scene_id)
+    video = db.get(Video, scene.video_id)
     still = scene_still(storage, scene)
+    if is_backdrop(video) and any(is_half_layer(layer) for layer in scene.layers):
+        # As the render lays it: the title scene's picture runs under a scene with an inset photo.
+        title = split_scenes(db, video)[0]
+        still = (scene_still(storage, title) if title is not None else None) or still
     if still is None:
         raise ApiError(404, "file_not_found", "Cảnh chưa có ảnh hoặc không lấy được khung hình từ video")
-    video = db.get(Video, scene.video_id)
     frame = frames.compose_frame(
         still,
         scene.text,
         scene.is_title,
         video_options.render_options(video),
         text_position(video, scene),
-        under=_card_under(storage, scene),
+        under=_pictures_under(storage, video, scene),
         **_framed(db, storage, video, scene),
         **_pc_text(db, video, scene),
         live=live,
@@ -2455,16 +2490,28 @@ def scene_preview(
     )
 
 
-def _card_under(storage: DirectoryStorage, scene: Scene) -> list:
-    """The scene's card ("Thẻ") whole, where the render lays it under the text; nothing without one."""
-    card = next((layer for layer in scene.layers if is_card_layer(layer) and layer.image_key), None)
-    if card is None or not storage.exists(card.image_key):
-        return []
-    try:
-        picture = render_card(storage.path(card.image_key), card.height)
-    except ValueError:
-        return []
-    return [(picture, card_corner(picture.width, picture.height, card.y))]
+def _pictures_under(storage: DirectoryStorage, video: Video, scene: Scene) -> list:
+    """The scene's card ("Thẻ") whole and its inset photo, where the render lays them under the text; nothing without
+    either."""
+    under = []
+    for layer in drawn_layers(video, scene):
+        key = layer_photo_key(layer) if is_card_layer(layer) or is_half_layer(layer) else None
+        if not key or not storage.exists(key):
+            continue
+        try:
+            if is_card_layer(layer):
+                picture = render_card(storage.path(key), layer.height)
+                corner = card_corner(picture.width, picture.height, layer.y)
+            elif plan := inset_plan(storage, video, scene, layer):
+                picture = render_inset(storage.path(key), plan)
+                corner = (plan.left, plan.top)
+            else:
+                picture = render_half(storage.path(key), layer.height)
+                corner = layer_corner(picture.width, picture.height, (layer.x, layer.y))
+        except ValueError:
+            continue
+        under.append((picture, corner))
+    return under
 
 
 def _is_last(db: DbSession, video: Video, scene: Scene) -> bool:
@@ -2486,7 +2533,6 @@ def _framed(db: DbSession, storage: DirectoryStorage, video: Video, scene: Scene
         return {}
     return {
         "fit": photo_fit(video, scene),
-        "min_top": text_floor(video, scene),
         "crop_offset": scene.image_crop_offset,
         "reserve": text_reserve(storage, video, split_scenes(db, video)[1]),
     }
@@ -2512,7 +2558,7 @@ def _cumulative(db: DbSession, scene: Scene) -> tuple:
     words = tuple((word["text"], float(word["start"]), float(word["end"])) for word in scene.voice_words or [])
     seconds = scene.voice_seconds or max(2.0, 0.35 * len(narration.split()))
     return frames.cumulative_pictures(
-        narration, words, seconds, scene.seconds, marked, options.pc_style, scene.text_zone
+        narration, words, seconds, scene.seconds, marked, options.pc_style, scene.text_zone, options.layout_profile
     )
 
 
@@ -2594,7 +2640,11 @@ def scene_textbox(scene_id: int, me: Session = Depends(current_member), db: DbSe
     if (
         not scene.text.strip()
         or frames.captioned(options, scene.is_title, last, spoken(video, scene))
-        or (not drawn and text_problem(scene.text, scene.is_title, size, case) is not None)
+        or (
+            not drawn
+            and text_problem(scene.text, scene.is_title, size, case, options.text_font, options.profile.text_width)
+            is not None
+        )
     ):
         raise ApiError(404, "no_text_box", "Cảnh này không có chữ để đặt vị trí")
     box, _ = frames.text_box(scene.text, scene.is_title, options, last=last, zone=scene.text_zone)
@@ -2742,6 +2792,7 @@ class TopicPatchBody(BaseModel):
     video_mode: Literal["slides", "single", "alternate"] | None = None  # "Kiểu video" (videos.GROUP_VIDEO_MODES)
     text_look: dict | None = None  # "Chữ & phụ đề" (text_looks.FIELDS); null or {} (when sent): the maker's
     text_ai: bool | None = None  # "AI chọn kiểu chữ cho từng video"
+    video_look: dict | None = None  # "Chuyển động & âm thanh" (GROUP_VIDEO_FIELDS); null or {} (when sent): the maker's
     no_people: bool | None = None  # "Không dùng cảnh có người"
     outro_cta: bool | None = None  # "Cảnh kết Theo dõi & Chia sẻ" (outro.py)
     youtube_meta: dict | None = None  # "Mô tả YouTube" (youtube_meta.py); null or {} (when sent): none
@@ -2761,6 +2812,28 @@ def my_topic_ids(db: DbSession, user_id: int) -> set[int]:
             )
         )
     )
+
+
+def _track_payload(db: DbSession, track_id: int | None) -> dict | None:
+    track = db.get(MusicTrack, track_id) if track_id else None
+    if track is None:
+        return None
+    return {
+        "id": track.id,
+        "name": track.name,
+        "url": f"/api/music/{track.id}/audio.mp3",
+        "claimed_on_youtube": track.claimed_on_youtube,
+    }
+
+
+def _check_group_track(db: DbSession, track_id: int | None) -> None:
+    """A track a group chooses is in the library and not claimed on YouTube."""
+    if not track_id:
+        return
+    track = db.get(MusicTrack, track_id)
+    if track is None:
+        raise ApiError(404, "track_not_found", "Không tìm thấy bài nhạc (có thể đã bị xóa)")
+    music_claims.ensure_usable(track)
 
 
 def _knowledge_payload(db: DbSession, user_id: int) -> dict:
@@ -2816,6 +2889,10 @@ def _knowledge_payload(db: DbSession, user_id: int) -> dict:
                 # suggested looks and its job (queued, running, or failed) while there is one to show.
                 "text_look": text_looks.group_look(topic) or None,
                 "text_ai": topic.text_ai,
+                # "Chuyển động & âm thanh": the group's own (None: each maker's).
+                "video_look": video_options.group_video(topic) or None,
+                # The track it chose, with its player; None without one, or once deleted from the library.
+                "video_look_track": _track_payload(db, video_options.group_video(topic).get("music_track_id")),
                 "no_people": topic.no_people,
                 "outro_cta": topic.outro_cta,
                 # "Mô tả YouTube": every field present; `youtube_meta_set` false while the group uploads the caption.
@@ -2863,7 +2940,13 @@ def _knowledge_payload(db: DbSession, user_id: int) -> dict:
         "default_text_look": {
             name: value
             for name, value in video_options.member_defaults(db, user_id).items()
-            if name in text_looks.FIELDS
+            if name in (*text_looks.FIELDS, *text_looks.SWITCHES)
+        },
+        # And its "Chuyển động & âm thanh"; not the member's own track, which the group takes only when chosen.
+        "default_video_look": {
+            name: value
+            for name, value in video_options.member_defaults(db, user_id).items()
+            if name in video_options.GROUP_VIDEO_FIELDS and name != "music_track_id"
         },
     }
 
@@ -2973,6 +3056,7 @@ def duplicate_topic(topic_id: int, me: Session = Depends(current_member), db: Db
         plan_post_times=list(source.plan_post_times),
         stock_order=list(source.stock_order) if source.stock_order else None,
         text_look=dict(source.text_look) if source.text_look else None,
+        video_look=dict(source.video_look) if source.video_look else None,
         youtube_meta=youtube_meta.clean(source.youtube_meta),
         **{field: getattr(source, field) for field in COPIED_TOPIC_FIELDS},
     )
@@ -3053,6 +3137,13 @@ def patch_topic(
             raise invalid(str(err)) from None
     if body.text_ai is not None:
         topic.text_ai = body.text_ai
+    if "video_look" in body.model_fields_set:
+        try:
+            look = video_options.clean_group_video(body.video_look) if body.video_look else None
+        except video_options.OptionError as err:
+            raise invalid(str(err)) from None
+        _check_group_track(db, (look or {}).get("music_track_id"))
+        topic.video_look = look
     if body.no_people is not None:
         topic.no_people = body.no_people
     if body.outro_cta is not None:

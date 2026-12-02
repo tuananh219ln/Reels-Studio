@@ -3,6 +3,7 @@
 import { Tabs } from "antd";
 import { Suspense } from "react";
 import CommentSets from "@/components/affiliate/CommentSets";
+import OwnerMismatches from "@/components/affiliate/OwnerMismatches";
 import PostedVideos from "@/components/affiliate/PostedVideos";
 import Products from "@/components/affiliate/Products";
 import Revenue from "@/components/affiliate/Revenue";
@@ -35,6 +36,7 @@ function Affiliate() {
         actions={<GuideButton screen="affiliate" />}
         description="Gắn sản phẩm vào video đã đăng, quản lý danh sách sản phẩm, bộ bình luận link của từng Page và xem doanh thu của bạn."
       />
+      <OwnerMismatches />
       <Tabs
         activeKey={tab}
         onChange={choose}

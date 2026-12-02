@@ -4,7 +4,7 @@ member's own: another member's competitors and scans answer 404.
 """
 
 from datetime import timedelta
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse, Response
@@ -12,10 +12,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
-from . import clone, competitors
+from . import clone, competitor_done, competitor_draft, competitors
 from .db import get_db
 from .errors import ApiError
-from .models import Scene, Session, Video
+from .models import KnowledgeTopic, Scene, Session, Video
 from .routes_videos import NewVideoBody, start_video
 from .sessions import current_member, now
 from .storage import get_storage
@@ -226,11 +226,37 @@ def videos(
     sort: Literal["views", "posted"] = "views",
     q: str | None = Query(None, max_length=200),
     min_views: int = Query(0, ge=0, le=1_000_000_000),
+    todo: bool = False,
+    waiting: bool = False,
     me: Session = Depends(current_member),
     db: DbSession = Depends(get_db),
 ) -> dict:
-    """A page of the videos of the competitor's latest scan, for the expanded row."""
-    return competitors.videos_page(db, competitors.team_competitor(db, competitor_id), page, limit, sort, q, min_views)
+    """A page of the videos of the competitor's latest scan, for the expanded row; `todo` leaves out those the team
+    has made already."""
+    competitor = competitors.team_competitor(db, competitor_id)
+    return competitors.videos_page(db, competitor, page, limit, sort, q, min_views, todo, waiting)
+
+
+@router.put("/{competitor_id}/videos/{fb_video_id}/mark")
+def mark_video(
+    competitor_id: int, fb_video_id: str, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+) -> dict:
+    """ "Đánh dấu đã làm": for any member, on any of the team's competitors' videos."""
+    competitor = competitors.team_competitor(db, competitor_id)
+    competitors.listed_video(db, competitor, fb_video_id)
+    competitor_done.mark(db, competitor.id, fb_video_id, me.user_id)
+    db.commit()
+    return {"done": competitor_done.done_videos(db, competitor.id, [fb_video_id]).get(fb_video_id)}
+
+
+@router.delete("/{competitor_id}/videos/{fb_video_id}/mark")
+def unmark_video(
+    competitor_id: int, fb_video_id: str, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+) -> dict:
+    competitor = competitors.team_competitor(db, competitor_id)
+    competitor_done.unmark(db, competitor.id, fb_video_id)
+    db.commit()
+    return {"done": competitor_done.done_videos(db, competitor.id, [fb_video_id]).get(fb_video_id)}
 
 
 @router.get("/{competitor_id}/videos.csv")
@@ -323,7 +349,6 @@ def finish_scan(
 # "Clone" (decision 2026-11-18-competitor-clone-video): a "Tự viết" video built in code from a competitor's caption,
 # with no AI call and no job; its photos and clips are added by hand on its page.
 CLONES_PER_MINUTE = 20
-FACEBOOK_PREFIX = "https://www.facebook.com/"
 NO_CAPTION = "Video chưa có caption để clone"
 
 
@@ -333,6 +358,23 @@ class CloneBody(BaseModel):
     # What the member edited in the dialog; left out, both are built from the caption.
     topic: str | None = Field(None, max_length=1000)
     script: str | None = Field(None, max_length=20_000)
+
+
+class TranscriptBody(BaseModel):
+    # What Whisper wrote down on the member's computer, a line each (api/scripts/whisper_host.py's limits).
+    segments: list[Annotated[str, Field(max_length=2000)]] = Field(max_length=500)
+    # The video's caption as that download read it: its opening is the title.
+    caption: str = Field("", max_length=5000)
+
+
+class DraftBody(BaseModel):
+    topic: str = Field(max_length=1000)
+    script: str = Field(max_length=20_000)
+    # Whisper's result as text; left out, the saved one stays.
+    transcript: str | None = Field(None, max_length=100_000)
+    knowledge_topic_id: int | None = None
+    build: Literal["studio", "muse"] | None = None
+    muse_prompt: str | None = Field(None, max_length=20_000)
 
 
 def _captioned(db: DbSession, competitor_id: int, fb_video_id: str):
@@ -364,7 +406,53 @@ def clone_preview(
         # Only the member who scans the competitor reads its comments again ("Quét bình luận video này").
         "can_scan_comments": competitor.owner_id == me.user_id,
         "comments_scan": _comments_scan(db, video),
+        "draft": competitor_draft.draft_of(db, competitor.id, fb_video_id),
+        # The groups whose clones Muse builds: the dialog starts on that way for them.
+        "muse_groups": competitor_draft.muse_groups(db),
     }
+
+
+@router.put("/{competitor_id}/videos/{fb_video_id}/draft")
+def save_draft(
+    competitor_id: int,
+    fb_video_id: str,
+    body: DraftBody,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+) -> dict:
+    """ "Lưu nháp": the dialog's title and script, kept for the whole team until saved again."""
+    competitor = competitors.team_competitor(db, competitor_id)
+    competitors.listed_video(db, competitor, fb_video_id)
+    if body.knowledge_topic_id is not None and db.get(KnowledgeTopic, body.knowledge_topic_id) is None:
+        raise ApiError(422, "invalid_value", "Hãy chọn nhóm chủ đề")
+    competitor_draft.save(
+        db,
+        competitor.id,
+        fb_video_id,
+        me.user_id,
+        title=body.topic,
+        script=body.script,
+        transcript=body.transcript,
+        knowledge_topic_id=body.knowledge_topic_id,
+        build=body.build,
+        muse_prompt=body.muse_prompt,
+    )
+    db.commit()
+    return {"draft": competitor_draft.draft_of(db, competitor.id, fb_video_id)}
+
+
+@router.post("/{competitor_id}/videos/{fb_video_id}/clone-transcript")
+def clone_transcript(
+    competitor_id: int,
+    fb_video_id: str,
+    body: TranscriptBody,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+) -> dict:
+    """ "Whisper": the title and script of what the video says, for the dialog to show and edit; nothing is saved."""
+    competitors.listed_video(db, competitors.team_competitor(db, competitor_id), fb_video_id)
+    built = clone.transcript_script(body.segments, body.caption)
+    return {"topic": built.topic, "script": built.script, "scenes": built.scenes, "thin": built.thin}
 
 
 @router.post("/{competitor_id}/videos/{fb_video_id}/clone", status_code=201)
@@ -402,9 +490,7 @@ def clone_video(
         me,
         db,
     )
-    video.competitor_source_url = source.url if source.url.startswith(FACEBOOK_PREFIX) else None
-    video.competitor_source_name = competitors.display_name(competitor)[:200]
-    video.competitor_source_video_id = source.id
+    competitors.set_source(video, competitor, source)
     db.flush()
     scenes = db.scalar(select(func.count()).where(Scene.video_id == video.id))
     db.commit()

@@ -50,7 +50,7 @@ export function VideoKindTags({
         <Tag style={tag}>{made.label}</Tag>
       </Tooltip>
       {video.mode === "upload" && (
-        <Tooltip title="File MP4 đã dựng sẵn, đăng nguyên file, Studio không dựng lại">
+        <Tooltip title="File MP4 đã dựng sẵn; Studio chỉ thêm chữ và nhạc khi bạn cần">
           <Tag color="purple" style={tag} data-testid="video-upload">
             MP4 tải lên
           </Tag>

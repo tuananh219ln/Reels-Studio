@@ -177,6 +177,19 @@ def test_banned_words_in_narration_warn_on_the_voice_field():
     ]
 
 
+def test_a_banned_word_warning_carries_the_word_so_the_page_can_list_them_together():
+    content = scenes(4) + [SceneInput(9, False, "Đặc trị, khắc tinh", 4, True, "Món này đặc trị đau lưng")]
+    checks = run(content=content, posts={"caption": "khắc tinh"}, banned=["đặc trị", "khắc tinh"])
+    assert [(issue.scene_id, issue.field, issue.word) for issue in checks.warnings] == [
+        (9, "text", "đặc trị"),
+        (9, "text", "khắc tinh"),
+        (9, "voice", "đặc trị"),
+        (None, "caption", "khắc tinh"),
+    ]
+    too_long = run(content=scenes(4) + [SceneInput(9, False, " ".join(["chữ"] * 13), 4, True)])
+    assert [issue.word for issue in too_long.warnings] == [""], "other warnings carry no word"
+
+
 @pytest.mark.parametrize(
     ("seconds", "voice_seconds", "warned"),
     [

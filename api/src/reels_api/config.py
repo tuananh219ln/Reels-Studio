@@ -77,6 +77,23 @@ def media_cleanup_days() -> int:
     return int(raw) if raw.isdigit() and int(raw) >= 7 else 30
 
 
+# Replies to visitors' comments (comment_replies.py), per Page: how many an hour, the seconds between two, and how many
+# an hour may carry the same link. Facebook publishes no figure; these are a careful guess.
+def comment_replies_per_hour() -> int:
+    raw = read_env("COMMENT_REPLIES_PER_HOUR")
+    return int(raw) if raw.isdigit() and int(raw) >= 1 else 30
+
+
+def comment_reply_gap_seconds() -> int:
+    raw = read_env("COMMENT_REPLY_GAP_SECONDS")
+    return int(raw) if raw.isdigit() else 10
+
+
+def comment_reply_link_repeats() -> int:
+    raw = read_env("COMMENT_REPLY_LINK_REPEATS")
+    return int(raw) if raw.isdigit() and int(raw) >= 1 else 5
+
+
 def pixabay_key() -> str:
     return read_env("PIXABAY_API_KEY")
 
@@ -231,6 +248,17 @@ def google_client_secret() -> str:
 def google_oauth_url() -> str:
     # Google's token and revoke endpoints. Overridable only so tests and E2E can point at a local fake.
     return (read_env("GOOGLE_OAUTH_URL") or "https://oauth2.googleapis.com").rstrip("/")
+
+
+def google_service_account_json() -> str:
+    # The key file of the team's Google service account, which members share their product sheets with (read only):
+    # the file's JSON, or the same in base64 so it fits on one line. Empty: "Đồng bộ sheet" says it is not set up.
+    return read_env("GOOGLE_SERVICE_ACCOUNT_JSON")
+
+
+def google_sheets_api_url() -> str:
+    # Overridable only so tests and E2E can point at a local fake; production uses the default.
+    return (read_env("GOOGLE_SHEETS_API_URL") or "https://sheets.googleapis.com").rstrip("/")
 
 
 def youtube_upload_url() -> str:

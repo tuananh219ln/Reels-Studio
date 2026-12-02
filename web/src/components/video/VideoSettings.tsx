@@ -2,10 +2,10 @@
 
 import { TEXT_HOLD_CHOICES } from "@/lib/pcShopee";
 import { InfoCircleOutlined, PauseCircleOutlined, PlayCircleOutlined } from "@ant-design/icons";
-import { Button, Card, Checkbox, Flex, Segmented, Select, Slider, Switch, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Checkbox, Flex, Segmented, Select, Slider, Switch, Tooltip, Typography } from "antd";
 import type { SelectProps, SliderSingleProps } from "antd";
 import Link from "next/link";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { COLORS } from "@/app/theme";
 import {
   api,
@@ -20,6 +20,7 @@ import { VIDEO_TRANSITIONS } from "./preview/effects";
 import { ColorChoice } from "./textControls";
 import { OPACITIES, palette, warnings } from "./textPalette";
 import { TextStyleCards } from "./TextStyleCards";
+import { GAP_MAX, GAP_MIN, WIDTH_MAX, WIDTH_MIN } from "./preview/inset";
 import { VOICE_PAUSES } from "./videoModes";
 
 /** The values these sections edit: a video's options plus its narration switch (and, for defaults, music level). */
@@ -98,8 +99,33 @@ const CAPTIONS = [
 /** PC Shopee's fourth choice: the words pile up, and the scenes' own text is not drawn (api video_options). */
 const PC_STYLES = [
   { value: "neon_game", label: "Neon game" },
-  { value: "halftone_purple", label: "Halftone tím" },
   { value: "brand_navy", label: "Thương hiệu" },
+  { value: "neon_outline_price", label: "Giá neon viền" },
+  { value: "gold_metal", label: "Vàng kim loại" },
+  { value: "grunge_rainbow", label: "Grunge cầu vồng" },
+  { value: "esports_blue", label: "Esports xanh" },
+];
+
+/** A picker row: the name and a picture of the look drawn with sample text (api routes_title_presets). */
+function styleOption(option: { value?: string | number | null; label?: ReactNode }) {
+  const value = String(option.value ?? "");
+  if (!PC_STYLES.some((style) => style.value === value)) return option.label;
+  return (
+    <Flex vertical gap={4} style={{ padding: "4px 0" }}>
+      <span>{option.label}</span>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a small sample from the api, not a page image */}
+      <img
+        src={`/api/title-presets/${value}.png`}
+        alt={`Mẫu chữ ${String(option.label)}`}
+        width={180}
+        style={{ background: "#2c3e3a", borderRadius: 6 }}
+      />
+    </Flex>
+  );
+}
+export const TEXT_FONTS = [
+  { value: "be_vietnam", label: "Be Vietnam Pro" },
+  { value: "bungee", label: "Bungee" },
 ];
 const CUMULATIVE = { value: "cumulative", label: "Cộng dồn" };
 let voiceCache: Promise<VoiceList> | null = null;
@@ -191,9 +217,12 @@ export function VoicePicker({
   onChange,
   disabled,
   unset,
+  hideProblems = false,
 }: Pick<Props, "onChange" | "disabled"> & {
   values: Pick<SettingsValues, "voice_id"> & Partial<SettingsValues>;
   unset?: string;
+  /** Leaves the voice services' problems out: a scene's picker, under the video's one banner (VoiceProblems). */
+  hideProblems?: boolean;
 }) {
   const voices = useVoices();
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -263,12 +292,34 @@ export function VoicePicker({
           />
         </Tooltip>
       </Flex>
-      {voices?.problems.map((problem) => (
-        <Typography.Text key={problem} type="warning" style={{ fontSize: 12 }}>
-          {problem}
-        </Typography.Text>
-      ))}
+      {!hideProblems &&
+        voices?.problems.map((problem) => (
+          <Typography.Text key={problem} type="warning" style={{ fontSize: 12 }}>
+            {problem}
+          </Typography.Text>
+        ))}
     </Flex>
+  );
+}
+
+/** The voice services' problems (a key that cannot read), once at the top of a video with narration, in place of
+ * a line under every scene's voice picker. */
+export function VoiceProblems() {
+  const voices = useVoices();
+  if (!voices?.problems.length) return null;
+  return (
+    <Alert
+      type="warning"
+      showIcon
+      data-testid="voice-problems"
+      style={{ padding: "6px 12px" }}
+      title={voices.problems.join("; ")}
+      action={
+        <Link prefetch={false} href="/settings/ai">
+          Mở AI và nguồn tư liệu
+        </Link>
+      }
+    />
   );
 }
 
@@ -279,7 +330,12 @@ export function AudioSettings({
   disabled,
   showMusicVolume,
   bare,
-}: Props & { showMusicVolume?: boolean }) {
+  uploadedOnly,
+}: Props & {
+  showMusicVolume?: boolean;
+  /** Every narrated scene reads an uploaded MP3, so no voice service, voice or speed applies. */
+  uploadedOnly?: boolean;
+}) {
   const off = !values.voice_enabled;
   const voiceSwitch = (
     <Switch
@@ -295,12 +351,17 @@ export function AudioSettings({
       <RowFields.Provider value={Boolean(bare)}>
         <Flex vertical gap={bare ? 10 : 14}>
           {bare ? (
-            <Field label="Đọc lời" hint="Đọc lời từng cảnh bằng ElevenLabs, VieNeu, Gemini hoặc Google.">
+            <Field
+              label="Đọc lời"
+              hint={uploadedOnly ? undefined : "Đọc lời từng cảnh bằng ElevenLabs, VieNeu, Gemini hoặc Google."}
+            >
               <Flex gap={8} align="flex-start">
                 <div style={{ paddingTop: 6 }}>{voiceSwitch}</div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <VoicePicker values={values} onChange={onChange} disabled={disabled || off} />
-                </div>
+                {!uploadedOnly && (
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <VoicePicker values={values} onChange={onChange} disabled={disabled || off} />
+                  </div>
+                )}
               </Flex>
             </Field>
           ) : (
@@ -314,7 +375,13 @@ export function AudioSettings({
               </Field>
             </>
           )}
-          <AudioRest values={values} onChange={onChange} disabled={disabled} showMusicVolume={showMusicVolume} />
+          <AudioRest
+            values={values}
+            onChange={onChange}
+            disabled={disabled}
+            showMusicVolume={showMusicVolume}
+            uploadedOnly={uploadedOnly}
+          />
         </Flex>
       </RowFields.Provider>
     </Group>
@@ -322,25 +389,33 @@ export function AudioSettings({
 }
 
 /** The narration's speed, level and pause, and the music's level and ducking: the same in a card or in rows. */
-function AudioRest({ values, onChange, disabled, showMusicVolume }: Props & { showMusicVolume?: boolean }) {
+export function AudioRest({
+  values,
+  onChange,
+  disabled,
+  showMusicVolume,
+  uploadedOnly,
+}: Props & { showMusicVolume?: boolean; uploadedOnly?: boolean }) {
   const off = !values.voice_enabled;
   const row = useContext(RowFields);
   return (
     <>
-      <SliderField
-        label={row ? "Tốc độ" : "Tốc độ đọc"}
-        name="Tốc độ đọc"
-        format={speedText}
-        // In rows the note sits once at the panel's foot instead.
-        hint={row ? undefined : "Đổi giọng hoặc tốc độ thì lần render sau tạo lại lời đọc (tốn ký tự)."}
-        min={SPEED_MIN}
-        max={SPEED_MAX}
-        step={SPEED_STEP}
-        marks={row ? undefined : SPEED_MARKS}
-        value={values.voice_speed}
-        disabled={disabled || off}
-        onSave={(speed) => onChange({ voice_speed: Math.round(speed * 100) / 100 })}
-      />
+      {!uploadedOnly && (
+        <SliderField
+          label={row ? "Tốc độ" : "Tốc độ đọc"}
+          name="Tốc độ đọc"
+          format={speedText}
+          // In rows the note sits once at the panel's foot instead.
+          hint={row ? undefined : "Đổi giọng hoặc tốc độ thì lần render sau tạo lại lời đọc (tốn ký tự)."}
+          min={SPEED_MIN}
+          max={SPEED_MAX}
+          step={SPEED_STEP}
+          marks={row ? undefined : SPEED_MARKS}
+          value={values.voice_speed}
+          disabled={disabled || off}
+          onSave={(speed) => onChange({ voice_speed: Math.round(speed * 100) / 100 })}
+        />
+      )}
       <SliderField
         label="Âm lượng giọng"
         format={percentText}
@@ -392,6 +467,7 @@ function AudioRest({ values, onChange, disabled, showMusicVolume }: Props & { sh
 }
 
 const percentText = (value: number) => `${value}%`;
+const pixelText = (value: number) => `${value}px`;
 
 /** A slider whose handle and label follow the mouse while it moves; the value is saved only when it is let go,
  * so a drag makes one save. */
@@ -496,6 +572,38 @@ export function MotionSettings({ values, onChange, disabled, bare }: Props) {
   );
 }
 
+/** A "Video xuyên suốt"'s full-width inset photos: the size and margin of those that set none of their own. */
+export function InsetSettings({ values, onChange, disabled, bare }: Props) {
+  return (
+    <Group title="Ảnh chèn (Video xuyên suốt)" testId="inset-settings" bare={bare}>
+      <Flex vertical gap={14}>
+        <SliderField
+          label="Cỡ ảnh chèn"
+          format={percentText}
+          hint="Phần trăm bề rộng khung; 100% là full ngang. Cảnh đã chỉnh riêng giữ cỡ của nó."
+          min={WIDTH_MIN}
+          max={WIDTH_MAX}
+          step={1}
+          value={values.inset_width_pct}
+          disabled={disabled}
+          onSave={(inset_width_pct) => onChange({ inset_width_pct })}
+        />
+        <SliderField
+          label="Lề trên/dưới ảnh chèn"
+          format={pixelText}
+          hint="Khoảng cách từ chữ tới ảnh, bằng khoảng cách từ ảnh tới đáy khung. Ảnh ngang thấp có lề rộng hơn."
+          min={GAP_MIN}
+          max={GAP_MAX}
+          step={2}
+          value={values.inset_gap_px}
+          disabled={disabled}
+          onSave={(inset_gap_px) => onChange({ inset_gap_px })}
+        />
+      </Flex>
+    </Group>
+  );
+}
+
 const labelOf = (list: { value: string; label: string }[], value: string) =>
   list.find((item) => item.value === value)?.label;
 
@@ -546,7 +654,7 @@ const sceneLook = (values: SettingsValues): Look => ({
 });
 
 /** What the title is drawn with (RenderOptions.title_palette): its own look, the old yellow box, or the scenes'. */
-function titleLook(values: SettingsValues): Look {
+export function titleLook(values: SettingsValues): Look {
   // An api older than the page leaves the title fields out: the title then follows the older choices.
   if (values.title_text_style && values.title_text_style !== "same") {
     return {
@@ -564,13 +672,13 @@ function titleLook(values: SettingsValues): Look {
 }
 
 /** The title's own look as options; the older "Hộp vàng" choice gives way to it. */
-const asTitle = (look: Look): Partial<VideoOptions> => ({
+export const asTitle = (look: Look): Partial<VideoOptions> => ({
   title_style: "same",
   ...Object.fromEntries(Object.entries(look).map(([name, value]) => [TITLE_FIELDS[name as keyof Look], value])),
 });
 
 /** The style cards and colour rows for one look: the content scenes', or the title's own. */
-function LookControls({
+export function LookControls({
   look,
   onChange,
   disabled,
@@ -649,7 +757,7 @@ const TEXT_SIZES = [
 ];
 
 /** "Cỡ chữ": the largest size that fits is used, down to the smallest of the preset; a smaller one fits more words. */
-function SizeField({
+export function SizeField({
   label,
   value,
   disabled,
@@ -679,7 +787,7 @@ const TEXT_CASES = [
 ];
 
 /** "Dạng chữ": the text drawn as typed, or every letter a capital (the original template); marked words keep their colour. */
-function CaseField({
+export function CaseField({
   label,
   hint,
   value,
@@ -739,6 +847,15 @@ export function TextSettings({ values, onChange, disabled, bare, textHold }: Pro
               disabled={disabled}
               onChange={(text_case) => onChange({ text_case })}
             />
+            <Field label="Phông chữ" hint="Phông của chữ tiêu đề và chữ các cảnh. Bungee là chữ to, vuông, kiểu game.">
+              <Segmented
+                aria-label="Phông chữ"
+                options={TEXT_FONTS}
+                value={values.text_font ?? "be_vietnam"}
+                disabled={disabled}
+                onChange={(text_font) => onChange({ text_font: text_font as VideoOptions["text_font"] })}
+              />
+            </Field>
             <Checkbox
               checked={values.text_shade}
               disabled={disabled}
@@ -746,32 +863,30 @@ export function TextSettings({ values, onChange, disabled, bare, textHold }: Pro
             >
               Nền tối mờ sau chữ (đậm nhất 45%)
             </Checkbox>
-            {textHold && (
-              <Field label="Chữ cảnh gọn" hint="Số thứ tự, dòng chính và dòng phụ, không hộp nền; cảnh cuối giữ hộp.">
-                <Segmented
-                  aria-label="Chữ cảnh gọn"
-                  options={[
-                    { value: "box", label: "Hộp chữ" },
-                    { value: "two_tier", label: "2 tầng" },
-                  ]}
-                  value={values.scene_text_layout}
-                  disabled={disabled}
-                  onChange={(layout) => onChange({ scene_text_layout: layout as VideoOptions["scene_text_layout"] })}
-                />
-              </Field>
-            )}
-            {textHold && (
-              <Field label="Kiểu chữ PC Shopee" hint="Kiểu của phụ đề cộng dồn và chữ cảnh.">
-                <Segmented
-                  aria-label="Kiểu chữ PC Shopee"
-                  options={PC_STYLES}
-                  value={values.pc_style}
-                  disabled={disabled}
-                  onChange={(pc_style) => onChange({ pc_style: pc_style as VideoOptions["pc_style"] })}
-                />
-              </Field>
-            )}
-            {textHold && (
+            <Field label="Chữ cảnh gọn" hint="Số thứ tự, dòng chính và dòng phụ, không hộp nền; cảnh cuối giữ hộp.">
+              <Segmented
+                aria-label="Chữ cảnh gọn"
+                options={[
+                  { value: "box", label: "Hộp chữ" },
+                  { value: "two_tier", label: "2 tầng" },
+                ]}
+                value={values.scene_text_layout}
+                disabled={disabled}
+                onChange={(layout) => onChange({ scene_text_layout: layout as VideoOptions["scene_text_layout"] })}
+              />
+            </Field>
+            <Field label="Kiểu chữ cảnh gọn" hint="Kiểu của chữ cảnh gọn và phụ đề cộng dồn.">
+              <Select
+                aria-label="Kiểu chữ cảnh gọn"
+                options={PC_STYLES}
+                optionRender={styleOption}
+                style={{ width: "100%" }}
+                value={values.pc_style}
+                disabled={disabled}
+                onChange={(pc_style) => onChange({ pc_style: pc_style as VideoOptions["pc_style"] })}
+              />
+            </Field>
+            {(textHold || values.scene_text_layout === "two_tier") && (
               <Field
                 label="Thời gian hiện chữ"
                 hint={
@@ -825,33 +940,44 @@ export function TextSettings({ values, onChange, disabled, bare, textHold }: Pro
           </>
         ) : (
           <>
-            {textHold && (
-              <>
-                <Field label="Bố cục tiêu đề" hint="3 tầng: dòng nhỏ, dòng chính, dòng phụ; không hộp nền.">
-                  <Segmented
-                    aria-label="Bố cục tiêu đề"
-                    options={[
-                      { value: "box", label: "Hộp chữ" },
-                      { value: "three_tier", label: "3 tầng" },
-                    ]}
-                    value={values.title_layout}
+            <>
+              <Field label="Bố cục tiêu đề" hint="3 tầng: dòng nhỏ, dòng chính, dòng phụ; không hộp nền.">
+                <Segmented
+                  aria-label="Bố cục tiêu đề"
+                  options={[
+                    { value: "box", label: "Hộp chữ" },
+                    { value: "three_tier", label: "3 tầng" },
+                  ]}
+                  value={values.title_layout}
+                  disabled={disabled}
+                  onChange={(layout) => onChange({ title_layout: layout as VideoOptions["title_layout"] })}
+                />
+              </Field>
+              {values.title_layout === "three_tier" && (
+                <Field label="Kiểu chữ tiêu đề">
+                  <Select
+                    aria-label="Kiểu chữ tiêu đề"
+                    options={PC_STYLES}
+                    optionRender={styleOption}
+                    style={{ width: "100%" }}
+                    value={values.pc_title_style}
                     disabled={disabled}
-                    onChange={(layout) => onChange({ title_layout: layout as VideoOptions["title_layout"] })}
+                    onChange={(style) => onChange({ pc_title_style: style as VideoOptions["pc_title_style"] })}
                   />
-                </Field>
-                {values.title_layout === "three_tier" && (
-                  <Field label="Kiểu chữ tiêu đề">
-                    <Segmented
-                      aria-label="Kiểu chữ tiêu đề PC Shopee"
-                      options={PC_STYLES}
-                      value={values.pc_title_style}
+                  {(values.pc_title_style === "grunge_rainbow" || values.pc_title_style === "gold_metal") && (
+                    <Checkbox
+                      checked={values.title_effects}
                       disabled={disabled}
-                      onChange={(style) => onChange({ pc_title_style: style as VideoOptions["pc_title_style"] })}
-                    />
-                  </Field>
-                )}
-              </>
-            )}
+                      onChange={(event) => onChange({ title_effects: event.target.checked })}
+                    >
+                      {values.pc_title_style === "gold_metal"
+                        ? "Thêm các ngôi sao lấp lánh quanh chữ"
+                        : "Hiệu ứng glitch và tối viền trên cảnh tiêu đề"}
+                    </Checkbox>
+                  )}
+                </Field>
+              )}
+            </>
             <Checkbox
               checked={followsScenes}
               disabled={disabled}

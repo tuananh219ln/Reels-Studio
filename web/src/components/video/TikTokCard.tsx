@@ -22,6 +22,7 @@ import { api, errorMessage, formatDateTime, type AffiliateAccount, type TikTokPo
 import { myPageOfGroup } from "@/lib/lastChoices";
 import { useMe } from "@/components/MeContext";
 import { useEditor } from "./AutoSaveField";
+import TikTokPostTools from "./TikTokPostTools";
 
 /** TikTok's privacy levels; the job checks the one picked against what TikTok allows the account. */
 const PRIVACY_LEVELS = [
@@ -297,7 +298,7 @@ export default function TikTokCard({ video, fanpageId }: { video: VideoDetail; f
           )}
         </Form>
         {video.tiktok_posts.map((post) => (
-          <TikTokPostRow key={post.id} post={post} videoId={video.id} onRemove={() => remove(post.id)} />
+          <TikTokPostRow key={post.id} post={post} video={video} onRemove={() => remove(post.id)} />
         ))}
       </Flex>
     </Card>
@@ -309,7 +310,7 @@ const STATUS_LABELS = { pending: "Đang gửi", published: null, cancelled: "Đ�
 
 /** One TikTok post: its account and link; one sent through TikTok's API also its way ("Nháp TikTok" / "Đăng thẳng"),
  * and, once on TikTok, a box where the member who sent it adds its link (TikTok's API does not give it). */
-function TikTokPostRow({ post, videoId, onRemove }: { post: TikTokPost; videoId: number; onRemove: () => void }) {
+function TikTokPostRow({ post, video, onRemove }: { post: TikTokPost; video: VideoDetail; onRemove: () => void }) {
   const { message } = App.useApp();
   const { onSaved } = useEditor();
   const { me } = useMe();
@@ -331,7 +332,7 @@ function TikTokPostRow({ post, videoId, onRemove }: { post: TikTokPost; videoId:
   }
 
   return (
-    <Flex vertical gap={4} data-testid="tiktok-post" data-video={videoId}>
+    <Flex vertical gap={4} data-testid="tiktok-post" data-video={video.id}>
       <Flex justify="space-between" align="center" gap={8}>
         <Flex vertical gap={0} style={{ minWidth: 0 }}>
           <Flex wrap gap={4} align="center">
@@ -372,6 +373,7 @@ function TikTokPostRow({ post, videoId, onRemove }: { post: TikTokPost; videoId:
           </Button>
         </Flex>
       )}
+      <TikTokPostTools video={video} post={post} />
     </Flex>
   );
 }

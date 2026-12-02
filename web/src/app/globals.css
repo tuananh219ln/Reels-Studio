@@ -21,6 +21,36 @@ body {
   display: none;
 }
 
+/* Columns dragged wider or narrower (useResizableColumns): headers and cells wrap inside their column, and a cell
+   never draws over the next one. */
+.resizable-table .ant-table-thead > tr > th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.resizable-table .ant-table-tbody > tr.ant-table-row > td {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.resizable-table .ant-table-tbody .ant-tag {
+  white-space: normal;
+}
+
+/* The 8 px on a header's right edge that drags its column; an orange line while pointed at or dragged. */
+.col-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 2;
+}
+.col-resize-handle:hover,
+.col-resize-handle:active {
+  background: linear-gradient(to right, transparent 3px, #f97316 3px, #f97316 5px, transparent 5px);
+}
+
 /* Scene card (docs/decisions/2026-11-14-video-editor-spec.md): the 182 × 324 frame and, beside it, the picture's
    tools in a column of their own, always shown while editing. The frame's own four tools lie inside it, down its
    right edge, shown while it is pointed at, tapped or reached from the keyboard. */
@@ -284,8 +314,22 @@ body {
   position: sticky;
   top: var(--side-top, 0);
   z-index: 5;
+  margin-bottom: 0;
+  /* The gap under the tabs is theirs, so what scrolls beneath never shows against their card. */
+  padding-bottom: 12px;
   /* theme.ts COLORS.layout */
   background: #f6f6f7;
+}
+
+/* The tabs sit in a card of their own, its top level with the first card of the scenes' column. */
+.side-panel .side-tabs > .ant-tabs-nav::before {
+  display: none;
+}
+
+.side-panel .side-tabs > .ant-tabs-nav .ant-tabs-nav-wrap {
+  border: 1px solid #e7e8ea;
+  border-radius: 12px;
+  background: #fff;
 }
 
 /* Thiết lập › Logo: two rows, the channel's select taking the room left beside its label and "Quản lý kênh". */
@@ -607,6 +651,17 @@ body {
   justify-content: flex-end;
 }
 
+/* A time ahead or a post on its way is a sentence: it takes its own line, and the buttons start under it. */
+.post-row--wait .post-row__status {
+  flex-basis: 100%;
+  margin-left: 0;
+  white-space: normal;
+}
+
+.post-row--wait .post-row__tools {
+  justify-content: flex-start;
+}
+
 .post-row__action {
   flex: none;
   padding: 0;
@@ -750,6 +805,25 @@ body {
   z-index: 1;
 }
 
+/* The tick on a video card (bulk actions): out of sight until the card is hovered, shown on every card once any is
+ * ticked, and always on a touch screen, which has no hover. */
+.card-select:not(.on, .ant-checkbox-wrapper-checked) {
+  opacity: 0;
+}
+/* Its input stays laid over its box, as antd places it, against the card's rule for fields above. */
+.stretch-host .card-select.ant-checkbox-wrapper input {
+  position: absolute;
+}
+.stretch-host:hover .card-select,
+.card-select:focus-within {
+  opacity: 1;
+}
+@media (hover: none) {
+  .card-select {
+    opacity: 1 !important;
+  }
+}
+
 /* The pencil beside a video's name (VideoNameEditor): it shows, and takes clicks, while the name is hovered or the
  * pencil has keyboard focus; an unseen pencil never catches a click meant for its row. Always there on touch screens
  * and where the page asks for it. */
@@ -791,4 +865,193 @@ body {
 }
 .doc-markdown code {
   padding: 0 4px;
+}
+
+/* A detail page's header: the way back, the status and the progress line's steps. Colours are theme.ts COLORS. */
+.back-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #e7e8ea;
+  border-radius: 8px;
+  color: #1f2328;
+}
+
+.status-pill {
+  display: inline-flex;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: #f8f8f9;
+}
+
+/* antd's Flex sets `padding: 0` itself, which beats a single class: a padded Flex is styled through both classes. */
+.ant-flex.progress-pill {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid #e7e8ea;
+  border-radius: 999px;
+}
+
+/* The video page: what it is about and how it was made, one card under the header. */
+.video-about {
+  overflow: hidden;
+  margin-bottom: 12px;
+  border: 1px solid #e7e8ea;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.video-context__idea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.video-context__day {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #fff2eb;
+  color: #c2410c;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.video-context__text {
+  display: flex;
+  flex: 1 1 240px;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  min-width: 0;
+}
+
+.video-context__toggle {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: #5f6670;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ant-flex.video-context__details {
+  padding: 10px 12px;
+}
+
+.video-context__idea + .video-context__details {
+  border-top: 1px solid #e7e8ea;
+}
+
+.ant-flex.panel-card {
+  padding: 12px;
+  border: 1px solid #e7e8ea;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.soft-button.ant-btn:not(:disabled) {
+  border-color: transparent;
+  background: #fff2eb;
+  color: #c2410c;
+}
+
+/* The scenes as one list: a head, then a row per scene with a line between them. */
+.scene-list {
+  overflow: clip;
+  border: 1px solid #e7e8ea;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.ant-flex.scene-list__head {
+  padding: 8px 12px;
+}
+
+.scene-list > .scene-card {
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+
+.scene-thumb {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  width: 30px;
+  height: 40px;
+  border-radius: 5px;
+  background: #eeeff1;
+}
+
+.scene-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.scene-thumb__badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: 14px;
+  padding: 0 3px;
+  border-top-left-radius: 5px;
+  background: rgb(0 0 0 / 65%);
+  color: #fff;
+  font-weight: 700;
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+}
+
+.pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 1px 10px;
+  border-radius: 999px;
+  font-weight: normal;
+  font-size: 13px;
+}
+
+.pill--success {
+  background: #f6ffed;
+}
+
+.pill--warning {
+  background: #fffbe6;
+}
+
+.pill--danger {
+  background: #fff1f0;
+}
+
+/* The side panel's three tabs share its width. */
+.side-panel .side-tabs > .ant-tabs-nav .ant-tabs-nav-list {
+  width: 100%;
+}
+
+.side-panel .side-tabs > .ant-tabs-nav .ant-tabs-tab {
+  flex: 1 0 auto;
+  justify-content: center;
+  margin: 0;
+  padding-inline: 8px;
+}
+
+/* The menu folded to its icons (a video's page): a group's name has no room there and read "T…", so a short line
+ * stands between the groups instead; none above the first. */
+.ant-layout-sider-collapsed .ant-menu .ant-menu-item-group .ant-menu-item-group-title {
+  overflow: hidden;
+  height: 1px;
+  margin: 8px 10px;
+  padding: 0;
+  background: #e7e8ea;
+  font-size: 0;
+}
+
+.ant-layout-sider-collapsed .ant-menu .ant-menu-item-group:first-child .ant-menu-item-group-title {
+  display: none;
 }

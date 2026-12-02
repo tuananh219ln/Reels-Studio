@@ -122,6 +122,21 @@ def is_call_to_action(scene: Scene) -> bool:
     return bool(CALL_TO_ACTION.search(f"{scene.text or ''}\n{scene.voice_text or ''}"))
 
 
+def is_only_call_to_action(text: str, voice: str) -> bool:
+    """Every line shown and every sentence spoken asks to follow, share or comment."""
+    parts = text.replace("*", "").split("\n") + re.split(r"(?<=[.!?…])\s+", voice)
+    said = [part for part in parts if any(char.isalnum() for char in part)]
+    return bool(said) and all(CALL_TO_ACTION.search(part) for part in said)
+
+
+def replaces(video: Video, scene: Scene) -> bool:
+    """Whether the outro takes the place of this last content scene. In a member's own script only a scene that says
+    nothing but the call goes: the "Tự viết" format joins the call to the last dish's narration, and that dish stays."""
+    if video.hand_written:
+        return is_only_call_to_action(scene.text or "", scene.voice_text or "")
+    return is_call_to_action(scene)
+
+
 def wanted(db: DbSession, video: Video) -> bool:
     group = knowledge.topic_of(db, video)
     return bool(group and group.outro_cta)
@@ -129,15 +144,15 @@ def wanted(db: DbSession, video: Video) -> bool:
 
 def add(db: DbSession, storage: DirectoryStorage, video: Video) -> Scene | None:
     """Ends a newly written video on the outro when its group has the switch on: a last content scene that asks to
-    follow, share or comment goes (the outro says it), and the outro scene comes last, with the cached clip when there
-    is one. Nothing when the switch is off or the video already has it. The caller commits."""
+    follow, share or comment goes (`replaces`; the outro says it), and the outro scene comes last, with the cached
+    clip when there is one. Nothing when the switch is off or the video already has it. The caller commits."""
     if not wanted(db, video):
         return None
     db.flush()
     _, scenes = split_scenes(db, video)
     if any(is_outro(scene) for scene in scenes):
         return None
-    if len(scenes) > 1 and is_call_to_action(scenes[-1]):
+    if len(scenes) > 1 and replaces(video, scenes[-1]):
         db.delete(scenes.pop())
     scene = Scene(
         video_id=video.id,

@@ -11,6 +11,9 @@ from reels_api.models import Job, Scene, Video
 from reels_api.shuffle import distinct_orders, generate_orders, renumber
 from reels_api.videos import split_scenes
 
+# An id no scene has: the sequence goes on across tests, so a small one may be a scene of this very video.
+NO_SCENE = 2_000_000_000
+
 DISHES = ["Chuối xanh om đậu phụ", "Chuối xanh nấu cá", "Chuối xanh om thịt ba chỉ", "Chuối xanh nấu ốc", "Om sườn"]
 
 
@@ -140,7 +143,7 @@ def test_copies_refuse_bad_orders(an, db, me, storage):
     url = f"/api/shuffle/videos/{video.id}/copies"
     assert an.post(url, json={"orders": [ids]}).status_code == 422  # the original order
     assert an.post(url, json={"orders": [ids[::-1], ids[::-1]]}).status_code == 422  # twice the same
-    assert an.post(url, json={"orders": [[ids[1], ids[0], 999]]}).status_code == 409  # not its scenes
+    assert an.post(url, json={"orders": [[ids[1], ids[0], NO_SCENE]]}).status_code == 409  # not its scenes
     locked = an.post(url, json={"orders": [[ids[2], ids[0], ids[1]]], "lock_last": True})
     assert locked.status_code == 422 and "Cảnh cuối" in locked.json()["message"]
     assert db.scalar(select(Video).where(Video.shuffled_from_id == video.id)) is None
@@ -238,7 +241,7 @@ def test_pinned_scenes_keep_their_place(an, db, me, storage):
     video, ids = numbered_video(db, storage, me)
     pinned = [ids[1], ids[3]]
     preview = an.post(
-        f"/api/shuffle/videos/{video.id}/preview", json={"count": 5, "pinned_scene_ids": [*pinned, 999]}
+        f"/api/shuffle/videos/{video.id}/preview", json={"count": 5, "pinned_scene_ids": [*pinned, NO_SCENE]}
     ).json()
     # 3 free scenes: 3! - 1 orders; the unknown id is left out.
     assert preview["max_distinct"] == 5 and preview["pinned"] == pinned
@@ -255,7 +258,9 @@ def test_pinned_scenes_keep_their_place(an, db, me, storage):
     moved = [ids[1], ids[0], ids[2], ids[3], ids[4]]
     refused = an.post(f"/api/shuffle/videos/{video.id}/copies", json={"orders": [moved], "pinned_scene_ids": pinned})
     assert refused.status_code == 422 and "ghim" in refused.json()["message"]
-    gone = an.post(f"/api/shuffle/videos/{video.id}/copies", json={"orders": orders[1:2], "pinned_scene_ids": [999]})
+    gone = an.post(
+        f"/api/shuffle/videos/{video.id}/copies", json={"orders": orders[1:2], "pinned_scene_ids": [NO_SCENE]}
+    )
     assert gone.status_code == 409
 
 
@@ -267,3 +272,109 @@ def test_reshuffle_keeps_pinned_scenes(an, db, me, storage):
     an.post(f"/api/shuffle/videos/{copy_id}/reshuffle", json={"pinned_scene_ids": [before[0]]})
     after = [scene.id for scene in content(db, copy_id)]
     assert after[0] == before[0] and after != before
+
+
+# --- detailed comments (one per dish) follow the scenes ---
+
+
+def dish_comment(number: int, dish: str) -> str:
+    return f"{number}. {dish}\nCông dụng, cách làm từng bước và ai nên hỏi bác sĩ trước khi ăn món này mỗi ngày."
+
+
+def test_dish_comments_follow_the_new_order_and_are_renumbered(an, db, me, storage):
+    video, ids = numbered_video(db, storage, me)
+    # One comment per dish, the closing scene (the last) left out, as "Lưu bình luận chi tiết từng món" asks.
+    video.extra_comments = [dish_comment(number, DISHES[number - 1]) for number in range(1, 5)]
+    db.commit()
+    orders = an.post(f"/api/shuffle/videos/{video.id}/preview", json={"count": 3, "lock_last": True}).json()["orders"]
+
+    made = an.post(f"/api/shuffle/videos/{video.id}/copies", json={"orders": orders, "lock_last": True}).json()
+
+    for copy, order in zip(made["videos"], orders, strict=True):
+        expected = [dish_comment(place, DISHES[ids.index(scene_id)]) for place, scene_id in enumerate(order[:4], 1)]
+        assert db.get(Video, copy["id"]).extra_comments == expected
+    assert db.get(Video, video.id).extra_comments == [dish_comment(n, DISHES[n - 1]) for n in range(1, 5)]
+
+
+def test_dish_comments_keep_their_numbers_when_the_text_is_not_renumbered(an, db, me, storage):
+    video, ids = numbered_video(db, storage, me, count=3)
+    video.extra_comments = [dish_comment(number, DISHES[number - 1]) for number in range(1, 4)]
+    db.commit()
+    order = [ids[2], ids[0], ids[1]]
+
+    made = an.post(f"/api/shuffle/videos/{video.id}/copies", json={"orders": [order], "renumber": False}).json()
+
+    assert db.get(Video, made["videos"][0]["id"]).extra_comments == [
+        dish_comment(3, DISHES[2]),
+        dish_comment(1, DISHES[0]),
+        dish_comment(2, DISHES[1]),
+    ]
+
+
+CLOSING = "Cả nhà thấy bài viết hữu ích thì bấm Thích và Chia sẻ để người thân cùng biết nhé!"
+
+
+@pytest.mark.parametrize("dishes", [4, 3])  # every scene a dish, or the last scene a closing one without a comment
+def test_dish_comments_move_and_an_unnumbered_closing_comment_stays_last(an, db, me, storage, dishes):
+    video, ids = numbered_video(db, storage, me, count=4)
+    video.extra_comments = [*(dish_comment(n, DISHES[n - 1]) for n in range(1, dishes + 1)), CLOSING]
+    db.commit()
+    order = [ids[2], ids[0], ids[1], ids[3]]
+
+    made = an.post(f"/api/shuffle/videos/{video.id}/copies", json={"orders": [order]}).json()
+
+    moved = [DISHES[ids.index(scene_id)] for scene_id in order[:dishes]]
+    assert db.get(Video, made["videos"][0]["id"]).extra_comments == [
+        *(dish_comment(place, dish) for place, dish in enumerate(moved, 1)),
+        CLOSING,
+    ]
+    assert not any("Bình luận thêm" in warning for warning in made["warnings"])
+
+
+def test_too_few_dish_comments_before_the_closing_one_keep_their_order(an, db, me, storage):
+    video, ids = numbered_video(db, storage, me, count=4)
+    video.extra_comments = [dish_comment(1, DISHES[0]), dish_comment(2, DISHES[1]), CLOSING]
+    db.commit()
+
+    made = an.post(f"/api/shuffle/videos/{video.id}/copies", json={"orders": [[ids[1], ids[0], ids[2], ids[3]]]})
+
+    assert db.get(Video, made.json()["videos"][0]["id"]).extra_comments == video.extra_comments
+    assert any("Bình luận thêm" in warning for warning in made.json()["warnings"])
+
+
+def test_comments_that_do_not_match_the_scenes_keep_their_order(an, db, me, storage):
+    video, ids = numbered_video(db, storage, me, count=4)
+    video.extra_comments = ["Bình luận chung thứ nhất", "Bình luận chung thứ hai"]
+    db.commit()
+
+    made = an.post(f"/api/shuffle/videos/{video.id}/copies", json={"orders": [[ids[1], ids[0], ids[2], ids[3]]]})
+
+    assert made.status_code == 201
+    assert db.get(Video, made.json()["videos"][0]["id"]).extra_comments == video.extra_comments
+    assert any("Bình luận thêm" in warning for warning in made.json()["warnings"])
+
+
+def test_reshuffle_and_undo_move_the_dish_comments_too(an, db, me, storage):
+    video, ids = numbered_video(db, storage, me, count=4)
+    video.extra_comments = [dish_comment(number, DISHES[number - 1]) for number in range(1, 5)]
+    db.commit()
+    copy_id = an.post(f"/api/shuffle/videos/{video.id}/copies", json={"orders": [[ids[1], ids[0], ids[2], ids[3]]]})
+    copy_id = copy_id.json()["videos"][0]["id"]
+    before = list(db.get(Video, copy_id).extra_comments)
+
+    shuffled = an.post(f"/api/shuffle/videos/{copy_id}/reshuffle", json={}).json()
+
+    db.expire_all()
+    dishes = [DISHES[ids.index(scene.source_scene_id)] for scene in content(db, copy_id)]
+    assert db.get(Video, copy_id).extra_comments == [dish_comment(n, dish) for n, dish in enumerate(dishes, 1)]
+    an.post(f"/api/shuffle/videos/{copy_id}/reshuffle", json={"order": shuffled["previous_order"]})
+    db.expire_all()
+    assert db.get(Video, copy_id).extra_comments == before
+
+
+def test_an_exact_copy_keeps_the_comments_as_they_are(an, db, me, storage):
+    video, _ = numbered_video(db, storage, me, count=3)
+    video.extra_comments = [dish_comment(number, DISHES[number - 1]) for number in range(1, 4)]
+    db.commit()
+    exact = an.post(f"/api/videos/{video.id}/duplicate").json()
+    assert db.get(Video, exact["id"]).extra_comments == video.extra_comments

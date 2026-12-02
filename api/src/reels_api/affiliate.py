@@ -3,9 +3,11 @@ comment a reel gets under it (the script's pinned comment, then one link per usa
 video, made with the Page's own Shopee account when it has one)."""
 
 import logging
+import re
+import unicodedata
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, case, delete, func, select
 from sqlalchemy.orm import Session as DbSession
 
 from . import crypto, pinned, shopee
@@ -34,6 +36,7 @@ SHOP_TYPES = {
         "preferred_plus": "Shop Yêu Thích+",
         "preferred": "Shop Yêu Thích",
         "other": "Shop thường",
+        "unknown": "Chưa rõ loại shop",  # nobody said: an import file, a pasted link, a sheet with no "(Mall)"
     },
     # Proposed in issue #47 and waiting for the owner: TikTok Shop's own Mall, or a shop scoring at least 4.0.
     "tiktok_shop": {"mall": "TikTok Shop Mall", "trusted": "Điểm shop từ 4.0", "other": "Shop thường"},
@@ -47,6 +50,96 @@ MIN_RATING = 4.7
 MIN_SOLD = 100
 # Facebook's limit for a comment is 8000 characters; a comment is cut well before it.
 MAX_COMMENT_LENGTH = 8000
+# Shopee pays its own part of the commission up to this much an order (VND); the shop's Xtra part has no cap.
+SHOPEE_COMMISSION_CAP = 40_000
+
+
+# A sheet note holding one of these words, in capitals, keeps its product out of new content.
+PAUSE_WORDS = re.compile(r"(?<!\w)(TREO|BỎ)(?!\w)")
+
+
+def paused(product: AffiliateProduct) -> bool:
+    return bool(PAUSE_WORDS.search(unicodedata.normalize("NFC", product.note or "")))
+
+
+# "125.000", "120,000", "1.234.000": one separator, three digits after each, so it groups the thousands.
+GROUPED = re.compile(r"^[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*$")
+
+
+def money(cell: str) -> float | None:
+    """A price or a count, which has no decimals: "120,000" is a hundred and twenty thousand, where the same text as a
+    rate would be a hundred and twenty."""
+    value = cell.strip().lower().replace("₫", "").replace("đ", "").replace(" ", "")
+    if GROUPED.match(value):
+        return float(re.sub(r"[.,]", "", value))
+    return amount(cell)
+
+
+def amount(cell: str) -> float | None:
+    """A number as Shopee Affiliate's file writes it: "45,0k", "1,2tr", "₫900", "2,5%", "125.000"."""
+    value = cell.strip().lower().replace("₫", "").replace("đ", "").replace("%", "").replace(" ", "")
+    factor = 1
+    for suffix, times in (("tr", 1_000_000), ("m", 1_000_000), ("k", 1_000)):
+        if value.endswith(suffix):
+            value, factor = value[: -len(suffix)], times
+            break
+    if factor == 1 and "," not in value and "." in value and len(value.rsplit(".", 1)[1]) == 3:
+        value = value.replace(".", "")  # 125.000: dots group the thousands
+    try:
+        return float(value.replace(",", ".")) * factor
+    except ValueError:
+        return None
+
+
+def shop_review(product: AffiliateProduct) -> bool:
+    """The shop's name says "Mall" and its type does not: a member should look; the app changes neither."""
+    if product.platform != "shopee" or product.shop_type == "mall":
+        return False
+    return bool(re.search(r"\bmall\b", product.shop_name, re.IGNORECASE))
+
+
+def _xtra_rate(product: AffiliateProduct) -> float:
+    # Never more than the total: Shopee's daily check may lower the total after a member filled in the Xtra.
+    return min(product.xtra_rate or 0, product.commission_rate)
+
+
+def commission_capped(product: AffiliateProduct) -> bool:
+    """Whether the estimate is held down by Shopee's cap."""
+    if product.platform != "shopee":
+        return False
+    return product.price * (product.commission_rate - _xtra_rate(product)) / 100 > SHOPEE_COMMISSION_CAP
+
+
+def expected_commission(product: AffiliateProduct) -> int:
+    """The estimated money of one order (VND). For Shopee: its own part (the total less the Xtra) up to the cap, plus
+    the whole Xtra part; an Xtra nobody filled in counts as none. TikTok Shop: price times the rate."""
+    if product.platform != "shopee":
+        return round(product.price * product.commission_rate / 100)
+    xtra = _xtra_rate(product)
+    own = product.price * (product.commission_rate - xtra) / 100
+    return round(min(own, SHOPEE_COMMISSION_CAP) + product.price * xtra / 100)
+
+
+def commission_parts(product: AffiliateProduct) -> tuple[int, int]:
+    """The estimate in two parts adding up to it (VND): Shopee's own, and the shop's Xtra (none on TikTok Shop)."""
+    total = expected_commission(product)
+    if product.platform != "shopee":
+        return total, 0
+    if commission_capped(product):
+        return SHOPEE_COMMISSION_CAP, total - SHOPEE_COMMISSION_CAP
+    xtra = round(product.price * _xtra_rate(product) / 100)
+    return total - xtra, xtra
+
+
+def expected_commission_sql() -> ColumnElement:
+    """`expected_commission` for ordering a query, rounded like the amount on the page, so two products showing the
+    same money reach the tie-break. Keep the two in step."""
+    product = AffiliateProduct
+    xtra = func.least(func.coalesce(product.xtra_rate, 0), product.commission_rate)
+    own = product.price * (product.commission_rate - xtra) / 100
+    shopee_money = func.least(own, SHOPEE_COMMISSION_CAP) + product.price * xtra / 100
+    other_money = product.price * product.commission_rate / 100
+    return func.round(case((product.platform == "shopee", shopee_money), else_=other_money))
 
 
 def problems(product: AffiliateProduct) -> list[str]:
@@ -69,6 +162,11 @@ def problems(product: AffiliateProduct) -> list[str]:
     if hits:
         found.append(f"Tên có từ cấm: {', '.join(hits)}")
     return found
+
+
+def short_on_counts(product: AffiliateProduct) -> bool:
+    """Its stars or sales are under the rule (0: nobody filled them in), so a member is asked to fill them in."""
+    return product.rating < MIN_RATING or product.sold < MIN_SOLD
 
 
 def usable(product: AffiliateProduct) -> bool:
@@ -162,11 +260,30 @@ def article_products(db: DbSession, article_id: int) -> list[AffiliateProduct]:
     )
 
 
+def of_owner(product: AffiliateProduct, page: Fanpage) -> bool:
+    """Whether a Shopee product is in the stock of the Page's owner: theirs to add, so its link earns them. A Page
+    nobody owns has no stock (decision 2026-11-30)."""
+    return page.owner_id is not None and product.created_by_id == page.owner_id
+
+
+def may_carry(product: AffiliateProduct, page: Fanpage | None, written: str, own_names: set[str]) -> bool:
+    """Whether the comment under a post on the Page may hold the product's link: a product of the Page owner's, or one
+    already in what the Page wrote there (`written`, by its link, or by its line when the link has changed since), so
+    a comment that is up never loses a link to this rule. A line under a name the owner's product also has
+    (`own_names`: the same item added by both) is the owner's line."""
+    if page is None or of_owner(product, page):
+        return True
+    if product.url and product.url in written:
+        return True
+    return product.name not in own_names and f"\n{product.name}: " in f"\n{written}"
+
+
 def comment_text(db: DbSession, post: Publication) -> str:
     """The comment under the post: the video's pinned comment as it renders now (pinned.py), then "name: link" per
-    usable attached Shopee product that has a link for the post's Page. Raises ShopeeError when a link cannot be
-    made."""
-    account = page_account(db, db.get(Fanpage, post.fanpage_id) if post.fanpage_id else None)
+    usable attached Shopee product of the Page owner's (`may_carry`) that has a link for the post's Page. Raises
+    ShopeeError when a link cannot be made."""
+    page = db.get(Fanpage, post.fanpage_id) if post.fanpage_id else None
+    account = page_account(db, page)
     if post.article_id is not None:
         article = db.get(Article, post.article_id)
         products, opening = article_products(db, article.id), article.pinned_comment.strip()
@@ -174,8 +291,12 @@ def comment_text(db: DbSession, post: Publication) -> str:
         video = db.get(Video, post.video_id)
         products, opening = products_of(db, video.id), pinned.text_of(db, video)
     lines = []
+    own_names = {one.name for one in products if page is not None and of_owner(one, page)}
     for product in products:
         if product.platform != "shopee" or not usable(product):
+            continue
+        if not may_carry(product, page, post.comment_text or "", own_names):
+            log.info("Left product %s off post %s: not the Page owner's", product.id, post.id)
             continue
         link = link_for(db, product, post, account)
         if link:

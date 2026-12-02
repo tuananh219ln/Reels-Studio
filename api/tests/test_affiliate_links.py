@@ -294,6 +294,21 @@ def test_importing_again_updates_the_product_instead_of_adding_it_twice(an, db):
     assert (product["price"], product["commission_rate"]) == (1_200_000, 3)
 
 
+def test_a_member_may_add_an_xtra_column_and_an_empty_cell_keeps_it(an, db):
+    header = FILE_HEADER.replace("\n", ",% Xtra\n")
+    assert import_file(an, db, header + FILE_ROW.replace("\n", ',"1,5%"\n')).status_code == 201
+    assert only_product(an)["xtra_rate"] == 1.5
+    assert import_file(an, db, header + FILE_ROW.replace("\n", ",\n")).json()["updated"] == 1
+    assert only_product(an)["xtra_rate"] == 1.5
+
+
+def test_an_xtra_above_the_total_rate_is_a_bad_row(an, db):
+    header = FILE_HEADER.replace("\n", ",% Xtra\n")
+    response = import_file(an, db, header + FILE_ROW.replace("\n", ",3%\n"))
+    assert response.json()["added"] == 0
+    assert "Xtra" in response.json()["errors"][0]["message"]
+
+
 def test_bad_rows_are_listed_and_the_good_ones_imported(an, db):
     bad = "abc,Tên,10k,0,Shop,1%,₫1,https://shopee.vn/product/1/1,\n" + "7,Tên 2,không rõ,0,Shop,1%,₫1,,\n"
     response = import_file(an, db, FILE_HEADER + FILE_ROW + bad)

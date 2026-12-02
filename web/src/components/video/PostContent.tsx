@@ -1,11 +1,13 @@
 "use client";
 
+import WarningBox from "@/components/WarningBox";
 import { CopyOutlined } from "@ant-design/icons";
 import { App, Alert, Button, Card, Flex, Select, Typography } from "antd";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { COLORS } from "@/app/theme";
 import ShopeeSuggestions from "@/components/affiliate/ShopeeSuggestions";
+import { useMe } from "@/components/MeContext";
 import PostComment from "@/components/PostComment";
 import StatusText from "@/components/StatusText";
 import { api, errorMessage, type AffiliateProduct, type VideoDetail } from "@/lib/api";
@@ -265,7 +267,7 @@ function PinnedComment({ video, save }: { video: VideoDetail; save: (text: strin
 }
 
 function Warnings({ messages }: { messages: string[] }) {
-  return messages.map((text) => <Alert key={text} type="warning" showIcon title={text} style={{ marginBottom: 8 }} />);
+  return messages.length > 0 ? <WarningBox messages={messages} testId="post-warnings" /> : null;
 }
 
 /** The approved products attached to the video: on Facebook their links go in the comment the worker writes under
@@ -274,6 +276,7 @@ function Warnings({ messages }: { messages: string[] }) {
 function AttachedProducts({ video }: { video: VideoDetail }) {
   const { message } = App.useApp();
   const { onSaved } = useEditor();
+  const { me } = useMe();
   const [products, setProducts] = useState<AffiliateProduct[] | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -301,8 +304,15 @@ function AttachedProducts({ video }: { video: VideoDetail }) {
     }
   }
 
-  const usable = (products ?? []).filter((product) => product.problems.length === 0);
-  const label = video.platform === "tiktok" ? "Sản phẩm TikTok Shop gắn giỏ" : "Sản phẩm Shopee trong bình luận";
+  const tiktok = video.platform === "tiktok";
+  // Facebook: only my own stock, as a Page takes its owner's products (decision 2026-11-30); an attached product stays
+  // listed whoever's it is, so it shows by name.
+  const choices = (products ?? []).filter(
+    (product) =>
+      video.affiliate_product_ids.includes(product.id) ||
+      (product.problems.length === 0 && (tiktok || product.created_by_id === me.id)),
+  );
+  const label = tiktok ? "Sản phẩm TikTok Shop gắn giỏ" : "Sản phẩm Shopee trong bình luận";
   return (
     <Flex vertical gap={4} style={{ marginBottom: 12 }}>
       <Typography.Text strong>{label}</Typography.Text>
@@ -314,10 +324,11 @@ function AttachedProducts({ video }: { video: VideoDetail }) {
         value={video.affiliate_product_ids}
         onChange={save}
         optionFilterProp="label"
-        options={usable.map((product) => ({ value: product.id, label: product.name }))}
+        options={choices.map((product) => ({ value: product.id, label: product.name }))}
         notFoundContent={
           <Typography.Text type="secondary">
-            Chưa có sản phẩm đã duyệt. Thêm ở <Link href="/affiliate">Affiliate</Link>.
+            {tiktok ? "Chưa có sản phẩm đã duyệt." : "Chưa có sản phẩm đã duyệt trong kho của bạn."} Thêm ở{" "}
+            <Link href="/affiliate">Affiliate</Link>.
           </Typography.Text>
         }
       />

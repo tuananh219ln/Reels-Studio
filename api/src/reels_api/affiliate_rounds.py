@@ -84,7 +84,7 @@ def ask_after_script(db: DbSession, video: Video | Article, user_id: int) -> Non
 
 def _score(product: AffiliateProduct) -> float:
     # Money per sale first; sales and stars weigh in so a rare high-commission product does not always win.
-    return product.price * product.commission_rate / 100 * product.rating * math.log10(product.sold + 10)
+    return affiliate.expected_commission(product) * product.rating * math.log10(product.sold + 10)
 
 
 def _fill(product: AffiliateProduct, offer: shopee.Offer) -> None:
@@ -92,7 +92,7 @@ def _fill(product: AffiliateProduct, offer: shopee.Offer) -> None:
     product.rating, product.sold, product.price = offer.rating, offer.sold, max(offer.price, 1)
     product.commission_rate, product.commission_end_at = offer.commission_rate, offer.commission_end_at
     product.page_url, product.image_url = offer.page_url or product.page_url, offer.image_url or product.image_url
-    product.offer_checked_at = now()
+    product.offer_checked_at = product.commission_updated_at = now()  # Shopee has just confirmed the figures
 
 
 def suggest(db: DbSession, video: Video | Article) -> None:

@@ -26,6 +26,8 @@ from . import (
     articles,
     fanpages,
     image_providers,
+    product_content,
+    product_owners,
     remote_media,
     slot_comments,
 )
@@ -118,6 +120,11 @@ class CompositeBody(BaseModel):
     focus_x: float = 0.5
     focus_y: float = 0.5
     replace: bool = True
+
+
+class FromProductBody(BaseModel):
+    product_id: int
+    again: bool = False  # true: make another one although the product has a photo post
 
 
 class CompositeEditBody(BaseModel):
@@ -277,6 +284,72 @@ def create_article(
     db.add(article)
     db.flush()
     return _saved(db, article)
+
+
+@router.post("/from-product", status_code=201)
+def create_from_product(
+    body: FromProductBody,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    """ "Tạo bài ảnh" on a product of mine: a draft of kind "Sản phẩm" with the product attached, the caption from the
+    sheet's hook and benefits (product_content.caption), the comment's opening line, and the product's photo as an
+    "Ảnh ghép" (the plain photo when the words do not fit). Posting stays the member's step. `warnings` says what is
+    still to do."""
+    # Locked: two presses cannot make two posts of one product.
+    product = db.get(AffiliateProduct, body.product_id, with_for_update=True)
+    if product is None:
+        raise ApiError(404, "product_not_found", "Không tìm thấy sản phẩm (có thể đã bị xóa)")
+    if product.created_by_id != me.user_id:
+        raise ApiError(403, "not_owner", "Chỉ tạo bài từ sản phẩm trong kho của bạn")
+    if reason := product_content.problem(product):
+        raise ApiError(409, "product_not_ready", reason)
+    if not body.again and product_content.states(db, [product.id])[product.id]["photo"] != "none":
+        raise ApiError(409, "article_exists", f"“{product.name}” đã có bài ảnh: chỉ tạo thêm khi bạn chọn tạo lại")
+    caption = product_content.caption(product)[: articles.MAX_CAPTION_LENGTH]
+    article = Article(
+        knowledge_topic_id=product.knowledge_topic_id,
+        kind="san_pham",
+        topic=product.name[: articles.MAX_TOPIC_LENGTH],
+        caption=caption,
+        pinned_comment=product_content.PINNED_COMMENT,
+        created_by_id=me.user_id,
+    )
+    db.add(article)
+    db.flush()
+    db.add(ArticleAffiliateProduct(article_id=article.id, product_id=product.id))
+    article_id, photo = article.id, product.image_url
+    db.commit()
+    warnings = []
+    if not caption:
+        warnings.append("Sheet chưa có Hook và lợi ích nên caption còn trống: viết caption rồi mới đăng được")
+    if not photo:
+        warnings.append("Sản phẩm chưa có link ảnh: thêm ảnh vào bài")
+    else:
+        warnings.extend(_product_photo(article_id, photo, bool(caption), me, db, storage))
+    return article_posts.payload(db, db.get(Article, article_id)) | {"warnings": warnings}
+
+
+def _product_photo(
+    article_id: int, url: str, has_words: bool, me: Session, db: DbSession, storage: DirectoryStorage
+) -> list[str]:
+    """The product's photo on its new article: composed with the caption's first line when there is one, else, or when
+    that cannot be drawn, as it is. Returns what to tell the member; a photo that cannot be had never loses the draft."""
+    said = []
+    if has_words:
+        try:
+            made = make_composite(article_id, CompositeBody(url=url), me, db, storage)
+            return [one["message"] for one in made["composite_result"]["warnings"]]
+        except ApiError as err:
+            db.rollback()
+            said.append(f"Chưa tạo được ảnh ghép: {err.message}")
+    try:
+        image_from_url(article_id, LinkBody(url=url), me, db, storage)
+    except ApiError as err:
+        db.rollback()
+        said.append(f"Chưa tải được ảnh sản phẩm: {err.message}")
+    return said
 
 
 def _from_plan_slot(db: DbSession, slot_id: int, me: Session) -> dict:
@@ -967,6 +1040,8 @@ def publish(
     if fanpage is None or not fanpage.active:
         raise invalid("Hãy chọn một Fanpage đang dùng")
     ensure_page_owner(fanpage, me.user_id)
+    if wrong := product_owners.refusal(fanpage, article_posts.products_of(db, article.id)):
+        raise ApiError(409, "product_owner_mismatch", wrong)
     same_page, others = article_posts.repeats(db, article, fanpage.id)
     if same_page:
         raise ApiError(409, "already_on_page", "Nội dung này đã đăng hoặc đã hẹn trên Page này, không đăng lại được")
@@ -1070,7 +1145,8 @@ def refresh_metrics(post_id: int, me: Session = Depends(current_member), db: DbS
 
 @router.get("/{article_id}/product-choices")
 def product_choices(article_id: int, me: Session = Depends(current_member), db: DbSession = Depends(get_db)) -> list:
-    """The group's approved Shopee products that still meet the rules: what may be attached."""
+    """The member's own approved Shopee products of the group that still meet the rules: what they may attach, as
+    they post only to their own Pages and a Page takes its owner's products."""
     article = _article(db, article_id)
     rows = db.scalars(
         select(AffiliateProduct)
@@ -1078,6 +1154,7 @@ def product_choices(article_id: int, me: Session = Depends(current_member), db: 
             AffiliateProduct.knowledge_topic_id == article.knowledge_topic_id,
             AffiliateProduct.status == "approved",
             AffiliateProduct.platform == "shopee",
+            AffiliateProduct.created_by_id == me.user_id,
         )
         .order_by(AffiliateProduct.name)
     )
@@ -1099,6 +1176,8 @@ def set_products(
         if product is None or not affiliate.usable(product) or product.platform != "shopee":
             raise invalid("Chỉ gắn được sản phẩm Shopee đã duyệt")
     before = {product.id for product in article_posts.products_of(db, article.id)}
+    added = [db.get(AffiliateProduct, product_id) for product_id in ids if product_id not in before]
+    product_owners.ensure_fit(db, added, article_id=article.id)
     db.execute(ArticleAffiliateProduct.__table__.delete().where(ArticleAffiliateProduct.article_id == article.id))
     for product_id in ids:
         db.add(ArticleAffiliateProduct(article_id=article.id, product_id=product_id))

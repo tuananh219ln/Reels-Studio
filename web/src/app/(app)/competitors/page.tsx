@@ -2,6 +2,7 @@
 
 import { fillColumn } from "@/components/fillColumn";
 import EmptyState from "@/components/EmptyState";
+import GuideButton from "@/components/GuideButton";
 import PageHeader from "@/components/PageHeader";
 import {
   CheckCircleFilled,
@@ -320,7 +321,12 @@ function Competitors() {
     <>
       <PageHeader
         title="Phân tích đối thủ"
-        actions={<ScannerChip state={state} account={scanner.account} scanning={scanner.running ? 1 : 0} />}
+        actions={
+          <Flex gap={8} align="center" wrap>
+            <ScannerChip state={state} account={scanner.account} scanning={scanner.running ? 1 : 0} />
+            <GuideButton screen="competitors" />
+          </Flex>
+        }
       >
         <Flex vertical gap={12}>
           <Flex wrap gap={12} align="center">

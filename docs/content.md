@@ -63,7 +63,7 @@ A "Video xuyên suốt" (`videos.mode = "single"`) adds one more fixed block to 
 ([claude.py](../api/src/reels_api/claude.py) `BACKDROP_FORMAT`): the title scene's keywords and photo prompt
 describe the backdrop of the whole video; a content scene writes photo keywords and a photo prompt only when it
 names a dish or product to be seen, and leaves them empty otherwise; on-screen text 4–8 words, narration 10–14
-words. Each scene with keywords gets a half-frame photo ("Ảnh chèn nửa khung") showing the scene's photo, which
+words. Each scene with keywords gets an inset photo ("Ảnh chèn", laid out across the frame under the text) showing the scene's photo, which
 "Tự tìm ảnh" fills like any scene photo. The answer is not called again when the AI fills keywords where it should
 not: a member removes that scene's half-frame photo.
 
@@ -109,6 +109,42 @@ A video made with "Tự viết" skips this call entirely: a member writes or pas
 no title options beyond its topic, no caption or hashtags, and **no safety self-review**. The app
 says so on the video page, and the member checks the content against the safety rules above
 before posting. Banned words still warn, as for any video.
+
+## Self-written scripts
+
+The format the create dialog, "Import .txt" and MCP share, read only by
+[script_text.py](../api/src/reels_api/script_text.py). **Blocks** are separated by blank lines. The
+first block of a file (or the "Chủ đề" box) is the title scene; every other block is a scene.
+
+```text
+Lá hẹ dùng đúng, *tốt từ tim đến xương*
+Đọc: Lá hẹ mà dùng đúng thì tốt từ tim đến xương đấy.
+Tìm: lá hẹ tươi, bó lá hẹ, garlic chives
+
+1. HẸ NẤU NGHÊU
+*Hay hoa mắt, chóng mặt*
+Đọc: Nếu hay bị hoa mắt chóng mặt nấu hẹ với nghêu,
+Tìm: canh hẹ nấu nghêu, nghêu nấu hẹ, clam chive soup
+```
+
+| Line | Recognised by | Empty or absent |
+| --- | --- | --- |
+| On-screen text | every other line; `*…*` marks the accent colour | the scene has no text box |
+| Narration | starts with `Đọc:` (or `Doc:`); several are joined by a space | the app reads the on-screen text |
+| Photo keywords | starts with `Tìm:` (or `Tim:`, capital T only: "tim" is also the heart), commas between, the most specific first | the scene warns it has none |
+
+A `Tìm:` line is cut, whole keywords from the front, at 200 characters or 10 keywords, with a
+warning. At most 12 content scenes (the app's closing scene not counted) and 5,000 characters.
+The yellow ranges are the usual ones: title text 12 words, scene text 10, narration 8–15 words
+(title 8–12), and the group's scene count and total length.
+
+**"Chia cảnh từ lời đọc"** (optional, off by default) turns a raw transcript, a file with no
+`Đọc:` line, into the format. Its prompt and output format are code
+([script_split.py](../api/src/reels_api/script_split.py)): misheard words are corrected from
+context, the narration is otherwise kept word for word with numbers written as words, the closing
+call joins the last scene's narration, and new on-screen text and keywords are written. It lists
+what it was unsure of, banned words and healing claims; code adds every word that differs from the
+file. The member reads both boxes before creating the video.
 
 How the prompt is built (built, compact version):
 
@@ -201,7 +237,8 @@ How the prompt is built (built, compact version):
   script and clone prompts get one more part (code, `outro.SCRIPT_FORMAT`) telling the AI to write no closing call to
   action, and the app ends each new video on the shared outro scene, with its fixed narration "Theo dõi và chia sẻ để
   cả nhà cùng biết thêm điều bổ ích nhé!" ([architecture](architecture.md#motion-scenes-hyperframes)). A last scene
-  that still asks to follow, share, like, save or comment (a hand-written script, a prompt that insists) is dropped.
+  that still asks to follow, share, like, save or comment (a prompt that insists) is dropped; in a hand-written
+  script only a block that says nothing but that call.
 - **"AI gợi ý" of a group's "Chữ & phụ đề" (`text_look` job, `text_looks.suggest_prompt`):** the group's name, the
   first 1,500 characters of its script prompt, its photo hint and its current look go to the team's LLM, which
   answers three looks, each a name, a reason and the look, read like the per-video one. Nothing is saved on the

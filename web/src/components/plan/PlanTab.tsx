@@ -1,4 +1,5 @@
 "use client";
+import WarningBox from "@/components/WarningBox";
 import StatusText from "@/components/StatusText";
 import VideoActions from "@/components/actions/VideoActions";
 import ApproveVideoButton from "@/components/actions/ApproveVideoButton";
@@ -1968,8 +1969,7 @@ function PreviewModal({
           </Flex>
         )}
         {/* "Chưa có ý tưởng cho ngày …" only matters when the file becomes the whole plan. */}
-        {mode === "overwrite" &&
-          preview.warnings.map((warning) => <Alert key={warning} type="warning" showIcon title={warning} />)}
+        {mode === "overwrite" && <WarningBox messages={preview.warnings} testId="plan-import-warnings" />}
         {short && (
           <Alert
             type="warning"

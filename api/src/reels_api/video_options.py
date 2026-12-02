@@ -7,12 +7,15 @@ code defaults below render exactly the original template.
 
 from sqlalchemy.orm import Session as DbSession
 
+from reels_render.inset import GAP_DEFAULT, GAP_MAX, GAP_MIN, WIDTH_DEFAULT, WIDTH_MAX, WIDTH_MIN
+from reels_render.layout import DEFAULT_PROFILE, LOGO_MAX_SIZE, LOGO_MIN_SIZE, PROFILES
 from reels_render.markup import TEXT_CASES
 from reels_render.options import (
     BOX_OPACITIES,
     CAPTIONS,
     MOTIONS,
     TEXT_COLORS,
+    TEXT_FONTS,
     TEXT_SIZE_NAMES,
     TEXT_STYLES,
     TITLE_STYLES,
@@ -21,7 +24,7 @@ from reels_render.options import (
     ZOOMS,
     RenderOptions,
 )
-from reels_render.pc_text import PC_STYLES
+from reels_render.pc_text import FRAME_EFFECTS, PC_STYLES, SPARKLE_STYLES
 from reels_render.textbox import FRAME_HEIGHT, FRAME_WIDTH, is_hex
 from reels_render.timeline import VOICE_TAIL
 
@@ -61,6 +64,8 @@ DEFAULTS: dict = {
     # The text box's size, the content scenes' and the title's ("large": the original template).
     "text_size": "large",
     "title_text_size": "large",
+    # The text boxes' font (reels_render.options.TEXT_FONTS): "be_vietnam" is the original, "bungee" the PC looks' display font.
+    "text_font": "be_vietnam",
     # "Dạng chữ", the content scenes' (and their text layers') and the title's: "upper" (the original template) or
     # "keep", drawn as typed.
     "text_case": "upper",
@@ -75,7 +80,7 @@ DEFAULTS: dict = {
     # The title motion's sounds: "reveal_ting" a soft ding as each slot pops in (title_motion.sync_title_sfx), "manual"
     # the member's own sounds are left alone, "off" the title scene has none.
     "title_sfx": "reveal_ting",
-    # "Thời gian hiện chữ" (PC Shopee only, see is_pc_shopee): the content scenes' text fades out after this many
+    # "Thời gian hiện chữ" (the compact text, first PC Shopee's): the content scenes' text fades out after this many
     # seconds; None: it stays the whole scene, as it always did. A scene's own `text_hold_sec` wins.
     "text_hold_sec": None,
     # The look of PC Shopee's drawn text, a key of reels_render.pc_text.PC_STYLES ("Cộng dồn" captions for now).
@@ -86,7 +91,19 @@ DEFAULTS: dict = {
     "title_layout": "box",
     "scene_text_layout": "box",
     "pc_title_style": "brand_navy",
+    # The title preset's whole-frame effects (reels_render.pc_text.FRAME_EFFECTS, only some presets have them).
+    "title_effects": True,
+    # Where text, captions and the logo may go (reels_render.layout.PROFILES): "balanced" for ordinary TikTok and
+    # Facebook posts, "universal" when the video also goes to Shorts, Instagram or an ad. The logo's own place and size
+    # are kept beside the brand, outside these (brands.apply_video_options).
+    "layout_profile": DEFAULT_PROFILE,
+    # A "Video xuyên suốt"'s inset photos laid out across the frame (reels_render.inset): "Cỡ ảnh", percent of the
+    # frame's width, and "Lề trên/dưới", px, for the ones that set none of their own.
+    "inset_width_pct": WIDTH_DEFAULT,
+    "inset_gap_px": GAP_DEFAULT,
 }
+# Their limits, the same for a video's setting and a scene's own.
+INSET_LIMITS = {"inset_width_pct": (WIDTH_MIN, WIDTH_MAX), "inset_gap_px": (GAP_MIN, GAP_MAX)}
 # The topic group the "Ẩn chữ sau X giây" setting is for. Its new videos start with PC_SHOPEE_TEXT_HOLD; every other
 # group keeps None, so nothing changes for them (docs/decisions/2026-11-27-text-hold.md).
 PC_SHOPEE_GROUP = "PC Shopee"
@@ -111,6 +128,7 @@ LOOK_FIELDS = (
     "title_text_size",
     "text_case",
     "title_text_case",
+    "text_font",
 )
 # Left out of the MP4 fingerprint while unused, so videos rendered before each existed stay current.
 LATER_LOOK_FIELDS = LOOK_FIELDS[2:]
@@ -138,6 +156,7 @@ CHOICES = {
     "captions": CAPTIONS,
     "text_size": TEXT_SIZE_NAMES,
     "title_text_size": TEXT_SIZE_NAMES,
+    "text_font": TEXT_FONTS,
     "text_case": TEXT_CASES,
     "title_text_case": TEXT_CASES,
     "title_sfx": TITLE_SFX,
@@ -145,6 +164,7 @@ CHOICES = {
     "title_layout": ("box", "three_tier"),
     "scene_text_layout": ("box", "two_tier"),
     "pc_title_style": PC_STYLES,
+    "layout_profile": tuple(PROFILES),
 }
 
 
@@ -168,18 +188,42 @@ LABELS = {
     "text_size": "Cỡ chữ",
     "title_text_size": "Cỡ chữ tiêu đề",
     "text_case": "Dạng chữ",
+    "text_font": "Phông chữ",
     "title_text_case": "Dạng chữ tiêu đề",
     "text_hold_sec": "Thời gian hiện chữ",
     "pc_style": "Kiểu chữ PC Shopee",
     "title_layout": "Bố cục tiêu đề",
     "scene_text_layout": "Bố cục chữ cảnh",
     "pc_title_style": "Kiểu chữ tiêu đề PC Shopee",
+    "title_effects": "Hiệu ứng khung của kiểu chữ tiêu đề",
     "ducking": "Nhỏ nhạc khi có giọng",
     "text_shade": "Nền tối mờ sau chữ",
     "voice_pause": "Nghỉ sau lời đọc",
     "title_sfx": "Âm thanh tiêu đề động",
     "voice_enabled": "Giọng đọc",
+    "layout_profile": "Vùng an toàn",
+    "inset_width_pct": "Cỡ ảnh chèn",
+    "inset_gap_px": "Lề trên/dưới của ảnh chèn",
 }
+
+
+MAX_MUSIC_START = 600  # seconds into a song; past its end the song loops from its start
+# A topic group's "Chuyển động & âm thanh" (`knowledge_topics.video_look`): how its new videos move and sound, over
+# their maker's defaults. The voice itself and "Chữ & phụ đề" are settings of their own. `music_track_id`: the library
+# track they start with, from `music_start` seconds in; None: no music; left out: the maker's own.
+GROUP_VIDEO_FIELDS = (
+    "voice_enabled",
+    "music_track_id",
+    "music_start",
+    "transition",
+    "motion",
+    "zoom",
+    "voice_speed",
+    "voice_volume",
+    "voice_pause",
+    "ducking",
+    "music_volume",
+)
 
 
 class OptionError(ValueError):
@@ -191,9 +235,17 @@ OLD_SPEEDS = {"slow": 0.8, "normal": 1.0, "fast": 1.2}
 SPEED_ERROR = f"Tốc độ đọc phải từ {MIN_SPEED} đến {MAX_SPEED}"
 
 
+# A look that was taken out: a video that still has it reads as the default one (no migration needed).
+REMOVED_STYLES = {"halftone_purple": "neon_game", "neon_tech_teal": "neon_game"}
+
+
 def effective(video: Video) -> dict:
     values = DEFAULTS | (video.options or {})
-    return values | {"voice_speed": OLD_SPEEDS.get(values["voice_speed"], values["voice_speed"])}
+    return values | {
+        "voice_speed": OLD_SPEEDS.get(values["voice_speed"], values["voice_speed"]),
+        "pc_style": REMOVED_STYLES.get(values["pc_style"], values["pc_style"]),
+        "pc_title_style": REMOVED_STYLES.get(values["pc_title_style"], values["pc_title_style"]),
+    }
 
 
 def clean_voice_id(value: object) -> str:
@@ -237,11 +289,15 @@ def clean(values: dict, allow_video_fields: bool = False) -> dict:
         elif name in ("voice_volume", "music_volume"):
             if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 100:
                 raise OptionError("Âm lượng phải từ 0 đến 100%")
-        elif name in ("ducking", "voice_enabled", "text_shade"):
+        elif name in ("ducking", "voice_enabled", "text_shade", "title_effects"):
             if not isinstance(value, bool):
                 raise OptionError(f"“{LABELS[name]}” chỉ nhận bật hoặc tắt")
         elif name in ("text_position", "title_text_position"):
             value = clean_position(value)
+        elif name in INSET_LIMITS:
+            low, high = INSET_LIMITS[name]
+            if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+                raise OptionError(f"“{LABELS[name]}” phải là số nguyên từ {low} đến {high}")
         elif name == "text_hold_sec":
             value = clean_text_hold(value)
         elif name == "voice_speed":
@@ -262,6 +318,39 @@ def clean(values: dict, allow_video_fields: bool = False) -> dict:
     return cleaned
 
 
+def clean_group_video(values: object) -> dict:
+    """A group's "Chuyển động & âm thanh" as a member saved it: only its fields, every one valid, or OptionError."""
+    if not isinstance(values, dict):
+        raise OptionError("Chuyển động và âm thanh của nhóm không hợp lệ")
+    if unknown := [name for name in values if name not in GROUP_VIDEO_FIELDS]:
+        raise OptionError(f"Nhóm không đặt được tuỳ chọn “{unknown[0]}”")
+    # Where the song starts is a video's own column, not a setting `clean` knows.
+    cleaned = clean({name: value for name, value in values.items() if name != "music_start"}, allow_video_fields=True)
+    if "music_start" in values:
+        cleaned["music_start"] = clean_music_start(values["music_start"])
+    return cleaned
+
+
+def clean_music_start(value: object) -> float:
+    """The second a song starts from, to a tenth; the message is shown to members."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= MAX_MUSIC_START:
+        raise OptionError(f"Giây bắt đầu của bài nhạc phải từ 0 đến {MAX_MUSIC_START}")
+    return round(float(value), 1)
+
+
+def group_video(group: KnowledgeTopic | None) -> dict:
+    """The group's own "Chuyển động & âm thanh", valid values only (a preset removed since is left out); {} when it has
+    none, and its videos take their maker's."""
+    stored = group.video_look if group is not None else None
+    values: dict = {}
+    for name, value in (stored or {}).items():
+        try:
+            values |= clean_group_video({name: value})
+        except OptionError:
+            continue
+    return values
+
+
 def choices() -> dict:
     """What each setting accepts, from the same lists `clean` checks against (the assistant's connection reads it)."""
     return (
@@ -274,14 +363,18 @@ def choices() -> dict:
             "voice_pause": list(VOICE_PAUSES),
             "ducking": [True, False],
             "text_shade": [True, False],
+            "title_effects": [True, False],
             "text_hold_sec": {
                 "min": TEXT_HOLD_MIN,
                 "max": TEXT_HOLD_MAX,
                 "step": TEXT_HOLD_STEP,
                 "null": "whole scene",
             },
+            **{name: {"min": low, "max": high} for name, (low, high) in INSET_LIMITS.items()},
             "text_position": {"width": FRAME_WIDTH, "height": FRAME_HEIGHT},
             "title_text_position": {"width": FRAME_WIDTH, "height": FRAME_HEIGHT},
+            "logo_position": {"width": FRAME_WIDTH, "height": FRAME_HEIGHT, "null": "the profile's"},
+            "logo_size": {"min": LOGO_MIN_SIZE, "max": LOGO_MAX_SIZE, "null": "the profile's"},
         }
     )
 
@@ -353,11 +446,19 @@ def voice_pause(video: Video) -> float:
     return effective(video)["voice_pause"]
 
 
+# The title presets that have effects to switch off: FFmpeg's on the title scene, or sparkles in its picture.
+EFFECT_STYLES = (*FRAME_EFFECTS, *SPARKLE_STYLES)
+
+
 def text_look(video: Video) -> tuple[str, ...]:
     """The values the text boxes are drawn with (LOOK_FIELDS, and PC Shopee's title layout and look): previews and the
     thumbnail change with them."""
     values = effective(video)
-    return tuple(values[name] for name in (*LOOK_FIELDS, "title_layout", "pc_title_style"))
+    look = tuple(values[name] for name in (*LOOK_FIELDS, "title_layout", "pc_title_style"))
+    if values["layout_profile"] != DEFAULT_PROFILE:
+        look = (*look, values["layout_profile"])
+    # The sparkles are drawn into the title's picture, so its previews change with the switch (only then, so no other address moves).
+    return (*look, values["title_effects"]) if values["pc_title_style"] in SPARKLE_STYLES else look
 
 
 # What a content scene's box is drawn with; the title's depends on every look field.
@@ -369,6 +470,7 @@ SCENE_LOOK_FIELDS = (
     "box_opacity",
     "text_size",
     "text_case",
+    "text_font",
     "text_shade",
 )
 # The scenes' letter case is not the title's, which has its own.
@@ -389,13 +491,22 @@ def text_case(video: Video | None, is_title: bool) -> str:
     return effective(video)["title_text_case" if is_title else "text_case"]
 
 
+def text_font(video: Video | None) -> str:
+    """The font a scene's text box is drawn in (reels_render.options.TEXT_FONTS)."""
+    if video is None:
+        return DEFAULTS["text_font"]
+    return effective(video)["text_font"]
+
+
 def preview_look(video: Video, is_title: bool) -> list[str]:
     """The look values a scene preview's address carries: none while they are the defaults (so previews cached
     before stay valid), and only what that scene is drawn with, so a title-only change leaves the scenes' alone."""
     values = effective(video)
     names = TITLE_LOOK_FIELDS if is_title else SCENE_LOOK_FIELDS
     look = [values[name] for name in names]
-    return [] if look == [DEFAULTS[name] for name in names] else look
+    look = [] if look == [DEFAULTS[name] for name in names] else look
+    # Another profile moves the text, so it joins the address whatever the rest of the look.
+    return [*look, values["layout_profile"]] if values["layout_profile"] != DEFAULT_PROFILE else look
 
 
 def render_options(video: Video) -> RenderOptions:
@@ -410,9 +521,13 @@ def render_options(video: Video) -> RenderOptions:
         text_shade=values["text_shade"],
         pc_style=values["pc_style"],
         pc_title_style=values["pc_title_style"],
+        title_effects=values["title_effects"] and values["pc_title_style"] in EFFECT_STYLES,
         title_layout=values["title_layout"],
         scene_text_layout=values["scene_text_layout"],
         backdrop=video.mode == "single",
+        layout_profile=values["layout_profile"],
+        logo_position=tuple(values["logo_position"]) if values.get("logo_position") else None,
+        logo_size=values.get("logo_size"),
         **{name: values[name] for name in LOOK_FIELDS},
     )
 
@@ -424,7 +539,8 @@ def look_signature(video: Video) -> dict | None:
     # The pause after narration changes the seconds, which the fingerprint holds already.
     # The title's sounds are in the scenes' sounds, which the fingerprint holds already.
     # The text's hold joins each scene's part in videos.render_signature, where a scene's own value counts too.
-    skipped = ("voice_id", "voice_speed", "voice_pause", "title_sfx", "text_hold_sec")
+    # An inset photo's size and margin join its layer's fields there (videos.inset_fields), where they are drawn.
+    skipped = ("voice_id", "voice_speed", "voice_pause", "title_sfx", "text_hold_sec", *INSET_LIMITS)
     changed = {name: values[name] for name in DEFAULTS if name not in skipped}
     if changed == {name: DEFAULTS[name] for name in changed}:
         return None
@@ -437,6 +553,8 @@ def look_signature(video: Video) -> dict | None:
         "title_layout",
         "scene_text_layout",
         "pc_title_style",
+        "title_effects",
+        "layout_profile",
     ):
         if changed[name] == DEFAULTS[name]:
             del changed[name]
@@ -489,8 +607,8 @@ def forget_member_defaults(db: DbSession, user_id: int) -> None:
 
 
 def apply_defaults(db: DbSession, video: Video, user_id: int) -> None:
-    """A new video takes its maker's defaults (member_defaults), and the voice and "Chữ & phụ đề" of its topic group
-    when the group has them: video's own › group's › maker's own › built-in. It also starts on the channel whose
+    """A new video takes its maker's defaults (member_defaults), and the voice, "Chữ & phụ đề" and "Chuyển động &
+    âm thanh" of its topic group when the group has them: video's own › group's › maker's own › built-in. It also starts on the channel whose
     Page is in the video's topic group (`brands.default_for`), so the logo is on without picking it each time —
     and on no channel at all when the group has none of the maker's Pages. Set `video.knowledge_topic_id` first."""
     from . import brands  # imported here, like text_looks: kept out of this module's import-time graph
@@ -509,6 +627,14 @@ def apply_defaults(db: DbSession, video: Video, user_id: int) -> None:
         video.options["captions"] = "cumulative"
         video.options["title_layout"], video.options["scene_text_layout"] = "three_tier", "two_tier"
     video.options.update(group_look(group))  # the group's own look wins over PC Shopee's starting values
+    motion_and_sound = group_video(group)
+    # The narration switch and the music's level are the video's own columns, not options of it. The group's track is
+    # copied once the video is saved (routes_videos.apply_default_music).
+    video.voice_enabled = motion_and_sound.pop("voice_enabled", video.voice_enabled)
+    video.music_volume = motion_and_sound.pop("music_volume", video.music_volume)
+    motion_and_sound.pop("music_track_id", None)
+    motion_and_sound.pop("music_start", None)
+    video.options.update(motion_and_sound)
     brand = brands.default_for(db, user_id, video.knowledge_topic_id)
     if brand is not None:
         video.options["brand_id"] = brand.id

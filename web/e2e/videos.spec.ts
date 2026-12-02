@@ -13,6 +13,7 @@ import {
   openPanel,
   closeSetup,
   openSetup,
+  openDialog,
   openPublishDrawer,
   approveReview,
   markWrittenByMuse,
@@ -147,13 +148,17 @@ test("topic to MP4: script, edits, render, play, seek, download and post", async
     /facebook\.com\/reel\//,
   );
 
-  // "Xóa video" first says where the video is posted, so nobody deletes it unaware that its posts stay on the platform.
+  // A posted video may be deleted, after a dialog that says what goes with it.
   await page.getByRole("button", { name: "Thao tác khác với video" }).click();
-  await page.getByRole("menuitem", { name: "Xóa video" }).click();
   const deleting = page.getByRole("dialog", { name: "Xóa video này?" });
+  await openDialog(
+    page,
+    page.getByRole("menuitem", { name: "Xóa video" }),
+    deleting,
+    deleting.getByTestId("delete-video-posted"),
+  );
+  await expect(deleting.getByTestId("delete-video-posted")).toContainText("Video đã đăng. Bạn chắc chắn muốn xóa?");
   await expect(deleting.getByTestId("delete-video-posts")).toContainText("Facebook: đã đăng lúc");
-  await expect(deleting.getByTestId("delete-video-posts")).toContainText("Trang Dưỡng Sinh");
-  await expect(deleting).toContainText("Video đang có 1 bài trên nền tảng");
   await deleting.getByRole("button", { name: "Huỷ" }).click();
   await expect(deleting).toBeHidden();
 
@@ -163,6 +168,18 @@ test("topic to MP4: script, edits, render, play, seek, download and post", async
   await expect(card.getByTestId("video-status")).toHaveText("Đã đăng");
   await expect(card.locator("img")).toBeVisible();
   await expect(card).toContainText("6 MÓN");
+
+  // Ticked and deleted in bulk: a posted video asks for the number even when it is the only one.
+  await card.getByRole("checkbox").click();
+  await page.getByTestId("bulk-bar").getByRole("button", { name: /Xóa$/ }).click();
+  const bulk = page.getByRole("dialog", { name: "Xóa 1 video?" });
+  await expect(bulk).toContainText("1 video đã đăng cũng bị xóa");
+  const confirm = bulk.getByRole("button", { name: "Xóa 1 video" });
+  await expect(confirm).toBeDisabled();
+  await bulk.getByLabel("Gõ số video để xác nhận").fill("1");
+  await confirm.click();
+  await expect(page.getByText("Đã xóa 1 video")).toBeVisible();
+  await expect(page.getByTestId("video-card")).toHaveCount(0);
 });
 
 test("review gate: a rendered video waits for approval before it can be posted", async ({ page }) => {
@@ -581,6 +598,8 @@ test("knowledge topics: a group's Video tab lists its videos and makes a new one
   // "Loại nội dung" is typed on the video's page; the tags beside it say how the video was made.
   const kindLine = page.getByTestId("video-kind-line");
   await expect(kindLine).toContainText("AI viết");
+  // Closed, "Video này được làm như thế nào" already says in one line what the video is made of.
+  await expect(page.getByTestId("story-summary")).toContainText("không nhạc");
   await kindLine.getByLabel("Loại nội dung").fill("Hướng dẫn trồng");
   await kindLine.getByLabel("Loại nội dung").press("Enter");
   await page.reload();
@@ -706,10 +725,33 @@ test("a scene reads an uploaded MP3, and a group writes its voice by role", asyn
   await expect(first.getByTestId("voice-player")).toBeVisible();
   // While the file reads the scene, its own voice is not picked.
   await expect(first.getByTestId("scene-voice")).toHaveCount(0);
+  // One file among scenes the service reads: the scene's line and the settings say the voices are mixed.
+  await expect(first.getByTestId("scene-mp3")).toHaveText("MP3 tải lên");
+  await expect(page.getByTestId("scene-mp3")).toHaveCount(1);
+  await openPanel(page, "Âm thanh");
+  const note = page.getByTestId("uploaded-voice-note");
+  await expect(note).toContainText("Trộn 2 nguồn giọng: 1 cảnh đọc MP3 tải lên");
   await first.getByRole("button", { name: "Bỏ file" }).click();
   await page.getByRole("button", { name: "Bỏ file", exact: true }).last().click();
   await expect(page.getByText("Đã bỏ file giọng đọc")).toBeVisible();
   await expect(first.getByTestId("scene-voice-custom")).toHaveCount(0);
+  await expect(first.getByTestId("scene-voice")).toBeVisible();
+  await expect(first.getByTestId("scene-mp3")).toHaveCount(0);
+  await expect(note).toHaveCount(0);
+
+  // The settings drop every uploaded file at once.
+  await first.getByLabel("Tải file giọng đọc cho cảnh").setInputFiles(mp3);
+  await expect(note).toBeVisible();
+  await expect(async () => {
+    const confirm = page.getByRole("button", { name: "Bỏ tất cả", exact: true });
+    if ((await note.count()) > 0) {
+      if (!(await confirm.isVisible())) {
+        await note.getByRole("button", { name: "Bỏ tất cả file, dùng giọng dịch vụ" }).click({ timeout: 2_000 });
+      }
+      await confirm.click({ timeout: 2_000 });
+    }
+    await expect(note).toHaveCount(0, { timeout: 5_000 });
+  }).toPass({ timeout: 30_000 });
   await expect(first.getByTestId("scene-voice")).toBeVisible();
 
   await page.goto("/knowledge");
@@ -728,6 +770,169 @@ test("a scene reads an uploaded MP3, and a group writes its voice by role", asyn
   await page.getByRole("button", { name: /Già Mà Khỏe/ }).click();
   await group.getByRole("tab", { name: "Cài đặt nhóm" }).click();
   await expect(card).toContainText("vieneu:Huyền My");
+});
+
+test("settings: another speed after the narration is made says what it costs, with the way back", async ({ page }) => {
+  test.setTimeout(150_000);
+  await loginAsSeed(page);
+  await newVideoWithScript(page, "đổi tốc độ đọc");
+  await page.getByTestId("render-bar").getByRole("button", { name: "Xem trước" }).click();
+  const preview = page.getByRole("dialog", { name: "Xem trước video" });
+  await preview.getByRole("tab", { name: "Giọng đọc" }).click();
+  const voiceBox = preview.getByTestId("preview-voice");
+  await voiceBox.getByRole("button", { name: /^Tạo giọng ElevenLabs cho \d+ cảnh$/ }).click();
+  await page.getByRole("button", { name: "Tạo giọng", exact: true }).click();
+  await expect(voiceBox).toContainText("Mọi cảnh đã có giọng ElevenLabs", { timeout: 60_000 });
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+
+  await openPanel(page, "Âm thanh");
+  const speed = page.locator("[data-side-panel]").getByRole("slider", { name: "Tốc độ đọc" });
+  const before = await speed.getAttribute("aria-valuenow");
+  const remake = page.getByTestId("speech-remake-note");
+  await expect(async () => {
+    if ((await speed.getAttribute("aria-valuenow")) === before) {
+      await speed.focus();
+      await page.keyboard.press("ArrowRight");
+    }
+    await expect(remake).toContainText(/Đã đổi tốc độ: lần render sau tạo lại lời đọc cho \d+ cảnh/, {
+      timeout: 5_000,
+    });
+  }).toPass({ timeout: 30_000 });
+  // The way back saves the old speed; the next change is told against the narration as it stands again.
+  const undone = page.waitForResponse(
+    (response) => /\/api\/videos\/\d+$/.test(response.url()) && response.request().method() === "PATCH",
+  );
+  await remake.getByRole("button", { name: "Hoàn tác" }).click();
+  await undone;
+  await expect(remake).toHaveCount(0);
+  await expect(speed).toHaveAttribute("aria-valuenow", before!);
+
+  // Another voice reads the same scenes again, and says nothing about the video's length.
+  const voice = page.locator("[data-side-panel]").getByLabel("Giọng đọc", { exact: true });
+  await voice.click();
+  await voice.fill("Mai");
+  await page.keyboard.press("Enter");
+  await expect(remake).toContainText(/Đã đổi giọng: lần render sau tạo lại lời đọc cho \d+ cảnh \(tốn ký tự\)\./);
+  await expect(remake).not.toContainText("video dài khoảng");
+});
+
+test("settings: every scene on an uploaded MP3 hides the voice and speed, and only the maker drops the files", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  await loginAsSeed(page);
+  await addUser(page, "binh@doi.vn", "Trần Thị Bình", "tam-thoi-123");
+  await newVideoWithScript(page, "mọi cảnh đọc bằng file");
+  const address = new URL(page.url()).pathname;
+  const id = address.split("/").pop();
+  const video = await (await page.request.get(`/api/videos/${id}`)).json();
+  const read: { id: number }[] = [video.title_scene, ...video.scenes].filter((scene) => scene?.spoken_text);
+  expect(read.length).toBeGreaterThan(1);
+  const mp3 = path.join(os.tmpdir(), `giong-ca-video-${Date.now()}.mp3`);
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=duration=1", "-c:a", "libmp3lame", mp3]);
+  const buffer = await readFile(mp3);
+  for (const scene of read) {
+    const sent = await page.request.post(`/api/scenes/${scene.id}/voice`, {
+      multipart: { file: { name: "giong.mp3", mimeType: "audio/mpeg", buffer } },
+      headers: { Origin: new URL(page.url()).origin },
+    });
+    expect(sent.ok()).toBe(true);
+  }
+  await page.reload();
+
+  // Nothing is mixed, so no scene is tagged; the story card says it while closed.
+  await expect(page.getByTestId("story-summary")).toContainText(`MP3 tải lên ${read.length} cảnh`);
+  await expect(page.getByTestId("story-summary")).not.toContainText("giọng dịch vụ");
+  await expect(page.getByTestId("scene-mp3")).toHaveCount(0);
+  await openPanel(page, "Âm thanh");
+  const side = page.locator("[data-side-panel]");
+  const note = page.getByTestId("uploaded-voice-note");
+  await expect(note).toContainText(`Lời đọc là MP3 tải lên (${read.length} cảnh)`);
+  await expect(side.getByLabel("Giọng đọc", { exact: true })).toHaveCount(0);
+  await expect(side.getByRole("slider", { name: "Tốc độ đọc" })).toHaveCount(0);
+  await expect(side.getByRole("slider", { name: "Âm lượng giọng" })).toBeVisible();
+  // Closed, the group says where the narration comes from.
+  const header = page.locator(".ant-collapse-header[aria-expanded]").filter({
+    has: page.locator(".ant-collapse-title").getByText("Âm thanh", { exact: true }),
+  });
+  await header.click();
+  await expect(header).toContainText(`MP3 tải lên ${read.length} cảnh`);
+  await openPanel(page, "Âm thanh");
+
+  // With the narration off there is nothing to say about the files.
+  const reading = side.getByRole("switch", { name: "Đọc lời từng cảnh" });
+  await reading.click();
+  await expect(reading).not.toBeChecked();
+  await expect(note).toHaveCount(0);
+  await expect(page.getByTestId("story-summary")).toContainText("không lời đọc");
+  await reading.click();
+  await expect(note).toBeVisible();
+
+  // A teammate reads the note, without the button that drops the files.
+  const binh = await (await browser.newContext({ baseURL: "http://localhost:3100", locale: "vi-VN" })).newPage();
+  await login(binh, "binh@doi.vn", "tam-thoi-123");
+  await binh.getByLabel("Mật khẩu mới", { exact: true }).fill("binh-moi-1234");
+  await binh.getByLabel("Nhập lại mật khẩu mới").fill("binh-moi-1234");
+  await binh.getByRole("button", { name: "Lưu mật khẩu mới" }).click();
+  await expect(binh).toHaveURL(/\/videos$/);
+  await binh.goto(address);
+  await openPanel(binh, "Âm thanh");
+  await expect(binh.getByTestId("uploaded-voice-note")).toBeVisible();
+  await expect(binh.getByRole("button", { name: "Bỏ tất cả file, dùng giọng dịch vụ" })).toHaveCount(0);
+  await binh.close();
+
+  // The maker drops them all at once, after a question, and the voice and speed are back.
+  await expect(async () => {
+    const confirm = page.getByRole("button", { name: "Bỏ tất cả", exact: true });
+    if ((await note.count()) > 0) {
+      if (!(await confirm.isVisible())) {
+        await note.getByRole("button", { name: "Bỏ tất cả file, dùng giọng dịch vụ" }).click({ timeout: 2_000 });
+      }
+      await confirm.click({ timeout: 2_000 });
+    }
+    await expect(note).toHaveCount(0, { timeout: 15_000 });
+  }).toPass({ timeout: 60_000 });
+  await expect(side.getByLabel("Giọng đọc", { exact: true })).toBeVisible();
+  await expect(side.getByRole("slider", { name: "Tốc độ đọc" })).toBeVisible();
+  const after = await (await page.request.get(`/api/videos/${id}`)).json();
+  expect([after.title_scene, ...after.scenes].some((scene) => scene?.voice_custom)).toBe(false);
+});
+
+test("video page: the scenes' card heads the list, the topic card sits under the header, and ← goes back", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await loginAsSeed(page);
+  await newVideoWithScript(page, "đậu phụ cho người lớn tuổi");
+  // Not from a plan idea: the topic, maker and kind show at once, with nothing to open.
+  await expect(page.getByTestId("video-kind-line")).toContainText("tạo bởi");
+  await expect(page.getByTestId("plan-idea-card")).toHaveCount(0);
+  // The title scene counts too, and is marked "T"; the others carry their number.
+  await expect(page.getByTestId("scene-count")).toHaveText("Cảnh (6)");
+  await expect(page.getByTestId("title-scene").locator(".scene-thumb__badge")).toHaveText("T");
+  await expect(page.getByTestId("scene").first().locator(".scene-thumb__badge")).toHaveText("1");
+  await expect(page.getByTestId("scene").nth(4).locator(".scene-thumb__badge")).toHaveText("5");
+  await page.getByRole("button", { name: "Thêm cảnh" }).click();
+  await expect(page.getByTestId("scene-count")).toHaveText("Cảnh (7)");
+  await page.getByRole("link", { name: "Danh sách video" }).click();
+  await expect(page).toHaveURL(/\/videos$/);
+});
+
+test("phone width: the video page keeps inside the screen, with the back button above the title", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loginAsSeed(page);
+  await newVideoWithScript(page, "cá hồi cho tim mạch");
+  const back = page.getByRole("link", { name: "Danh sách video" });
+  await expect(back).toBeInViewport();
+  const button = await back.boundingBox();
+  const title = await page.getByTestId("video-title").boundingBox();
+  expect(title!.y).toBeGreaterThan(button!.y + button!.height - 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await back.click();
+  await expect(page).toHaveURL(/\/videos$/);
 });
 
 test("knowledge topics: a group's text look from an AI suggestion is what its new videos start with", async ({
@@ -807,6 +1012,69 @@ test("video list: 5 videos a page until a member picks more, and the choice surv
   await page.reload();
   await expect(rows).toHaveCount(7);
   await expect(pager.getByText("10 / trang")).toBeVisible();
+});
+
+test("video list: videos are ticked one, a stretch or all that match, and deleted together", async ({ page }) => {
+  test.setTimeout(120_000);
+  await loginAsSeed(page);
+  const knowledge = await (await page.request.get("/api/knowledge")).json();
+  for (let index = 1; index <= 7; index += 1) {
+    const made = await page.request.post("/api/videos", {
+      data: { topic: `món số ${index}`, knowledge_topic_id: knowledge.topics[0].id, mode: "manual", script: "Một" },
+      headers: { Origin: new URL(page.url()).origin },
+    });
+    expect(made.ok()).toBe(true);
+  }
+  await page.goto("/videos");
+  await page.getByLabel("Kiểu hiển thị").getByText("Bảng", { exact: true }).click();
+  const rows = page.getByTestId("video-row");
+  await expect(rows).toHaveCount(5);
+  const bar = page.getByTestId("bulk-bar");
+  const header = page.locator(".ant-table-thead").getByRole("checkbox");
+
+  // The header ticks the page shown and never opens a video; one unticked leaves it half ticked.
+  await header.check();
+  await expect(bar).toContainText("Đã chọn 5 video");
+  await rows.nth(0).getByRole("checkbox").uncheck();
+  await expect(bar).toContainText("Đã chọn 4 video");
+  await expect(header).toHaveJSProperty("indeterminate", true);
+  await expect(page).toHaveURL(/\/videos$/);
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
+
+  // Shift-click ticks the whole stretch.
+  await rows.nth(0).getByRole("checkbox").click();
+  await rows
+    .nth(3)
+    .getByRole("checkbox")
+    .click({ modifiers: ["Shift"] });
+  await expect(bar).toContainText("Đã chọn 4 video");
+
+  // The cards keep the choice; a card's tick never opens it.
+  await page.getByLabel("Kiểu hiển thị").getByText("Thẻ", { exact: true }).click();
+  await expect(bar).toContainText("Đã chọn 4 video");
+  await page.getByTestId("video-card").nth(4).getByRole("checkbox").click();
+  await expect(bar).toContainText("Đã chọn 5 video");
+  await expect(page).toHaveURL(/\/videos$/);
+
+  // A search clears the choice, so nothing out of sight is deleted.
+  await page.getByLabel("Kiểu hiển thị").getByText("Bảng", { exact: true }).click();
+  await page.getByLabel("Tìm theo tiêu đề hoặc chủ đề").fill("món số");
+  await expect(bar).toBeHidden();
+
+  // All that match, past the first page: the number is typed to confirm.
+  await header.check();
+  await page.getByRole("button", { name: "Chọn tất cả 7 video khớp bộ lọc" }).click();
+  await expect(bar).toContainText("Đã chọn 7 video");
+  await bar.getByRole("button", { name: /Xóa$/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Xóa 7 video?" });
+  const confirm = dialog.getByRole("button", { name: "Xóa 7 video" });
+  await expect(confirm).toBeDisabled();
+  await dialog.getByLabel("Gõ số video để xác nhận").fill("7");
+  await confirm.click();
+  await expect(page.getByText("Đã xóa 7 video")).toBeVisible();
+  await expect(rows).toHaveCount(0);
+  await expect(bar).toBeHidden();
 });
 
 test("knowledge topics: a group's video mode is what its new videos take unless one is picked", async ({ page }) => {
@@ -1288,6 +1556,59 @@ test("preview before a render: plays scene by scene, starts from a chosen scene,
   await expect(preview.getByRole("slider", { name: "Âm lượng nghe" })).toHaveAttribute("aria-valuenow", "50");
 });
 
+test("preview: arrow keys held on Âm lượng nghe move the level and keep the page standing", async ({ page }) => {
+  test.setTimeout(180_000);
+  const crashes: string[] = [];
+  page.on("pageerror", (error) => crashes.push(error.message));
+  await loginAsSeed(page);
+  await newVideoWithScript(page, "âm lượng nghe bằng bàn phím");
+  await page.getByTestId("render-bar").getByRole("button", { name: "Xem trước" }).click();
+  const preview = page.getByRole("dialog", { name: "Xem trước video" });
+  const slider = preview.getByRole("slider", { name: "Âm lượng nghe" });
+  await preview.getByRole("button", { name: "Tạm dừng" }).click();
+  const scene = await preview.getByTestId("preview-scene").innerText();
+  await slider.focus();
+  // One press after another with no pause, as a held key sends them: enough of them took the whole page down.
+  for (let round = 0; round < 4; round += 1) {
+    for (const key of ["ArrowLeft", "ArrowRight"]) {
+      for (let step = 0; step < 50 && crashes.length === 0; step += 1) await page.keyboard.press(key);
+      expect(crashes).toEqual([]);
+    }
+  }
+  await expect(slider).toHaveAttribute("aria-valuenow", "100");
+  // Every key a slider answers to, to its two ends.
+  for (const [key, level] of [
+    ["Home", "0"],
+    ["ArrowUp", "1"],
+    ["PageUp", "11"],
+    ["ArrowDown", "10"],
+    ["PageDown", "0"],
+    ["End", "100"],
+    ["ArrowRight", "100"],
+    ["ArrowLeft", "99"],
+  ]) {
+    await page.keyboard.press(key);
+    await expect(slider).toHaveAttribute("aria-valuenow", level);
+  }
+  await expect(slider).toBeFocused();
+  await expect(preview.getByTestId("listen-level")).toHaveText("99%");
+  // The keys were the slider's alone: the arrows did not change scene underneath.
+  await expect(preview.getByTestId("preview-scene")).toHaveText(scene, { useInnerText: true });
+  // A drag sends as many changes as a held key.
+  const rail = (await preview.getByTestId("listen-volume").locator(".ant-slider").boundingBox())!;
+  const middle = rail.y + rail.height / 2;
+  await page.mouse.move(rail.x + rail.width - 1, middle);
+  await page.mouse.down();
+  for (let round = 0; round < 3; round += 1) {
+    await page.mouse.move(rail.x + 1, middle, { steps: 60 });
+    await page.mouse.move(rail.x + rail.width - 1, middle, { steps: 60 });
+  }
+  await page.mouse.move(rail.x + rail.width / 2, middle, { steps: 30 });
+  await page.mouse.up();
+  await expect(slider).toHaveAttribute("aria-valuenow", /^(4[5-9]|5[0-5])$/);
+  expect(crashes).toEqual([]);
+});
+
 /**
  * A browser voice that records what the preview asks of it, the way iOS Safari judges it: `gesture` says whether
  * `speak` was called inside the tap itself (Safari stays silent otherwise). `voices: false` is a browser without a
@@ -1550,7 +1871,7 @@ test("studio layers: a sticker and a text over a scene, changed, removed with De
   await expect(tools.getByRole("button", { name: "Thêm sticker Trái tim" })).toBeDisabled();
 });
 
-test("inset photo: only on a backdrop video, the scene's photo as a rounded square, placed with the text in one window", async ({
+test("inset photo: only on a backdrop video, the scene's photo full width under the text, placed with it in one window", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -1586,8 +1907,10 @@ test("inset photo: only on a backdrop video, the scene's photo as a rounded squa
   // On, it shows the scene's photo, chosen with the scene's own picture tools; the block has no picture buttons.
   await panel.getByRole("switch", { name: "Ảnh chèn" }).click();
   await card.getByLabel("Tải ảnh/video lên cho cảnh", { exact: true }).setInputFiles(file);
-  await expect(block.getByTestId("inset-size")).toHaveText("Cỡ ảnh: 32% (hẹp hơn video)");
-  await expect(block.getByRole("button")).toHaveCount(0);
+  await expect(block.getByTestId("inset-size")).toHaveText("Cỡ ảnh: 100% (full ngang)");
+  await expect(block.getByRole("button", { name: "Full ngang" })).toBeDisabled();
+  // A 4:3 photo is not cut: no "Vị trí cắt".
+  await expect(block.getByTestId("inset-crop")).toHaveCount(0);
   await expect(block.getByTestId("inset-own-image")).toHaveCount(0);
 
   // The same layout as a slide video's scene: the 182 px preview, the place button under it, and the picture's tools
@@ -1601,16 +1924,19 @@ test("inset photo: only on a backdrop video, the scene's photo as a rounded squa
   expect(placeBox!.y).toBeGreaterThan(stageBox!.y + stageBox!.height);
   expect(placeBox!.width).toBeLessThanOrEqual(stageBox!.width + 1);
 
-  // 32%: a 614 px square, centred across (left 233 of 1080), flush with the bottom edge (top 1306 of 1920).
+  // Full width, 810 of 1920 px tall; where it starts depends on the text above it.
   const photo = panel.getByTestId("half-photo-stage").getByTestId("preview-layer");
   await expect(photo).toBeVisible();
   const place = () =>
     photo.evaluate((element) =>
-      [element.style.left, element.style.top, element.style.width].map(
+      [element.style.left, element.style.width, element.style.height].map(
         (value) => Math.round(parseFloat(value) * 10) / 10,
       ),
     );
-  await expect.poll(place).toEqual([21.6, 68, 56.9]);
+  await expect.poll(place).toEqual([0, 100, 42.2]);
+  const down = () => photo.evaluate((element) => Math.round(parseFloat(element.style.top) * 10) / 10);
+  const underTheText = await down();
+  expect(underTheText).toBeGreaterThan(15);
 
   // The window opens on the text; pressing the dimmed inset picks it, then arrow keys move it.
   await panel.getByRole("button", { name: "Chỉnh vị trí chữ & ảnh chèn" }).click();
@@ -1621,17 +1947,17 @@ test("inset photo: only on a backdrop video, the scene's photo as a rounded squa
   await dialog.getByTestId("place-inset").hover();
   await dialog.getByTestId("place-inset").click();
   let inset = dialog.getByRole("slider", { name: "Ảnh chèn" });
-  await expect(inset).toHaveAttribute("aria-valuenow", "1613");
+  const home = Number(await inset.getAttribute("aria-valuenow"));
   await expect(dialog.getByTestId("place-text")).toHaveCSS("opacity", "0.55");
   await inset.focus();
   await page.keyboard.press("ArrowUp");
-  await expect(inset).toHaveAttribute("aria-valuenow", "1603");
+  await expect(inset).toHaveAttribute("aria-valuenow", String(home - 10));
   // ✕ drops what was not saved.
   await dialog.getByRole("button", { name: "Đóng", exact: true }).click();
   await panel.getByRole("button", { name: "Chỉnh vị trí chữ & ảnh chèn" }).click();
   dialog = page.getByRole("dialog", { name: "Vị trí chữ & ảnh chèn" });
-  // Dragged straight from the text's tab up to the frame's top and sideways: the inset is picked, stays centred
-  // across and stops flush with the top edge.
+  // Dragged straight from the text's tab up past the frame's top and sideways: the inset is picked, stays centred
+  // across, stops flush with the top edge and is from then on placed by hand.
   const resting = dialog.getByTestId("place-inset");
   // Measure and drag only once the zoom-in has finished (settledBox), or the
   // pointer can land on the text instead of the inset and the inset is never picked.
@@ -1642,19 +1968,32 @@ test("inset photo: only on a backdrop video, the scene's photo as a rounded squa
   await page.mouse.move(from.x + from.width / 2 + 40, frame.y + 2, { steps: 8 });
   await page.mouse.up();
   inset = dialog.getByRole("slider", { name: "Ảnh chèn" });
-  await expect(inset).toHaveAttribute("aria-valuenow", "307");
+  await expect(inset).toHaveAttribute("aria-valuenow", "0");
   // The window stays open after the drag.
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Lưu" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect.poll(place).toEqual([21.6, 0, 56.9]);
+  await expect.poll(down).toBe(0);
+  await expect(block.getByLabel("Mép trên của ảnh chèn")).toHaveValue("0");
 
   // Turned off and on again in the card, it comes back where it was.
   await panel.getByRole("switch", { name: "Ảnh chèn" }).click();
   await expect(photo).toHaveCount(0);
   await panel.getByRole("switch", { name: "Ảnh chèn" }).click();
   await expect(photo).toBeVisible();
-  await expect.poll(place).toEqual([21.6, 0, 56.9]);
+  await expect.poll(down).toBe(0);
+
+  // "Vị trí gốc": under the text again, with the margin to change.
+  await block.getByRole("button", { name: "Vị trí gốc" }).click();
+  await expect.poll(down).toBe(underTheText);
+  await expect(block.getByLabel("Lề trên/dưới của ảnh chèn")).toHaveValue("86");
+
+  // The last scene's lies across the frame too.
+  const last = page.getByTestId("scene").last();
+  await openScene(last);
+  const lastPanel = last.getByTestId("half-photo-panel");
+  await lastPanel.getByRole("switch", { name: "Ảnh chèn" }).click();
+  await expect(lastPanel.getByTestId("inset-size")).toHaveText("Cỡ ảnh: 100% (full ngang)");
 });
 
 test("studio sounds: a sound effect added at the playhead, heard, made louder and undone", async ({ page }) => {
@@ -2059,6 +2398,13 @@ test("Đăng bài: Instagram goes through the Page's linked account, at a time o
   const row = page.getByTestId("platform-row-instagram");
   await expect(row).toContainText("Hẹn đăng lúc");
   await expect(card()).toHaveAttribute("data-state", "scheduled");
+  // The time is a line of its own under the platform's badge, not pushed to the row's right end.
+  await expect(async () => {
+    const badge = (await row.locator(".platform-badge").boundingBox())!;
+    const status = (await row.locator(".post-row__status").boundingBox())!;
+    expect(Math.abs(status.x - badge.x)).toBeLessThan(1);
+    expect(status.y).toBeGreaterThanOrEqual(badge.y + badge.height);
+  }).toPass({ timeout: 15_000 });
   await row.getByRole("button", { name: "Hủy hẹn" }).click();
   await page.locator(".ant-popconfirm").getByRole("button", { name: "Hủy hẹn" }).click();
   await expect(row).toHaveCount(0);
@@ -2405,6 +2751,22 @@ test("a scheduled video appears in Bài đăng and its calendar without a link t
   const [date, time] = typed.split("T");
   const shown = `${date.split("-").reverse().join("/")} ${time}`;
   await expect(page.getByTestId("publication-status")).toContainText(`Hẹn đăng lúc ${shown}`, { timeout: 30_000 });
+
+  // "Xóa video" first says where the video is posted, so nobody deletes it unaware that its posts stay on the platform.
+  await page.getByRole("button", { name: "Thao tác khác với video" }).click();
+  const deleting = page.getByRole("dialog", { name: "Xóa video này?" });
+  await openDialog(
+    page,
+    page.getByRole("menuitem", { name: "Xóa video" }),
+    deleting,
+    deleting.getByTestId("delete-video-posts"),
+  );
+  await expect(deleting.getByTestId("delete-video-posts")).toContainText("Facebook: hẹn đăng lúc");
+  await expect(deleting.getByTestId("delete-video-posts")).toContainText("Trang Dưỡng Sinh");
+  await expect(deleting).toContainText("Video đang có 1 bài trên nền tảng");
+  await expect(deleting).toContainText("Bài đã hẹn giờ trên Facebook không tự hủy");
+  await deleting.getByRole("button", { name: "Huỷ" }).click();
+  await expect(deleting).toBeHidden();
 
   await page.getByRole("menuitem", { name: "Bài đăng" }).click();
   await expect(page.getByTestId("cell-facebook")).toContainText("Hẹn lịch");
@@ -3211,10 +3573,10 @@ test("clone a video with a change request, then see every job in the job log", a
   const sourceUrl = page.url();
   await closeSetup(page);
 
-  await page.getByRole("button", { name: "Thao tác khác với video" }).click();
-  await page.getByRole("menuitem", { name: /^(copy )?Nhân bản$/ }).click();
+  // The menu has no plain "Nhân bản" any more (2026-11-28); the change-request clone opens from the address, as
+  // "Bản cho Page khác" on "Bài đăng" does.
+  await page.goto(`${sourceUrl}?clone=page`);
   const dialog = page.getByRole("dialog", { name: "Nhân bản video" });
-  await expect(dialog.getByRole("button", { name: "Tạo bản nhân bản" })).toBeDisabled();
   await dialog.getByLabel("Yêu cầu đổi").fill("đổi sang mốc 45 tuổi, tim mạch");
   await dialog.getByRole("button", { name: "Tạo bản nhân bản" }).click();
 
@@ -3299,6 +3661,24 @@ test("Làm mờ vùng: a box drawn over a clip is saved, shown in the preview, t
   await expect(preview).toHaveAttribute("src", plain ?? "");
 });
 
+test("a field's banned words are one yellow line in the post text, and a lone warning shows as it is", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await loginAsSeed(page);
+  await newVideoWithScript(page, "canxi cho xương");
+  // The fake script is under the group's 20–55 seconds: one warning is shown as it is, in the yellow box.
+  await expect(page.getByTestId("video-warnings")).toContainText("Tổng độ dài 8 giây, nên trong khoảng 20–55 giây");
+
+  // Three banned words in the caption: one line listing them, not three boxes.
+  const caption = page.getByLabel("Caption", { exact: true });
+  await caption.fill("Chữa khỏi xương khớp, đặc trị đau lưng, khắc tinh của loãng xương");
+  await caption.blur();
+  const post = page.getByTestId("post-warnings");
+  await expect(post.getByTestId("warning-banned-words")).toHaveText(/Từ cấm:\s*chữa khỏi\s*đặc trị\s*khắc tinh/);
+  await expect(post.getByTestId("warning-banned-words")).toHaveCount(1);
+});
+
 test("a clip shorter than its scene: Lặp clip beside the warning takes it away, and Bỏ lặp brings it back", async ({
   page,
 }) => {
@@ -3335,6 +3715,61 @@ test("a clip shorter than its scene: Lặp clip beside the warning takes it away
   const words = first.getByTestId("scene-warning").filter({ hasText: "nên tối đa 10 từ" });
   await words.getByRole("button", { name: "Sửa chữ" }).click();
   await expect(text).toBeFocused();
+});
+
+test("a scene's warnings sit in one box by field, banned words on one line, and a voice key problem shows once", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  // The voice services answer with a key that cannot read: a line for the video, not one under every scene.
+  const KEY = "Key Google Cloud không được phép gọi Text-to-Speech: kiểm tra giới hạn của key";
+  await page.route("**/api/settings/voices", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), problems: [KEY] } });
+  });
+  await loginAsSeed(page);
+  await newVideoWithScript(page, "trứng chiên lá lốt");
+  await expect(page.getByTestId("voice-problems")).toHaveCount(1);
+  await expect(page.getByTestId("voice-problems")).toContainText(KEY);
+  const first = page.getByTestId("scene").first();
+  await openScene(first);
+  await expect(first.getByTestId("scene-voice")).toBeVisible();
+  await expect(first.getByTestId("scene-voice")).not.toContainText(KEY);
+
+  // Eleven words with two banned ones on the screen, the same two read aloud: five warnings.
+  const text = first.getByLabel("Chữ trên màn hình");
+  await text.fill("Lá lốt chữa khỏi đau lưng thay thuốc bổ cho cả nhà");
+  await text.blur();
+  const voice = first.getByLabel("Lời đọc", { exact: true });
+  await voice.fill("Lá lốt chữa khỏi đau lưng, ăn thay thuốc luôn nha");
+  await voice.blur();
+  const box = first.getByTestId("scene-warnings");
+  await expect(box).toContainText("5 cảnh báo");
+
+  // Opened again with five, the box starts folded to one line naming the fields.
+  await page.reload();
+  await openScene(first);
+  await expect(box.getByTestId("scene-warnings-toggle")).toHaveAttribute("aria-expanded", "false");
+  await expect(box.getByTestId("scene-warnings-summary")).toHaveText("ở chữ trên màn hình, lời đọc");
+  await expect(box.getByTestId("scene-warning")).toHaveCount(0);
+
+  await box.getByTestId("scene-warnings-toggle").click();
+  const groups = box.getByTestId("scene-warning");
+  await expect(groups).toHaveCount(2);
+  const onScreen = groups.filter({ hasText: "Chữ trên màn hình" });
+  await expect(onScreen).toContainText("Chữ có 12 từ, nên tối đa 10 từ");
+  await expect(onScreen.getByTestId("scene-banned-words")).toHaveText(/Từ cấm:\s*chữa khỏi\s*thay thuốc/);
+  await expect(onScreen.getByRole("button")).toHaveCount(1);
+  const spoken = groups.filter({ hasText: "Lời đọc" });
+  await expect(spoken.getByTestId("scene-banned-words")).toHaveText(/Từ cấm:\s*chữa khỏi\s*thay thuốc/);
+  // One button per field: it puts the cursor in that field.
+  await spoken.getByRole("button", { name: "Sửa lời đọc" }).click();
+  await expect(voice).toBeFocused();
+  await onScreen.getByRole("button", { name: "Sửa chữ" }).click();
+  await expect(text).toBeFocused();
+
+  await box.getByTestId("scene-warnings-toggle").click();
+  await expect(groups).toHaveCount(0);
 });
 
 test("a title clip with a start time renders, and removing it asks for a photo again", async ({ page }) => {
@@ -3763,7 +4198,7 @@ test("drag a scene's text box inside the safe zone, for that scene or every scen
   const firstBefore = await firstPreview.getAttribute("src");
   const secondBefore = await secondPreview.getAttribute("src");
 
-  // Dragged far up, the box stops at the top of the safe zone (y 220), clear of the platform's top bar.
+  // Dragged far up, the box stops at the top of the safe zone (y 290), clear of the platform's top bar.
   await openScene(first);
   await first.getByRole("button", { name: "Vị trí chữ" }).click();
   const dialog = page.getByRole("dialog", { name: "Vị trí chữ của cảnh" });
@@ -3778,7 +4213,7 @@ test("drag a scene's text box inside the safe zone, for that scene or every scen
   await page.mouse.up();
   const frame = await dialog.getByTestId("position-frame").boundingBox();
   const moved = await box.boundingBox();
-  expect(Math.round((moved?.y ?? 0) - (frame?.y ?? 0))).toBe(55); // 220 frame pixels at a quarter size
+  expect(Math.abs((moved?.y ?? 0) - (frame?.y ?? 0) - 72.5)).toBeLessThanOrEqual(1); // 290 px at a quarter size
   await dialog.getByRole("button", { name: "Lưu cho cảnh này" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(firstPreview).not.toHaveAttribute("src", firstBefore ?? "");
@@ -3792,7 +4227,7 @@ test("drag a scene's text box inside the safe zone, for that scene or every scen
   await expect(secondBox).toBeVisible();
   await secondBox.focus();
   for (let step = 0; step < 30; step += 1) {
-    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowDown");
   }
   await page.getByRole("button", { name: "Lưu cho mọi cảnh" }).click();
   await expect(secondPreview).not.toHaveAttribute("src", secondBefore ?? "");
@@ -3813,9 +4248,9 @@ test("drag a scene's text box inside the safe zone, for that scene or every scen
   await title.getByRole("button", { name: "Vị trí chữ" }).click();
   const titleBox = page.getByRole("dialog", { name: "Vị trí chữ cảnh tiêu đề" }).getByTestId("position-box");
   await expect(titleBox).toBeVisible();
-  // Placed once its image has loaded: the title sits in the middle of the frame (x 539 or 540, as its width
-  // is odd or even). Its place is read from the box's value, not from the screen.
-  await expect(titleBox).toHaveAttribute("aria-valuetext", /^x 5(39|40), y 9\d\d$/);
+  // Placed once its image has loaded: the title starts 290 down, centred across (x 539 or 540, as its width is
+  // odd or even). Its place is read from the box's value, not from the screen.
+  await expect(titleBox).toHaveAttribute("aria-valuetext", /^x 5(39|40), y [345]\d\d$/);
   const [centredX, centredY] = ((await titleBox.getAttribute("aria-valuetext")) ?? "").match(/\d+/g)!.map(Number);
   await titleBox.focus();
   await page.keyboard.press("ArrowLeft");
@@ -4006,7 +4441,14 @@ test("30-day plan: an idea added for today becomes a video, linked both ways", a
   await expect(dialog.getByTestId("picked-idea")).toContainText("Theo kế hoạch, ngày 1");
   await expect(dialog.getByLabel("Chủ đề", { exact: true })).toHaveValue("5 món sáng giúp ổn định huyết áp");
   await dialog.getByRole("button", { name: "Viết kịch bản" }).click();
-  await expect(page.getByTestId("plan-idea-card")).toContainText("Nỗi đau: Sợ tai biến khi huyết áp lên xuống");
+  const planIdea = page.getByTestId("plan-idea-card");
+  await expect(planIdea).toContainText("Nỗi đau: Sợ tai biến khi huyết áp lên xuống");
+  // The idea is one line; the topic, maker and tags open under it.
+  await expect(page.getByTestId("video-kind-line")).toBeHidden();
+  await planIdea.getByRole("button", { name: "Chi tiết" }).click();
+  await expect(page.getByTestId("video-kind-line")).toContainText("tạo bởi");
+  await planIdea.getByRole("button", { name: "Thu gọn" }).click();
+  await expect(page.getByTestId("video-kind-line")).toBeHidden();
 
   await page.goto("/videos");
   await expect(page.getByTestId("plan-banner")).toHaveText(/đã làm đủ 1 video hôm nay/);

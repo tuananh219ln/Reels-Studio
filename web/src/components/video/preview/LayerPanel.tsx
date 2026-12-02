@@ -5,6 +5,7 @@ import { DeleteOutlined, FontSizeOutlined, PictureOutlined } from "@ant-design/i
 import { Button, Divider, Flex, Input, InputNumber, Popconfirm, Segmented, Select, Slider, Typography } from "antd";
 import { useState } from "react";
 import { api, type SceneData, type SceneLayer, type VideoDetail } from "@/lib/api";
+import InsetControls from "../InsetControls";
 import {
   ANIMATIONS,
   HALF_HEIGHT_MAX,
@@ -92,7 +93,7 @@ export function LayerTools({
         ))}
       </div>
       {backdrop && (
-        // Only a "Video xuyên suốt" has one: a rounded square narrower than the frame, its photo chosen in "Chỉnh cảnh"
+        // Only a "Video xuyên suốt" has one: laid across the frame under the text, its photo chosen in "Chỉnh cảnh"
         // › "Ảnh chèn".
         <>
           <Divider style={{ margin: "4px 0" }} />
@@ -101,7 +102,7 @@ export function LayerTools({
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {hasPhoto && !scene?.is_title
                 ? "Cảnh này đã có ảnh chèn: kéo lên xuống trên điện thoại, chọn ảnh hay đổi cỡ ở “Chỉnh cảnh” › “Ảnh chèn”."
-                : "Ảnh vuông bo góc, hẹp hơn video, sát mép dưới, hiện cùng lời đọc đến hết cảnh. Chọn ảnh ở “Chỉnh cảnh” › “Ảnh chèn”."}
+                : "Ảnh full ngang, nằm dưới chữ, lề trên bằng lề dưới, hiện cùng lời đọc đến hết cảnh. Chọn ảnh ở “Chỉnh cảnh” › “Ảnh chèn”."}
             </Typography.Text>
             <Button
               icon={<PictureOutlined />}
@@ -259,23 +260,38 @@ function LayerRow({
       {open && half && (
         <Flex vertical gap={8}>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            Ảnh vuông bo góc, hẹp hơn video. Kéo lên xuống trên điện thoại (hút vào mép trên, giữa, mép dưới).
+            {layer.inset
+              ? "Ảnh full ngang dưới chữ của cảnh. Kéo lên xuống trên điện thoại để đặt tay."
+              : "Ảnh vuông bo góc, hẹp hơn video. Kéo lên xuống trên điện thoại (hút vào mép trên, giữa, mép dưới)."}
           </Typography.Text>
-          <Flex align="center" gap={8}>
-            <Typography.Text style={{ fontSize: 12, flex: "none" }}>Cỡ ảnh</Typography.Text>
-            <Slider
-              style={{ flex: 1, margin: "0 6px" }}
-              min={HALF_HEIGHT_MIN}
-              max={HALF_HEIGHT_MAX}
-              value={layer.height}
+          {layer.inset ? (
+            <InsetControls layer={layer} disabled={!editable} onSave={onPatch} />
+          ) : (
+            <Flex align="center" gap={8}>
+              <Typography.Text style={{ fontSize: 12, flex: "none" }}>Cỡ ảnh</Typography.Text>
+              <Slider
+                style={{ flex: 1, margin: "0 6px" }}
+                min={HALF_HEIGHT_MIN}
+                max={HALF_HEIGHT_MAX}
+                value={layer.height}
+                disabled={!editable}
+                tooltip={{ formatter: (value) => `${value}%` }}
+                onChangeComplete={(value) => onPatch("đổi cỡ ảnh chèn", { height: value })}
+              />
+              <Typography.Text type="secondary" style={{ fontSize: 12, flex: "none" }}>
+                {layer.height}%
+              </Typography.Text>
+            </Flex>
+          )}
+          {!layer.inset && (
+            <Button
+              size="small"
               disabled={!editable}
-              tooltip={{ formatter: (value) => `${value}%` }}
-              onChangeComplete={(value) => onPatch("đổi cỡ ảnh chèn", { height: value })}
-            />
-            <Typography.Text type="secondary" style={{ fontSize: 12, flex: "none" }}>
-              {layer.height}%
-            </Typography.Text>
-          </Flex>
+              onClick={() => onPatch("dùng bố cục full ngang", { inset_layout: "auto" })}
+            >
+              Dùng bố cục full ngang
+            </Button>
+          )}
           {times}
           <Flex gap={8} wrap>
             <Button

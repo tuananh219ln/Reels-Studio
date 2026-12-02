@@ -74,7 +74,16 @@ export type Report = {
 
 export type ScanDetail = CompetitorScan & { stats: Stats; report: Report | null };
 
+/** Whether the team has made a competitor's video already (api competitor_done.py); null: not yet. */
+export type Done = {
+  clones: { video_id: number; title: string; by: string | null; group: string | null; at: string }[];
+  mark: { by: string | null; at: string } | null;
+};
+
 export type VideoRow = {
+  done?: Done | null;
+  /** Saved to be built by Muse and not made yet. */
+  waiting?: boolean;
   rank: number;
   /** A small picture, only for the videos whose own page the extension opened. */
   thumb_url: string | null;

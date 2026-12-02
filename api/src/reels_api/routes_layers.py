@@ -6,7 +6,9 @@ the MP4 overlays. "Ảnh món" shows its scene's own photo, so every way of choo
 inset photo ("Ảnh chèn", style "half") has a photo of its own, from the member's computer, the library or a link; it
 is a square `height` percent of the frame's height on each side (30-45%, narrower than the frame), so only its place
 down the frame, its size, its start and its seconds change: the server keeps it centred across and inside the frame
-whatever it is sent. Only a "Video xuyên suốt" takes one (owner's
+whatever it is sent. A new one is laid out across the frame under the scene's text instead (reels_render.inset,
+2026-11-29): its size, margin, cut and a place set by hand are the `inset_*` fields; the square above is what an older
+one is drawn as. Only a "Video xuyên suốt" takes one (owner's
 choice, 2026-11-09): on a slide video the scene's photo already fills the frame.
 """
 
@@ -17,11 +19,13 @@ import unicodedata
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
+from fastapi.responses import FileResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
+from reels_render.inset import AUTO, FITS, LAYOUTS, MANUAL
 from reels_render.layers import (
     ANIMATIONS,
     CARD,
@@ -41,6 +45,7 @@ from reels_render.layers import (
     Layer,
     half_height,
     half_y,
+    render_inset,
     render_layer,
 )
 from reels_render.textbox import FRAME_HEIGHT, FRAME_WIDTH
@@ -49,16 +54,19 @@ from . import remote_media, video_options
 from .db import get_db
 from .errors import ApiError
 from .models import MediaItem, Scene, SceneLayer, Session, Video
-from .routes_videos import MAX_VOICE_LENGTH
+from .routes_videos import IMAGE_TYPES, MAX_VOICE_LENGTH
 from .sessions import current_member
 from .storage import DirectoryStorage, get_storage
 from .uploads import MAX_IMAGE_BYTES, UploadRejected, image_extension, read_limited
 from .videos import (
+    INSET_FIELDS,
     ensure_unlocked,
     half_layer,
+    inset_plan,
     is_backdrop,
     is_card_layer,
     is_half_layer,
+    is_placed,
     layer_photo_key,
     lock_scene,
     new_key,
@@ -92,6 +100,12 @@ class LayerBody(BaseModel):
     style: object = None
     animation: object = None
     height: object = None
+    inset_layout: object = None
+    inset_width_pct: object = None
+    inset_gap_px: object = None
+    inset_fit: object = None
+    inset_crop_pct: object = None
+    inset_top_px: object = None
 
 
 class NewLayerBody(LayerBody):
@@ -149,12 +163,49 @@ def _apply_card(row: SceneLayer, body: LayerBody) -> None:
     row.x = FRAME_WIDTH // 2
 
 
+def _apply_inset(row: SceneLayer, body: LayerBody) -> None:
+    """An inset photo's full-width layout: naming any of its fields lays an older square one out too. A top edge sets
+    it by hand; "auto" lets that go. A null size, margin, fit or cut is the default again; a null layout is the square
+    again (what the studio's "Hoàn tác" sends)."""
+    sent = {name: getattr(body, name) for name in body.model_fields_set & set(INSET_FIELDS)}
+    if not sent:
+        return
+    layout = sent.get("inset_layout")
+    square = "inset_layout" in sent and layout is None
+    if layout is not None and layout not in LAYOUTS:
+        raise invalid('Bố cục ảnh chèn phải là "auto" hoặc "manual"')
+    if (top := sent.get("inset_top_px")) is not None:
+        if layout == AUTO or square:
+            raise invalid("Ảnh chèn tự căn không nhận mép trên: bỏ inset_top_px hoặc đặt tay")
+        row.inset_top_px = round(_number(top, "Mép trên của ảnh chèn", 0, FRAME_HEIGHT - 1))
+        layout = MANUAL
+    layout = None if square else layout or row.inset_layout or AUTO
+    if layout == MANUAL and row.inset_top_px is None:
+        raise invalid("Đặt ảnh chèn bằng tay cần mép trên (inset_top_px)")
+    if layout != MANUAL:
+        row.inset_top_px = None
+    row.inset_layout = layout
+    for name, (low, high) in video_options.INSET_LIMITS.items():
+        if name in sent:
+            value = sent[name]
+            label = video_options.LABELS[name]
+            setattr(row, name, None if value is None else round(_number(value, label, low, high)))
+    if "inset_fit" in sent:
+        value = sent["inset_fit"]
+        row.inset_fit = None if value is None else _preset(value, dict.fromkeys(FITS), "Khung ảnh")
+    if "inset_crop_pct" in sent:
+        value = sent["inset_crop_pct"]
+        row.inset_crop_pct = None if value is None else round(_number(value, "Vị trí cắt", 0, 100), 1)
+
+
 def _apply(row: SceneLayer, body: LayerBody) -> None:
     """Checks and sets every field the body names, then that the layer can be drawn."""
     if is_card_layer(row):
         _apply_card(row, body)
         return
     half = is_half_layer(row)
+    if half:
+        _apply_inset(row, body)
     if half and "height" in body.model_fields_set:
         # Taller or shorter, it keeps the edge it is flush with (the top, the bottom, or the middle).
         value = body.height
@@ -354,6 +405,7 @@ def store_half_photo(
             # The scene's inset takes this photo in place of the one it shows (its scene's, or a copy of its own,
             # let go once saved), keeping its place, size and seconds: one photo layer per scene.
             dropped, layer.image_key = layer.image_key, key
+            layer.inset_crop_pct = None  # the cut was chosen on the old photo
             storage.save_bytes(key, data)
             try:
                 payload = _saved(db, video)
@@ -385,6 +437,7 @@ def store_half_photo(
             style=HALF,
             animation="none",
             image_key=key,
+            inset_layout=AUTO,
         )
     )
     storage.save_bytes(key, data)
@@ -409,6 +462,8 @@ def link_scene_photo(db: DbSession, storage: DirectoryStorage, scene_id: int) ->
     dropped = None
     half = next((layer for layer in scene.layers if is_half_layer(layer)), None)
     if half is not None:
+        if half.image_key:
+            half.inset_crop_pct = None  # the cut was chosen on its own photo
         dropped, half.image_key = half.image_key, None
     else:
         for layer in [layer for layer in scene.layers if layer.kind == "photo"]:
@@ -514,14 +569,36 @@ def layer_image(
             )
             raise ApiError(404, "photo_not_found", missing)
         image = storage.path(key)
+    video = db.get(Video, scene.video_id)
     buffer = io.BytesIO()
     try:
-        # Drawn like the render draws it: a text layer's letters in the video's scenes' "Dạng chữ".
-        picture = render_layer(as_layer(row, image), video_options.text_case(db.get(Video, scene.video_id), False))
+        if image is not None and is_placed(video, scene, row):
+            if (plan := inset_plan(storage, video, scene, row)) is None:
+                raise ValueError("ảnh hỏng hoặc không đọc được")
+            picture = render_inset(image, plan)
+        else:
+            # Drawn like the render draws it: a text layer's letters in the video's scenes' "Dạng chữ".
+            picture = render_layer(as_layer(row, image), video_options.text_case(video, False))
     except ValueError as err:
         raise ApiError(422, "photo_unreadable", f"Không vẽ được ảnh món: {err}") from None
     picture.save(buffer, "PNG")
     return Response(buffer.getvalue(), media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.get("/{layer_id}/photo")
+def layer_photo(
+    layer_id: int,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> FileResponse:
+    """The whole photo a photo layer shows, uncut: the page cuts it itself while an inset photo is being placed."""
+    row = db.get(SceneLayer, layer_id)
+    key = layer_photo_key(row) if row is not None else None
+    if not key or not storage.exists(key):
+        raise ApiError(404, "photo_not_found", "Ảnh của lớp không còn trên máy chủ")
+    media_type = IMAGE_TYPES.get(key.rsplit(".", 1)[-1], "application/octet-stream")
+    return FileResponse(storage.path(key), media_type=media_type, headers={"Cache-Control": "private, max-age=3600"})
 
 
 # --- "Thẻ" (a screenshot card over the scene's picture) and "Hiện dần" ---

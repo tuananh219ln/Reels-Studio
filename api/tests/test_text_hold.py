@@ -107,7 +107,9 @@ def test_pc_shopee_tiers_warn_in_yellow_about_a_line_too_long_and_still_render(d
     title, scenes = split_scenes(db, video)
     title.text = "BLACK FRIDAY\n5 MÓN PC ĐÁNG SĂN NHẤT NĂM\nGIẢM THẬT"
     scenes[0].text = "1. *LOGITECH G304 KHÔNG DÂY*\nbàn gọn hẳn đi nhiều lắm"
-    scenes[-1].text = "DEAL HẤP DẪN QUÁ LÀ DÀI\nMÌNH ĐỂ DƯỚI BÌNH LUẬN"  # the call to action stays a box: never warned
+    scenes[
+        -1
+    ].text = "DEAL HẤP DẪN QUÁ LÀ DÀI\nMÌNH ĐỂ DƯỚI BÌNH LUẬN"  # the call to action is in tiers but never warned about
     before = {issue.message for issue in run_checks(db, video, title, scenes).warnings}
     video.options = video_options.DEFAULTS | {"title_layout": "three_tier", "scene_text_layout": "two_tier"}
     checks = run_checks(db, video, title, scenes)
@@ -129,7 +131,7 @@ def test_a_content_scene_takes_top_or_the_lower_zone_and_nothing_else(an, db, me
     assert an.patch(f"/api/scenes/{scene.id}", json={"text_zone": "middle"}).status_code == 422
     an.patch(f"/api/scenes/{scene.id}", json={"text_zone": None})
     db.refresh(video)
-    assert render_signature(video, *split_scenes(db, video)) == before  # back to the lower zone: the MP4 stays current
+    assert render_signature(video, *split_scenes(db, video)) == before  # back to the usual place: the MP4 stays current
 
 
 def test_the_groups_own_look_wins_over_pc_shopee_starting_values(db, me, storage):
