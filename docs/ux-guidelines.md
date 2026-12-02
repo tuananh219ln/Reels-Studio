@@ -1469,12 +1469,15 @@ Planned:
 The director's department ([decision](decisions/2026-12-02-muse-org-chart.md)). A switch **Sơ đồ | Danh sách | Theo Page**;
 the chart is for the director from 768px up, the list below that and for members.
 
-- **Chart** (white frame, scrolls sideways when narrow): the director's dark box (#16181D, crown, "GIÁM ĐỐC", name,
-  email, "N Page đang giữ", "N nhân viên") with their own assistant to its right, a 2px #D2CFC8 branch down to one chair
-  a member (216px, burnt-orange #C2410C border so white text on it passes 4.5:1), two Page boxes under each chair, a
-  dashed "Ghế trống · Thêm nhân viên" per seat left. Touch targets are 44px; icon-only buttons have an `aria-label`.
-- **Chair**: avatar initial, "NHÂN VIÊN", the connection name or the account name, email, a status pill (yellow "Chưa
-  kết nối Muse" with "Cách kết nối", green "Đã kết nối · dùng lần cuối …", red "Hết hạn ngày …"), one line
+- **Chart** (grey `COLORS.muted` frame, scrolls sideways when narrow, every colour from `COLORS`, none of its own): the
+  director's box is a light card in the orange tint (`primaryBg` with a `primaryBorder` edge: crown, "GIÁM ĐỐC" in the
+  brand text colour, name, email, "N Page đang giữ", "N nhân viên" as white chips) with their own assistant, a white
+  card, to its right; a 2px `primaryBorder` branch down to one chair a member (216px, white, `primary` top edge and
+  label), two Page boxes under each chair, a dashed "Ghế trống · Thêm nhân viên" per seat left. The connection is a dot
+  and a word (`StatusText`: green "Đã kết nối", yellow "Chưa kết nối Muse", red "Hết hạn ngày …") with "dùng lần cuối …"
+  on a quieter second line. Touch targets are 44px; icon-only buttons have an `aria-label`.
+- **Chair**: avatar (picture or initial), "NHÂN VIÊN", the connection name or the account name, email, the connection
+  status (with "Cách kết nối" when not connected), one line
   "X làm · Y hẹn · Z đăng", "Việc: a chờ · b đang làm · c xong" only when not all zero, "Giao việc", and a "⋯" menu
   (Đổi tên kết nối, Bớt khỏi phòng with a confirmation).
 - Above the chart four tiles: Nhân viên n/seats, Đã kết nối Muse, Page đã giao, Video cả phòng 7 ngày. Below it
