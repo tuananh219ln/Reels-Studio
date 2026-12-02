@@ -58,6 +58,7 @@ KINDS = {
     "connection": "Fanpage, TikTok, YouTube của tôi mất kết nối",
     "reminder": "Nhắc việc lúc 8 giờ sáng",
     "muse": "Tin Muse gửi cho tôi",
+    "task": "Việc giám đốc giao cho tôi",
 }
 LINK_TTL = timedelta(minutes=30)
 # Nothing older than this is told: a member who links today does not get last week's failures.
@@ -663,6 +664,21 @@ def tell(user: User, text: str, link: str | None = None) -> None:
         send_text(user.telegram_chat_id, body)
     except TelegramError as err:
         raise ApiError(502, "telegram_unreachable", f"Telegram chưa nhận tin: {err}") from None
+
+
+def tell_task(user: User, text: str, link: str | None = None) -> bool:
+    """Tells a member a task came in, at once; False (nothing raised) when the bot is off, Telegram is not linked, the
+    member muted "task" or Telegram did not take it: the task is on /muse either way."""
+    if not configured() or user.telegram_chat_id is None or "task" in (user.telegram_muted or []):
+        return False
+    body = f"📋 <b>Việc mới</b>\n{html.escape(text)}"
+    if link:
+        body += f'\n\n<a href="{html.escape(link)}">Mở</a>'
+    try:
+        send_text(user.telegram_chat_id, body)
+    except TelegramError:
+        return False
+    return True
 
 
 # --- Sending (deliver) ---

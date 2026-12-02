@@ -48,8 +48,27 @@ export type DepartmentMember = {
   initial: string;
   is_active: boolean;
   pages: DepartmentPage[];
+  tasks: { pending: number; doing: number; done: number };
   connections: DepartmentConnection[];
   videos: { made: number; rendered: number; scheduled: number; published: number };
+};
+export type MuseTaskKind = "make_videos" | "fill_footage" | "fix_video" | "custom";
+export type MuseTaskStatus = "pending" | "doing" | "done" | "cancelled";
+/** A job the director gave a member of a department (api muse_tasks `payload`). */
+export type MuseTask = {
+  id: number;
+  assignee: { id: number; name: string };
+  kind: MuseTaskKind;
+  kind_label: string;
+  body: string;
+  count: number | null;
+  fanpage: { id: number; name: string } | null;
+  video_id: number | null;
+  status: MuseTaskStatus;
+  result: string;
+  created_at: string;
+  started_at: string | null;
+  done_at: string | null;
 };
 export type Department = { id: number; name: string; page_limit: number; members: DepartmentMember[] };
 export type Departments = { is_director: boolean; departments: Department[] };

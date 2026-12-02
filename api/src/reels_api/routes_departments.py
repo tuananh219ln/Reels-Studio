@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
-from . import departments
+from . import departments, muse_tasks
 from .db import get_db
 from .errors import ApiError
 from .mcp_auth import app_of, clean_label, registered
@@ -102,6 +102,7 @@ def _overview(db: DbSession, department: Department, only: int | None = None) ->
         .order_by(McpConnection.id)
     ):
         connections.setdefault(owner_id, []).append(connection)
+    task_counts = muse_tasks.counts(db, ids)
     made = dict(
         db.execute(
             select(Video.created_by_id, func.count()).where(Video.created_by_id.in_(ids)).group_by(Video.created_by_id)
@@ -138,6 +139,9 @@ def _overview(db: DbSession, department: Department, only: int | None = None) ->
                 "initial": avatar_initial(member.name),
                 "is_active": member.is_active,
                 "pages": [_page_payload(page) for page in pages.get(member.id, [])],
+                "tasks": {
+                    status: task_counts.get(member.id, {}).get(status, 0) for status in ("pending", "doing", "done")
+                },
                 "connections": [_connection_payload(row) for row in connections.get(member.id, [])],
                 "videos": {
                     "made": made.get(member.id, 0),

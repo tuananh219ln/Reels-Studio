@@ -83,6 +83,32 @@ class User(Base):
     sessions: Mapped[list["Session"]] = relationship(back_populates="user")
 
 
+class MuseTask(Base):
+    """A job the director gives a member of a department (muse_tasks.py): "make 3 videos about X for Page A", fill a
+    video's footage, fix a video. The member's assistant reads its own through MCP and reports back."""
+
+    __tablename__ = "muse_tasks"
+    __table_args__ = (Index("ix_muse_tasks_assignee_status", "assignee_id", "status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id", ondelete="CASCADE"), index=True)
+    assignee_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    fanpage_id: Mapped[int | None] = mapped_column(ForeignKey("fanpages.id", ondelete="SET NULL"))
+    video_id: Mapped[int | None] = mapped_column(ForeignKey("videos.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(16))  # make_videos | fill_footage | fix_video | custom
+    body: Mapped[str] = mapped_column(Text, default="", server_default="")
+    count: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(10), default="pending", server_default="pending")
+    result: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    assignee: Mapped[User] = relationship(foreign_keys=[assignee_id])
+    fanpage: Mapped["Fanpage | None"] = relationship(foreign_keys=[fanpage_id])
+
+
 class Department(Base):
     """A group of members (the director's "muse") that the director runs from /muse; each member has at most
     `departments.PAGE_LIMIT` Pages (departments.py)."""

@@ -96,7 +96,7 @@ def texts(bot) -> list[str]:
 def test_without_a_token_the_page_says_the_bot_is_off_and_nothing_is_collected(an, db, me, fakes, storage):
     answer = an.get(URL).json()
     assert answer["configured"] is False and answer["linked"] is False
-    assert [kind["key"] for kind in answer["kinds"]] == ["review", "failed", "connection", "reminder", "muse"]
+    assert [kind["key"] for kind in answer["kinds"]] == ["review", "failed", "connection", "reminder", "muse", "task"]
     refused = an.post(f"{URL}/link")
     assert (refused.status_code, refused.json()["code"]) == (409, "telegram_off")
     link(db, me)

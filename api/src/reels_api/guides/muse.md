@@ -14,6 +14,12 @@ Màn **Muse** là phòng của giám đốc: mỗi nhân viên (muse) một th�
 - Giám đốc đổi tên kết nối của nhân viên ngay trên thẻ (bấm biểu tượng bút cạnh tên). Email dưới tên là email tài khoản Reels Studio của người đó, không phải email tài khoản Meta.
 - Thẻ hiện **Dùng lần cuối** và ngày hết hạn của kết nối. Kết nối hết hạn sau tối đa 30 ngày thì duyệt lại một lần.
 
+## Giao việc
+- Giám đốc bấm **Giao việc** trên thẻ nhân viên: chọn loại (**Làm video**, **Bổ sung tư liệu**, **Sửa video**, **Việc khác**), Page (một trong Page của người đó), số video và nội dung. Việc sửa video cần mã video (số trong địa chỉ `/videos/…`).
+- Nhân viên nhận tin Telegram nếu đã kết nối Telegram và không tắt loại tin “Việc giám đốc giao cho tôi”. Việc luôn hiện ở bảng **Việc đã giao** dưới các thẻ.
+- Muse đọc việc của mình bằng công cụ **Việc được giao cho tôi** và báo bằng **Cập nhật việc được giao** (bắt đầu, xong kèm kết quả). Mỗi sáng chỉ cần nhắn Muse: “làm các việc được giao”.
+- Nhân viên cũng bấm **Bắt đầu** và **Xong** ngay trên bảng. Chỉ giám đốc **Huỷ** được việc. Tool không đẩy lệnh sang Muse: Muse chỉ làm khi bạn nhắn nó.
+
 ## Đọc thẻ
 - Chấm **Token** của mỗi Page là kết quả lần kiểm tra gần nhất ở Quản lý kênh: ổn, lỗi (rê chuột để xem lý do) hoặc chưa kiểm tra.
 - **Đã làm / Đã render / Đã hẹn / Đã đăng** đếm video của người đó.
