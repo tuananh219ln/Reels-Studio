@@ -119,6 +119,8 @@ class Department(Base):
     name: Mapped[str] = mapped_column(String(60))
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Chairs drawn on the department chart; a member needs one (migration 0157).
+    seats: Mapped[int] = mapped_column(default=5, server_default="5")
 
 
 class Session(Base):

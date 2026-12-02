@@ -414,3 +414,74 @@ def db_add(db, row) -> int:
     db.add(row)
     db.commit()
     return row.id
+
+
+# --- The department chart (migration 0157, docs/decisions/2026-12-02-muse-org-chart.md) ---
+
+
+def test_the_chart_has_the_director_the_seats_and_the_totals(boss, db, director, storage):
+    department = make_department(boss)
+    first = new_muse(boss, department["id"], 1)
+    second = new_muse(boss, department["id"], 2)
+    page(db, "801", "Page của giám đốc", owner=director)
+    page(db, "802", "Page đã giao", owner=db.get(User, first))
+    page(db, "803", "Page ngừng dùng", owner=director).active = False
+    a_connection(db, db.get(User, first), "Muse 1")
+    expired = a_connection(db, db.get(User, second), "Muse 2")
+    expired.expires_at = datetime.now(UTC) - timedelta(days=1)
+    a_connection(db, director, "Nàng thơ of Looper")
+    for owner, days in ((director, 1), (db.get(User, first), 2), (db.get(User, first), 9)):
+        video = make_video(db, storage, owner, scene_count=1)
+        db.add(
+            Publication(
+                video_id=video.id,
+                platform="facebook",
+                status="published",
+                published_at=datetime.now(UTC) - timedelta(days=days),
+                created_by_id=owner.id,
+            )
+        )
+    db.commit()
+
+    seen = boss.get(URL).json()["departments"][0]
+    assert seen["seats"] == 5
+    assert seen["director"]["name"] == "Giám Đốc"
+    assert seen["director"]["pages"] == 1
+    assert [c["label"] for c in seen["director"]["connections"]] == ["Nàng thơ of Looper"]
+    assert [p["name"] for p in seen["director_pages"]] == ["Page của giám đốc"]
+    assert seen["totals"] == {"members": 2, "connected": 1, "pages_given": 1, "pages_all": 2, "published_7d": 2}
+
+
+def test_the_director_sets_the_seats_within_bounds(boss, db):
+    department = make_department(boss)
+    new_muse(boss, department["id"], 1)
+    new_muse(boss, department["id"], 2)
+    url = f"{URL}/{department['id']}/seats"
+    assert boss.put(url, json={"seats": 8}).json()["seats"] == 8
+    assert boss.put(url, json={"seats": 1}).status_code == 422  # two people sit already
+    assert boss.put(url, json={"seats": 21}).status_code == 422
+
+
+def test_a_full_department_takes_no_more_members(boss, db):
+    department = make_department(boss)
+    new_muse(boss, department["id"], 1)
+    assert boss.put(f"{URL}/{department['id']}/seats", json={"seats": 1}).status_code == 200
+    added = boss.post(
+        f"{URL}/{department['id']}/members", json={"email": "muse9@doi.vn", "name": "Muse 9", "password": PASSWORD}
+    )
+    assert added.status_code == 409
+    assert added.json()["code"] == "seats_full"
+
+
+def test_a_member_sees_who_the_director_is_and_nothing_more(boss, db):
+    department = make_department(boss)
+    new_muse(boss, department["id"], 1)
+    db.query(User).filter_by(email="muse1@doi.vn").one().must_change_password = False
+    db.commit()
+    muse = client_for(boss.app)
+    login(muse, "muse1@doi.vn")
+    seen = muse.get(URL).json()["departments"][0]
+    assert seen["director"]["name"] == "Giám Đốc"
+    assert set(seen["director"]) == {"id", "name", "email", "initial"}
+    assert "totals" not in seen and "director_pages" not in seen
+    assert muse.put(f"{URL}/{department['id']}/seats", json={"seats": 9}).status_code == 403
