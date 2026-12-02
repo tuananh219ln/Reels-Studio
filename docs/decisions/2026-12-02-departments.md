@@ -11,7 +11,8 @@ the director wants to see who does what. Chosen with the owner, step 1 of four (
 - **Two Pages a member.** A member of a department owns at most `departments.PAGE_LIMIT` (2) Pages, checked when the
   director gives one and on "Nhận Page này". A member of no department is not limited. "Owns" is `fanpages.owner_id`, so
   nothing about posting or the Page's queue changes.
-- **The director gives only Pages nobody owns.** A Page that has an owner is not moved: its Shopee and TikTok accounts
+- **The director gives only Pages nobody owns** (widened to his own Pages and recall by
+  [2026-12-02-director-moves-pages](2026-12-02-director-moves-pages.md)). A Page that has an owner is not moved: its Shopee and TikTok accounts
   are the owner's. The owner lets go of it first.
 - **The review gate stays off** ([2026-11-27](2026-11-27-review-gate-off.md)); this adds no approver. Where a video
   stands is read from what exists (its MP4 and its posts), as on the other pages.

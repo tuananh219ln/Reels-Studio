@@ -72,6 +72,20 @@ export type MuseTask = {
 };
 export type Department = { id: number; name: string; page_limit: number; members: DepartmentMember[] };
 export type Departments = { is_director: boolean; departments: Department[] };
+/** What the director reads before a Page changes hands (GET .../pages/{id}/handover). */
+export type PageHandover = {
+  page: string;
+  from: string | null;
+  to: string;
+  /** Open Facebook posts of the Page, and videos waiting in its queue: both stay as they are. */
+  scheduled: number;
+  queued: number;
+  /** The old owner's own accounts on the Page, cleared by the move. */
+  cleared: string[];
+  /** Videos and articles on or waiting for the Page whose Shopee products are not the new owner's stock. */
+  affected_total: number;
+  affected: { kind: "video" | "article"; id: number; title: string; products: string[] }[];
+};
 
 export type UserRow = {
   id: number;

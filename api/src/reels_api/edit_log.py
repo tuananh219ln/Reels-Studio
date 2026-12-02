@@ -27,7 +27,9 @@ TEMPLATE = "edit_template"
 # A video and its scenes ("Lịch sử sửa" on the video page, docs/decisions/2026-11-26-per-group-qc.md): one history per
 # video, a scene's fields keyed "scene:<id>:<field>" so the history outlives a deleted scene.
 VIDEO = "video"
-ENTITY_TYPES = (TOPIC, USER, SETTINGS_AI, SETTINGS_SOURCES, RENDER, TEMPLATE, VIDEO)
+# A Page's owner changing hands (departments.hand_page): from whom to whom, by whom, when.
+FANPAGE = "fanpage"
+ENTITY_TYPES = (TOPIC, USER, FANPAGE, SETTINGS_AI, SETTINGS_SOURCES, RENDER, TEMPLATE, VIDEO)
 
 # Where the edits of the running request come from: "mcp" while an MCP tool runs (mcp_server.invoke), else "web".
 SOURCE: ContextVar[str] = ContextVar("edit_source", default="web")
