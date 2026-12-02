@@ -143,7 +143,7 @@ class LinkBody(BaseModel):
 class PublishBody(BaseModel):
     fanpage_id: int
     scheduled_at: datetime | None = None
-    # The member saw the warnings (the caption is on another Page, a reel goes out within two hours) and posts anyway.
+    # The member saw the warnings (the caption is on another Page, a reel goes out within 30 minutes) and posts anyway.
     confirm: bool = False
 
 
@@ -1052,7 +1052,7 @@ def publish(
             "trùng lặp."
         )
     if article_posts.reels_near(db, fanpage.id, when or now()):
-        warnings.append("Page này có reel hẹn giờ trong vòng 2 giờ quanh giờ đăng bài.")
+        warnings.append("Page này có reel hẹn giờ trong vòng 30 phút quanh giờ đăng bài.")
     if warnings and not body.confirm:
         raise ApiError(409, "confirm_needed", " ".join(warnings))
     post = article_posts.pending_post(db, article.id)
