@@ -65,7 +65,8 @@ def test_an_unknown_theme_is_refused_and_a_path_cannot_escape():
 
 def test_the_default_theme_colours_become_css_variables():
     css = buildpc.theme_css(buildpc.load_theme())
-    assert "--accent:#FF243E" in css and "--positive:#2BE38A" in css
+    assert "--accent:#FF7A1A" in css and "--positive:#2BE38A" in css  # the default is the orange theme
+    assert "--accent:#FF243E" in buildpc.theme_css(buildpc.load_theme("red-hud"))
 
 
 def test_money_uses_dots_and_the_dong_sign():
