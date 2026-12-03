@@ -2,7 +2,7 @@
 
 import { MinusCircleOutlined, PlusOutlined } from "@ant-design/icons";
 import { Alert, App, Button, Divider, Flex, Form, Input, InputNumber, Modal, Select, Switch, Typography } from "antd";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage, type AffiliateProduct, type Knowledge, type VideoDetail } from "@/lib/api";
 
 type Values = {
@@ -52,12 +52,21 @@ export default function NewEpisodeModal({
   const [stock, setStock] = useState<AffiliateProduct[]>([]);
   const [productId, setProductId] = useState<number | null>(null);
 
-  // The team's approved Shopee products, found by name as the member types.
+  const group = Form.useWatch("knowledge_topic_id", form);
+
+  // The approved Shopee products of a group, found by name.
+  const findStock = useCallback(
+    (topic: number, q: string) =>
+      api<{ items: AffiliateProduct[] }>(
+        `/affiliate/page?topic_id=${topic}&platform=shopee&status=approved&owner=all&page_size=20&q=${encodeURIComponent(q)}`,
+      ).then((page) => page.items),
+    [],
+  );
+
   function searchStock(q: string) {
-    api<{ items: AffiliateProduct[] }>(
-      `/affiliate/page?platform=shopee&status=approved&owner=all&page_size=20&q=${encodeURIComponent(q)}`,
-    )
-      .then((page) => setStock(page.items))
+    if (!group) return;
+    findStock(group, q)
+      .then(setStock)
       .catch((err) => message.error(errorMessage(err)));
   }
 
@@ -74,11 +83,22 @@ export default function NewEpisodeModal({
   useEffect(() => {
     if (!open) return;
     api<Knowledge>("/knowledge")
-      .then((knowledge) => setTopics(knowledge.topics))
+      .then((knowledge) => {
+        setTopics(knowledge.topics);
+        // The group of PC products is the default: the one episode a "Săn Sale Build PC" video is made for.
+        const pc = knowledge.topics.find((topic) => /pc/i.test(topic.name));
+        if (pc && !form.getFieldValue("knowledge_topic_id")) form.setFieldValue("knowledge_topic_id", pc.id);
+      })
       .catch((err) => message.error(errorMessage(err)));
-    searchStock("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- searchStock only reads `message`, and runs once per opening
-  }, [open, message]);
+  }, [open, message, form]);
+
+  // The stock is the chosen group's: it is listed when the group is set or changed.
+  useEffect(() => {
+    if (!open || !group) return;
+    findStock(group, "")
+      .then(setStock)
+      .catch((err) => message.error(errorMessage(err)));
+  }, [open, group, findStock, message]);
 
   async function submit(values: Values) {
     setBusy(true);
@@ -151,6 +171,7 @@ export default function NewEpisodeModal({
             showSearch
             optionFilterProp="label"
             placeholder="Chọn nhóm"
+            onChange={() => setProductId(null)} // a product of the old group is let go
             options={topics.map((topic) => ({ value: topic.id, label: topic.name }))}
           />
         </Form.Item>
@@ -166,7 +187,7 @@ export default function NewEpisodeModal({
             value={productId ?? undefined}
             onSearch={searchStock}
             onChange={pickProduct}
-            options={stock.map((product) => ({
+            options={(group ? stock : []).map((product) => ({
               value: product.id,
               label: `${product.name.slice(0, 70)} · ${product.price.toLocaleString("vi-VN")}đ`,
             }))}
