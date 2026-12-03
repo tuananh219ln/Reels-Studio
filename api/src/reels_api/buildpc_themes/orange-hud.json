@@ -1,0 +1,9 @@
+{
+  "name": "orange-hud",
+  "extends": "red-hud",
+  "colors": {
+    "accent": "#FF7A1A",
+    "line": "#F0701A",
+    "brand": "#FFD23F"
+  }
+}

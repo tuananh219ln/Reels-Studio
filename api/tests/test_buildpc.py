@@ -183,10 +183,10 @@ SERIES = {"total": 8, "done": 0, "next": ["cpu?", "ram?"]}
 @pytest.mark.parametrize(
     ("price", "said"),
     [
-        (2_700_000, "hai triệu bảy"),
-        (3_000_000, "ba triệu"),
-        (12_000_000, "12 triệu"),
-        (3_450_000, "ba triệu 450 nghìn"),
+        (2_700_000, "hai củ bảy"),
+        (3_000_000, "ba củ"),
+        (12_000_000, "12 củ"),
+        (3_450_000, "ba củ 450 nghìn"),
         (700_000, "700 nghìn"),
     ],
 )
@@ -256,9 +256,11 @@ def test_a_series_episode_has_all_ten_scenes_in_order():
 
 def test_the_narration_is_filled_from_the_episode():
     plan = {s["id"]: s for s in buildpc.scene_plan(buildpc.check_episode({**EPISODE, "series": SERIES}))}
-    assert plan["deal"]["voice"] == "Nhưng mình săn được giá chỉ hai triệu bảy."
+    assert plan["deal"]["voice"] == "Nhưng mình săn được giá chỉ hai củ bảy."
     assert plan["deal"]["text"] == "2.700.000đ"
-    assert "ba triệu bốn" in plan["refprice"]["voice"] and "ba triệu bảy" in plan["refprice"]["voice"]
+    assert "ba củ bốn" in plan["refprice"]["voice"] and "ba củ bảy" in plan["refprice"]["voice"]
+    # The screen shows the exact numbers, only the voice says them the handbook's way.
+    assert plan["refprice"]["text"] == "GIÁ THAM KHẢO 3.400.000Đ – 3.700.000Đ"
     assert plan["title"]["text"] == "SĂN SALE BUILD PC · TẬP 01"
     assert plan["progress"]["text"] == "TIẾN ĐỘ 1/8"
     assert all(s["text"] and s["voice"] for s in plan.values())
@@ -282,3 +284,11 @@ def test_the_page_state_of_an_episode_video():
     assert running["building"] is True and running["left"] == 2
     stopped = buildpc_state(video(build={"todo": [5], "error": "features: quá ngắn"}))
     assert stopped["building"] is False and stopped["error"] == "features: quá ngắn"
+
+
+def test_a_new_episode_uses_the_orange_theme_and_the_red_one_stays_available():
+    assert buildpc.check_episode(EPISODE)["theme"] == "orange-hud"
+    assert buildpc.check_episode({**EPISODE, "theme": "red-hud"})["theme"] == "red-hud"
+    orange, red = buildpc.load_theme("orange-hud"), buildpc.load_theme("red-hud")
+    assert orange["colors"]["accent"] != red["colors"]["accent"]
+    assert orange["colors"]["bg"] == red["colors"]["bg"]  # only the accents change, the black stays
