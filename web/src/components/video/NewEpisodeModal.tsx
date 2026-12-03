@@ -2,8 +2,8 @@
 
 import { MinusCircleOutlined, PlusOutlined } from "@ant-design/icons";
 import { Alert, App, Button, Divider, Flex, Form, Input, InputNumber, Modal, Select, Switch, Typography } from "antd";
-import { useEffect, useState } from "react";
-import { api, errorMessage, type Knowledge, type VideoDetail } from "@/lib/api";
+import { useCallback, useEffect, useState } from "react";
+import { api, errorMessage, type AffiliateProduct, type Knowledge, type VideoDetail } from "@/lib/api";
 
 type Values = {
   knowledge_topic_id?: number;
@@ -28,6 +28,8 @@ type Values = {
 
 const MAX_REFERENCES = 3;
 const MAX_FEATURES = 5;
+const MAX_NAME = 40; // the longest product name an episode takes (api buildpc.check_episode)
+const MAX_BRAND = 24;
 
 /** "Tạo tập Build PC": a "Săn Sale Build PC" video is made from an episode's data (api buildpc.check_episode), not from a
  * script. The scenes and their narration are filled in and can be edited on the video page, where "Dựng cảnh" makes the
@@ -47,13 +49,56 @@ export default function NewEpisodeModal({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const series = Form.useWatch("series", form);
+  const [stock, setStock] = useState<AffiliateProduct[]>([]);
+  const [productId, setProductId] = useState<number | null>(null);
+
+  const group = Form.useWatch("knowledge_topic_id", form);
+
+  // The approved Shopee products of a group, found by name.
+  const findStock = useCallback(
+    (topic: number, q: string) =>
+      api<{ items: AffiliateProduct[] }>(
+        `/affiliate/page?topic_id=${topic}&platform=shopee&status=approved&owner=all&page_size=20&q=${encodeURIComponent(q)}`,
+      ).then((page) => page.items),
+    [],
+  );
+
+  function searchStock(q: string) {
+    if (!group) return;
+    findStock(group, q)
+      .then(setStock)
+      .catch((err) => message.error(errorMessage(err)));
+  }
+
+  // Taking a product fills what the stock knows: its name, a brand guessed from the first word, and its price as the
+  // deal price. The reference prices and the features are not in the stock, so they stay for the member.
+  function pickProduct(id: number | undefined) {
+    const product = stock.find((one) => one.id === id);
+    setProductId(product?.id ?? null);
+    if (!product) return;
+    const brand = form.getFieldValue("brand") || product.name.split(/\s+/)[0]?.slice(0, MAX_BRAND);
+    form.setFieldsValue({ name: product.name.slice(0, MAX_NAME).trim(), brand, price: product.price });
+  }
 
   useEffect(() => {
     if (!open) return;
     api<Knowledge>("/knowledge")
-      .then((knowledge) => setTopics(knowledge.topics))
+      .then((knowledge) => {
+        setTopics(knowledge.topics);
+        // The group of PC products is the default: the one episode a "Săn Sale Build PC" video is made for.
+        const pc = knowledge.topics.find((topic) => /pc/i.test(topic.name));
+        if (pc && !form.getFieldValue("knowledge_topic_id")) form.setFieldValue("knowledge_topic_id", pc.id);
+      })
       .catch((err) => message.error(errorMessage(err)));
-  }, [open, message]);
+  }, [open, message, form]);
+
+  // The stock is the chosen group's: it is listed when the group is set or changed.
+  useEffect(() => {
+    if (!open || !group) return;
+    findStock(group, "")
+      .then(setStock)
+      .catch((err) => message.error(errorMessage(err)));
+  }, [open, group, findStock, message]);
 
   async function submit(values: Values) {
     setBusy(true);
@@ -80,6 +125,7 @@ export default function NewEpisodeModal({
         knowledge_topic_id: values.knowledge_topic_id,
         video_mode: "buildpc",
         episode,
+        ...(productId ? { product_id: productId } : {}),
       });
       message.success("Đã tạo video, bấm “Dựng cảnh” để dựng các cảnh");
       onDone(video);
@@ -104,6 +150,7 @@ export default function NewEpisodeModal({
       afterClose={() => {
         form.resetFields();
         setFailure(null);
+        setProductId(null);
       }}
     >
       <Form
@@ -124,7 +171,27 @@ export default function NewEpisodeModal({
             showSearch
             optionFilterProp="label"
             placeholder="Chọn nhóm"
+            onChange={() => setProductId(null)} // a product of the old group is let go
             options={topics.map((topic) => ({ value: topic.id, label: topic.name }))}
+          />
+        </Form.Item>
+        <Form.Item
+          label="Sản phẩm trong kho (Shopee)"
+          extra="Chọn thì tên, giá deal và ảnh được điền sẵn, link nằm ở bình luận."
+        >
+          <Select
+            allowClear
+            showSearch
+            filterOption={false}
+            placeholder="Tìm sản phẩm đã duyệt trong kho"
+            value={productId ?? undefined}
+            onSearch={searchStock}
+            onChange={pickProduct}
+            options={(group ? stock : []).map((product) => ({
+              value: product.id,
+              label: `${product.name.slice(0, 70)} · ${product.price.toLocaleString("vi-VN")}đ`,
+            }))}
+            data-testid="episode-product"
           />
         </Form.Item>
         <Flex gap={12}>
