@@ -905,7 +905,9 @@ TikTok post takes "Nhập view", `POST /api/posts/{id}/metrics/manual` (`views`,
     Instagram post (`ig_publish.py` never posts twice), a render (narration already made is reused)
     and a Facebook check (a read). Cut off again, the job stays failed and waits for "Thử lại".
   - Retrying a script or clone job whose script was saved does nothing: no new Claude call, no
-    overwritten edits.
+    overwritten edits. The "script" job of a Build PC episode (`videos.buildpc`) writes only the narration, the caption
+    and the title options of the episode's own scenes (`jobs.write_buildpc_voices`); `buildpc.written` keeps a retry from
+    calling again, and no photo search follows it.
   - The worker waits instead of crashing while the `jobs` table does not exist yet.
 - **Locking and saving:** a video with a queued or running job cannot be edited or deleted; the
   database allows only one such job per video. Every change locks the video row, so edits and new

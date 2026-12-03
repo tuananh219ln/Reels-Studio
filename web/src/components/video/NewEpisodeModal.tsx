@@ -20,6 +20,10 @@ type Values = {
   features: { title: string; sub: string }[];
   fit_for?: string[];
   warning?: string;
+  reason?: string;
+  technical?: string;
+  drawback?: string;
+  ai_script?: boolean;
   series: boolean;
   total?: number;
   done?: number;
@@ -130,6 +134,9 @@ export default function NewEpisodeModal({
       features: values.features,
       fit_for: values.fit_for ?? [],
       warning: values.warning ?? "",
+      ...(values.reason?.trim() ? { reason: values.reason.trim() } : {}),
+      ...(values.technical?.trim() ? { technical: values.technical.trim() } : {}),
+      ...(values.drawback?.trim() ? { drawback: values.drawback.trim() } : {}),
       ...(values.series ? { series: { total: values.total, done: values.done ?? 0, next: values.next ?? [] } } : {}),
     };
     try {
@@ -138,6 +145,7 @@ export default function NewEpisodeModal({
         knowledge_topic_id: values.knowledge_topic_id,
         video_mode: "buildpc",
         episode,
+        ai_script: values.ai_script ?? false,
         ...(slot ? { slot_id: slot.slotId } : productId ? { product_id: productId } : {}),
       });
       message.success("Đã tạo video, bấm “Dựng cảnh” để dựng các cảnh");
@@ -183,14 +191,15 @@ export default function NewEpisodeModal({
                 references: [slot.referencePrice],
                 features: [{}],
                 series: false,
+                ai_script: true,
               }
-            : { episode: 1, references: [null], features: [{}], series: false, total: 8, done: 0 }
+            : { episode: 1, references: [null], features: [{}], series: false, total: 8, done: 0, ai_script: true }
         }
       >
         <Typography.Paragraph type="secondary">
           {slot
             ? `Tập ${slot.position}/8 của cấu hình: số tập, linh kiện, sản phẩm và vị trí trong series đã có sẵn, bạn nhập giá và tính năng.`
-            : "Nhập dữ liệu của tập: lời đọc và các cảnh được điền sẵn, bạn sửa ở trang video. Không tốn AI."}
+            : "Nhập dữ liệu của tập: các cảnh được điền sẵn, Claude viết lời đọc theo sổ tay series, bạn sửa ở trang video."}
         </Typography.Paragraph>
         {failure && (
           <Alert type="error" showIcon message={failure} style={{ marginBottom: 12 }} data-testid="episode-error" />
@@ -343,6 +352,25 @@ export default function NewEpisodeModal({
         </Form.Item>
         <Form.Item name="warning" label="Cảnh báo (không bắt buộc)">
           <Input maxLength={60} placeholder="Kiểm tra CPU và RAM tương thích" />
+        </Form.Item>
+
+        <Divider titlePlacement="start">Lời đọc</Divider>
+        <Form.Item
+          name="ai_script"
+          label="Để Claude viết lời đọc"
+          valuePropName="checked"
+          extra="Bật: Claude viết lời đọc, caption và hashtag theo sổ tay series (tốn 1 lượt AI). Tắt: dùng lời đọc mẫu điền sẵn."
+        >
+          <Switch />
+        </Form.Item>
+        <Form.Item name="reason" label="Lý do chọn món này (không bắt buộc)">
+          <Input.TextArea rows={2} maxLength={300} placeholder="Hợp với bo mạch đã mua, đủ cho game + edit" />
+        </Form.Item>
+        <Form.Item name="technical" label="Một điểm kỹ thuật muốn giải thích (không bắt buộc)">
+          <Input.TextArea rows={2} maxLength={300} placeholder="Ví dụ: tản VRM đầy đặn giúp giữ xung ổn định" />
+        </Form.Item>
+        <Form.Item name="drawback" label="Nhược điểm thật (không bắt buộc)">
+          <Input.TextArea rows={2} maxLength={300} placeholder="Ví dụ: chỉ có 2 khe M.2" />
         </Form.Item>
 
         {!slot && (

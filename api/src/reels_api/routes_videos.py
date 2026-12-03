@@ -217,6 +217,9 @@ class NewVideoBody(BaseModel):
     # "buildpc" only: a part of a Cấu hình (buildpc_config.py). It sets the episode's number, part and place in the series,
     # the group and the product, and the part keeps the video.
     slot_id: int | None = None
+    # "buildpc" only: "Để Claude viết lời đọc" (buildpc_script.py). The scenes start with the template's narration and a
+    # script job replaces it with the handbook-style one; when the call fails the template's narration stays.
+    ai_script: bool = False
 
 
 class VideoPatchBody(BaseModel):
@@ -497,6 +500,8 @@ def start_video(
             buildpc_product.attach(db, get_storage(), video, [(r, s["id"]) for r, s in zip(rows, plan)], product)
         if slot is not None:
             slot.video_id = video.id
+        if body.ai_script:
+            _enqueue(db, video, "script", me)
     elif title:
         _write_by_hand(db, video, title, scenes)
         autoedit.apply_default(db, video)

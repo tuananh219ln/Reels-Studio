@@ -27,6 +27,8 @@ SIDE_MARGIN = 60
 SAFE_TOP, SAFE_BOTTOM = 290, 1540  # y 15%–80% of 1920: clear of the Reels/TikTok title bar and the caption
 MAX_FEATURES = 5
 MAX_TAGS = 4
+MAX_NOTE = 300
+NOTES = {"reason": "lý do chọn", "technical": "điểm kỹ thuật", "drawback": "nhược điểm"}
 CUE_LEAD = 0.15  # seconds a picture arrives before the word it shows (a cue from the narration's timing)
 MIN_HOLD = 0.4  # seconds a feature stays after its entrance, however short the scene is
 ROUND_TO = 10_000  # the counting price steps in tens of thousands, then lands on the exact deal price
@@ -379,6 +381,15 @@ def check_episode(raw) -> dict:
     fit = [_text(v, "mục “Hợp với”", 28).upper() for v in raw.get("fit_for") or []]
     episode["fit_for"] = fit[:3]
     episode["warning"] = _text(raw["warning"], "cảnh báo", 60).upper() if raw.get("warning") else ""
+    # Notes for the AI that writes the narration (buildpc_script.py); kept only when given, never shown on a scene.
+    for key, label in NOTES.items():
+        if raw.get(key):
+            episode[key] = _text(raw[key], label, MAX_NOTE)
+    context = raw.get("context")
+    if isinstance(context, dict):
+        kept = {k: _text(context[k], k, 80) for k in ("name", "platform", "purpose") if context.get(k)}
+        if kept:
+            episode["context"] = kept
     if raw.get("series"):
         series = raw["series"]
         total = series.get("total")
