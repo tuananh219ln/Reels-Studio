@@ -41,10 +41,21 @@ one worker: the counting price with glow and chips, zoom and pan on a photo, `cl
   episode (`buildpc.scene_plan`) and members edit them. A standalone episode has 8 scenes; the series-only scenes
   ("parts", "progress") appear only when the episode has a `series`.
 
+## The ten scenes (third PR)
+
+- `buildpc_scenes.py`: one function per scene (`intro`, `question`, `parts`, `title`, `product`, `refprice`, `deal`,
+  `features`, `fitfor`, `progress`) and `build(scene_id, episode, seconds)` as the one door. Same rules as scenes 7 and 8:
+  theme colours only, entrance at the theme's speed, the hold follows the narration, no clock and no random numbers.
+- The product photo (scenes `product`, `features`, `fitfor`) is `assets/photo.jpg`; `NEEDS_PHOTO` lists them.
+- **The template's sounds are FFmpeg's own presets** (`whoosh`, `pop`, `click`, `rise`, `ding`, `success`, `swoosh`),
+  placed at the second each motion lands (`sfx`), so there is nothing to license; the spec's sound files are not used.
+- The 41-second sample's easing and rhythm are not copied frame by frame; a person compares a rendered episode with it.
+
 ## Not done yet
 
-- The scenes are text scenes for now: the motion markup of scenes 1–6, 9 and 10, and the job that renders each scene as a
-  "Cảnh động" after the narration (the job order), the multi-photo atlas, the SemiBold font and the sound table.
+- The job that renders each scene as a "Cảnh động" after the narration (the job order), and putting `sfx` on the scenes.
+- The multi-photo atlas (box and detail photos: only one product photo for now) and the SemiBold font (labels use the
+  Black file, which has no lighter weight to pick from).
 - The form for an episode and the guide in the app.
 - Whether the render is as smooth as the sample video, whether two renders of the same input are identical, and the
   audio level (-14 LUFS): all need a person or the real pipeline.

@@ -226,19 +226,19 @@ def build_features(data: dict, theme: dict, seconds: float) -> str:
     width = WIDTH - 2 * SIDE_MARGIN
     title_y = by + bh + 90
     css = (
-        f"#bpfeat .box{{left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;overflow:hidden;border:2px solid var(--line);"
+        f"#bpfeatures .box{{left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;overflow:hidden;border:2px solid var(--line);"
         "background:var(--card)}"
-        f"#bpfeat .view{{left:0;top:0;width:{bw}px;height:{bh}px;transform-origin:0 0}}"
-        "#bpfeat .photo{left:0;top:0;width:100%;height:100%;background:url(assets/photo.jpg) center/cover}"
-        "#bpfeat .hl{background:var(--accent);mix-blend-mode:screen;opacity:0}"
-        f"#bpfeat .line{{left:0;top:0;width:{WIDTH}px;height:{HEIGHT}px;opacity:0}}"
-        f"#bpfeat .ft{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y}px;text-align:center;font-weight:900;"
+        f"#bpfeatures .view{{left:0;top:0;width:{bw}px;height:{bh}px;transform-origin:0 0}}"
+        "#bpfeatures .photo{left:0;top:0;width:100%;height:100%;background:url(assets/photo.jpg) center/cover}"
+        "#bpfeatures .hl{background:var(--accent);mix-blend-mode:screen;opacity:0}"
+        f"#bpfeatures .line{{left:0;top:0;width:{WIDTH}px;height:{HEIGHT}px;opacity:0}}"
+        f"#bpfeatures .ft{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y}px;text-align:center;font-weight:900;"
         "color:var(--text);opacity:0}"
-        f"#bpfeat .fs{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y + 130}px;text-align:center;font-size:30px;"
+        f"#bpfeatures .fs{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y + 130}px;text-align:center;font-size:30px;"
         "opacity:0}"
     )
     inside, outside = [], []  # highlights go inside the zooming view; titles and lines stay outside it
-    anim = ['tl.fromTo("#bpfeat .box",{opacity:0},{opacity:1,duration:.3},0);']
+    anim = ['tl.fromTo("#bpfeatures .box",{opacity:0},{opacity:1,duration:.3},0);']
     for i, feature in enumerate(features):
         title = _text(feature.get("title"), "tên tính năng", 28).upper()
         sub = _text(feature.get("sub"), "mô tả tính năng", 40).upper()
@@ -252,7 +252,7 @@ def build_features(data: dict, theme: dict, seconds: float) -> str:
             f'<div class="abs fs lbl f{i}">{H.escape(sub)}</div>'
         )
         anim.append(
-            f'tl.to("#bpfeat .view",{{scale:{_n(scale)},x:{_n(tx)},y:{_n(ty)},duration:{dur},ease:"power2.inOut"}},{t0});'
+            f'tl.to("#bpfeatures .view",{{scale:{_n(scale)},x:{_n(tx)},y:{_n(ty)},duration:{dur},ease:"power2.inOut"}},{t0});'
         )
         if i:  # the previous feature's highlights, line and texts leave as this one's view arrives
             anim.append(f'tl.to(".f{i - 1},.h{i - 1}",{{opacity:0,duration:.2}},{t0});')
@@ -284,7 +284,7 @@ def build_features(data: dict, theme: dict, seconds: float) -> str:
             )
     return (
         f"<style>{theme_css(theme)}{css}</style>"
-        '<div class="bp" id="bpfeat"><div class="abs box"><div class="abs view"><div class="abs photo"></div>'
+        '<div class="bp" id="bpfeatures"><div class="abs box"><div class="abs view"><div class="abs photo"></div>'
         + "".join(inside)
         + "</div></div>"
         + "".join(outside)
