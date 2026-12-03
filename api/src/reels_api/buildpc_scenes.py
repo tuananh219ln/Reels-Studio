@@ -339,8 +339,17 @@ def _deal(ep: dict, theme: dict, seconds: float) -> str:
     return buildpc.build_deal(data, theme, seconds)
 
 
-def _features(ep: dict, theme: dict, seconds: float) -> str:
-    return buildpc.build_features({"features": ep["features"]}, theme, seconds)
+def feature_cues(count: int, cues: list[float] | None) -> list[float] | None:
+    """The cues of a features scene's narration ("Điểm đáng chú ý: a, b, c.": a lead phrase, then one per feature) as
+    one start per feature, None when the narration was edited into some other shape."""
+    if cues and len(cues) == count + 1:
+        return cues[1:]
+    return cues if cues and len(cues) == count else None
+
+
+def _features(ep: dict, theme: dict, seconds: float, cues: list[float] | None = None) -> str:
+    features = ep["features"]
+    return buildpc.build_features({"features": features}, theme, seconds, feature_cues(len(features), cues))
 
 
 BUILDERS = {
@@ -357,20 +366,32 @@ BUILDERS = {
 }
 
 
-def build(scene_id: str, episode: dict, seconds: float, theme: dict | None = None) -> str:
-    """The markup of scene `scene_id` of the checked `episode` lasting `seconds`."""
+CUED = ("features",)  # the scenes whose hits follow the narration's phrases (audio_cues) when they are known
+
+
+def build(
+    scene_id: str, episode: dict, seconds: float, theme: dict | None = None, cues: list[float] | None = None
+) -> str:
+    """The markup of scene `scene_id` of the checked `episode` lasting `seconds`. `cues`: the second each phrase of the
+    scene's narration starts, for the scenes in `CUED`."""
     if scene_id not in BUILDERS:
         raise buildpc.invalid(f"Không có cảnh “{scene_id}”")
-    return BUILDERS[scene_id](episode, theme or buildpc.load_theme(episode["theme"]), seconds)
+    theme = theme or buildpc.load_theme(episode["theme"])
+    if scene_id in CUED:
+        return BUILDERS[scene_id](episode, theme, seconds, cues)
+    return BUILDERS[scene_id](episode, theme, seconds)
 
 
 # --- The template's sounds (the sound effects are FFmpeg's own presets, so nothing is licensed) ---
 
 
-def sfx(scene_id: str, episode: dict, seconds: float) -> list[tuple[str, float]]:
+def sfx(scene_id: str, episode: dict, seconds: float, cues: list[float] | None = None) -> list[tuple[str, float]]:
     """The (sound, second) pairs of a scene, each at the moment its motion lands; none that would start in the last
-    tenth of the scene."""
+    tenth of the scene. `cues` as for `build`: the features' clicks then land where their pictures do."""
     dur = buildpc.load_theme(episode["theme"])["motion"]["in"]["dur"]
+    starts = buildpc.feature_starts(
+        len(episode["features"]), seconds, dur, feature_cues(len(episode["features"]), cues)
+    )
     table = {
         "intro": [("whoosh", 0.0)],
         "question": [("pop", 0.3), ("swoosh", 1.0)],
@@ -379,9 +400,7 @@ def sfx(scene_id: str, episode: dict, seconds: float) -> list[tuple[str, float]]
         "product": [("pop", 0.0)],
         "refprice": [("click", 0.3), ("click", 0.66), ("click", 1.02)],
         "deal": [("rise", 0.4), ("ding", 0.9), ("pop", 1.3)],
-        "features": [
-            ("click", round(i * seconds / len(episode["features"]) + dur, 2)) for i in range(len(episode["features"]))
-        ],
+        "features": [("click", round(start + dur, 2)) for start in starts],
         "fitfor": [("pop", 0.4), ("click", 1.4)],
         "progress": [("success", 0.8), ("whoosh", 1.6)],
     }
