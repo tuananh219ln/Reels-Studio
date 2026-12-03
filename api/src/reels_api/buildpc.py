@@ -292,3 +292,161 @@ def build_features(data: dict, theme: dict, seconds: float) -> str:
         + "\n".join(anim)
         + "\n</script>"
     )
+
+
+# --- An episode: its data, and the scenes it makes ---
+
+MAX_EPISODE = 999
+SPOKEN_DIGITS = ("không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín")
+
+
+def spoken_price(value: int) -> str:
+    """A price as the narrator says it: 2_700_000 -> "hai triệu bảy"; an odd one keeps numerals the voice reads well
+    (3_450_000 -> "ba triệu 450 nghìn"); below a million: "700 nghìn"."""
+    millions, rest = divmod(value, 1_000_000)
+    thousands = rest // 1000
+    word = SPOKEN_DIGITS[millions] if millions < 10 else str(millions)
+    if not millions:
+        return f"{thousands} nghìn"
+    if not rest:
+        return f"{word} triệu"
+    if rest % 100_000 == 0:
+        return f"{word} triệu {SPOKEN_DIGITS[rest // 100_000]}"
+    return f"{word} triệu {thousands} nghìn"
+
+
+def check_episode(raw) -> dict:
+    """An episode's data as stored on the video (videos.buildpc), trimmed and checked, or ApiError 422 saying what to
+    change. An episode may stand alone or belong to a series: `series` ({"total", "done", "next": [..]}) is optional,
+    and without it the scenes that only make sense in a series are left out (`scene_plan`)."""
+    if not isinstance(raw, dict):
+        raise invalid("Hãy nhập dữ liệu của tập")
+    number = raw.get("episode")
+    if isinstance(number, bool) or not isinstance(number, int) or not 1 <= number <= MAX_EPISODE:
+        raise invalid(f"Số tập phải từ 1 đến {MAX_EPISODE}")
+    theme = str(raw.get("theme") or "red-hud")
+    load_theme(theme)  # refuses a theme that does not exist
+    product = raw.get("product") or {}
+    episode = {
+        "episode": number,
+        "theme": theme,
+        "part": _text(raw.get("part"), "tên linh kiện", 24).upper(),
+        "product": {
+            "brand": _text(product.get("brand"), "hãng", 24).upper(),
+            "name": _text(product.get("name"), "tên sản phẩm", 40).upper(),
+            "variant": _text(product["variant"], "phiên bản", 24).upper() if product.get("variant") else "",
+        },
+    }
+    references = raw.get("reference_prices")
+    if not isinstance(references, list) or not 1 <= len(references) <= 3:
+        raise invalid("Hãy nhập từ 1 đến 3 giá tham khảo")
+    episode["reference_prices"] = [_price(v, "giá tham khảo") for v in references]
+    deal = raw.get("deal") or {}
+    episode["deal"] = {
+        "price": _price(deal.get("price"), "giá deal"),
+        "saving_text": _text(deal.get("saving_text"), "dòng tiết kiệm", 40),
+        "tags": [_text(t, "thẻ", 24) for t in deal.get("tags") or []][:MAX_TAGS],
+        "note": _text(deal["note"], "chú thích", 60) if deal.get("note") else "",
+    }
+    if episode["deal"]["price"] >= max(episode["reference_prices"]):
+        raise invalid("Giá deal phải thấp hơn giá tham khảo")
+    features = raw.get("features")
+    if not isinstance(features, list) or not 1 <= len(features) <= MAX_FEATURES:
+        raise invalid(f"Hãy nhập từ 1 đến {MAX_FEATURES} tính năng")
+    episode["features"] = [_feature(f) for f in features]
+    fit = [_text(v, "mục “Hợp với”", 28).upper() for v in raw.get("fit_for") or []]
+    episode["fit_for"] = fit[:3]
+    episode["warning"] = _text(raw["warning"], "cảnh báo", 60).upper() if raw.get("warning") else ""
+    if raw.get("series"):
+        series = raw["series"]
+        total = series.get("total")
+        done = series.get("done", 0)
+        ok = all(isinstance(v, int) and not isinstance(v, bool) for v in (total, done)) and 1 <= total <= 20
+        if not ok or not 0 <= done < total:
+            raise invalid("Series cần tổng số linh kiện (1–20) và số đã săn nhỏ hơn tổng")
+        upcoming = [_text(v, "gợi ý tập sau", 16).upper() for v in series.get("next") or []][:4]
+        episode["series"] = {"total": total, "done": done, "next": upcoming}
+    return episode
+
+
+def default_topic(episode: dict) -> str:
+    """The video's topic when the member leaves it empty."""
+    return f"Săn Sale Build PC tập {episode['episode']:02d}: {episode['part'].title()}"
+
+
+def _feature(raw) -> dict:
+    """One feature as stored; its rectangles are checked here so a bad one is refused when the episode is made, not
+    when the scene renders."""
+    if not isinstance(raw, dict):
+        raise invalid("Mỗi tính năng cần tên và mô tả")
+    out = {"title": _text(raw.get("title"), "tên tính năng", 28), "sub": _text(raw.get("sub"), "mô tả tính năng", 40)}
+    if raw.get("zoom"):
+        out["zoom"] = list(_rect(raw["zoom"], "Vùng zoom"))
+    out["highlight"] = [list(_rect(r, "Vùng sáng")) for r in raw.get("highlight") or []]
+    return out
+
+
+def scene_plan(episode: dict) -> list[dict]:
+    """The scenes the episode makes, in order: {"id", "text", "voice"}. "text" is the caption shown in the editor, "voice"
+    the narration, filled from the episode and meant to be edited. Scenes that only make sense in a series ("parts",
+    "progress") are left out of a standalone episode, and "fitfor" when the episode lists nothing to say there."""
+    product = episode["product"]
+    name = " ".join(p for p in (product["brand"], product["name"], product["variant"]) if p)
+    best = max(episode["reference_prices"])
+    low = min(episode["reference_prices"])
+    price = episode["deal"]["price"]
+    series = episode.get("series")
+    plan = [
+        {"id": "intro", "text": "BUILD PC THEO KIỂU SĂN SALE", "voice": "Build PC theo kiểu săn sale."},
+        {"id": "question", "text": "MUA CẢ BỘ?", "voice": "Thay vì mua cả bộ một lần, sao không săn từng món?"},
+    ]
+    if series:
+        plan.append(
+            {"id": "parts", "text": "DANH SÁCH LINH KIỆN", "voice": f"Một bộ PC gồm {series['total']} món chính."}
+        )
+    plan += [
+        {
+            "id": "title",
+            "text": f"SĂN SALE BUILD PC · TẬP {episode['episode']:02d}",
+            "voice": f"Tập {episode['episode']}: {episode['part'].lower()}.",
+        },
+        {"id": "product", "text": name, "voice": f"Món hôm nay là {name.title()}."},
+        {
+            "id": "refprice",
+            "text": f"GIÁ THAM KHẢO {spoken_price(low).upper()}"
+            + (f" – {spoken_price(best).upper()}" if best != low else ""),
+            "voice": f"Trên các sàn khác, giá tham khảo khoảng {spoken_price(low)}"
+            + (f" đến {spoken_price(best)}." if best != low else "."),
+        },
+        {
+            "id": "deal",
+            "text": money(price),
+            "voice": f"Nhưng mình săn được giá chỉ {spoken_price(price)}.",
+        },
+        {
+            "id": "features",
+            "text": " · ".join(f["title"].upper() for f in episode["features"]),
+            "voice": "Điểm đáng chú ý: " + ", ".join(f["title"].lower() for f in episode["features"]) + ".",
+        },
+    ]
+    if episode["fit_for"]:
+        plan.append(
+            {
+                "id": "fitfor",
+                "text": " · ".join(episode["fit_for"]),
+                "voice": "Hợp với "
+                + " hoặc ".join(v.lower() for v in episode["fit_for"])
+                + "."
+                + (" Nhớ kiểm tra độ tương thích trước khi mua." if episode["warning"] else ""),
+            }
+        )
+    if series:
+        plan.append(
+            {
+                "id": "progress",
+                "text": f"TIẾN ĐỘ {series['done'] + 1}/{series['total']}",
+                "voice": f"Vậy là đã săn xong {series['done'] + 1} trên {series['total']} món."
+                + (" Tập sau, bạn muốn săn món nào?" if series["next"] else ""),
+            }
+        )
+    return plan

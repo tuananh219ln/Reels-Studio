@@ -34,6 +34,7 @@ from . import (
     auto_photos,
     autoedit,
     brands,
+    buildpc,
     clips,
     edit_log,
     facebook,
@@ -112,6 +113,7 @@ from .uploads import (
     read_limited,
 )
 from .videos import (
+    EPISODE_MODE,
     JOB_KINDS,
     LIVE_POST_STATUSES,
     MAX_VOICE_BYTES,
@@ -203,7 +205,10 @@ class NewVideoBody(BaseModel):
     ai_effects: bool = False  # "AI gợi ý hiệu ứng": the script call also picks each scene's effects (AI scripts only)
     # How the video is built (videos.MODES): "slides", or "single" ("Video xuyên suốt", one backdrop). None: its
     # group's "Kiểu video" (videos.resolve_video_mode).
-    video_mode: Literal["slides", "single"] | None = None
+    video_mode: Literal["slides", "single", "buildpc"] | None = None
+    # "buildpc" ("Săn Sale Build PC"): the episode's data (buildpc.check_episode); no AI script, the scenes and their
+    # narration come from it. Ignored by every other mode.
+    episode: dict | None = None
 
 
 class VideoPatchBody(BaseModel):
@@ -417,6 +422,12 @@ def start_video(
     Every way of making a video comes here, so its mode is decided here: the one asked, else its group's "Kiểu video"
     on `on` (the day it is made for; today in Vietnam by default). The caller commits."""
     manual = body.mode == "manual"
+    episode = None
+    if body.video_mode == EPISODE_MODE:
+        if manual:
+            raise invalid("Video “Săn Sale Build PC” không viết tay, hãy nhập dữ liệu của tập")
+        episode = buildpc.check_episode(body.episode)
+        body = body.model_copy(update={"topic": body.topic.strip() or buildpc.default_topic(episode)})
     title, scenes = None, []
     if manual:
         title, scenes = hand or (script_text.parse_title(body.topic), hand_written_scenes(body.script))
@@ -428,7 +439,7 @@ def start_video(
     group = db.get(KnowledgeTopic, body.knowledge_topic_id) if body.knowledge_topic_id else None
     if group is None:
         raise invalid("Hãy chọn nhóm chủ đề")
-    if not manual and not group.script_prompt:
+    if not manual and episode is None and not group.script_prompt:
         raise invalid(f"Nhóm chủ đề “{group.name}” chưa có prompt viết kịch bản")
     if title and len(title.voice) > MAX_VOICE_LENGTH:
         raise invalid(f"Lời đọc cảnh tiêu đề dài quá {MAX_VOICE_LENGTH} ký tự")
@@ -436,7 +447,8 @@ def start_video(
     video = Video(
         topic=topic,
         knowledge_topic_id=group.id,
-        has_script=manual,
+        has_script=manual or episode is not None,
+        buildpc=episode,
         created_by_id=me.user_id,
         ai_effects=body.ai_effects and not manual,
         mode=resolve_video_mode(body.video_mode, group, on),
@@ -450,7 +462,16 @@ def start_video(
     apply_default_music(db, video, get_storage(), me.user_id)
     if idea is not None:
         idea.video_id = video.id
-    if title:
+    if episode is not None:
+        # No AI script and no job: the scenes and their narration come from the episode, and members edit them.
+        plan = buildpc.scene_plan(episode)
+        _write_by_hand(
+            db,
+            video,
+            ScriptScene(text=plan[0]["text"], voice=plan[0]["voice"]),
+            [ScriptScene(text=s["text"], voice=s["voice"]) for s in plan[1:]],
+        )
+    elif title:
         _write_by_hand(db, video, title, scenes)
         autoedit.apply_default(db, video)
         outro.add(db, get_storage(), video)
@@ -613,6 +634,8 @@ def patch_video(
             raise ApiError(409, "upload_video", "Video “MP4 tải lên” không đổi sang kiểu video khác được")
         if body.mode not in MODES:
             raise invalid("Kiểu video không có trong danh sách")
+        if EPISODE_MODE in (body.mode, video.mode) and body.mode != video.mode:
+            raise ApiError(409, "episode_video", "Video “Săn Sale Build PC” không đổi sang kiểu khác và ngược lại")
         video.mode = body.mode
     if "content_type" in fields and body.content_type is not None:
         kind = " ".join(unicodedata.normalize("NFC", body.content_type).split())

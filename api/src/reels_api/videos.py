@@ -124,10 +124,16 @@ STATUS_LABELS = {
     "failed": "Lỗi",
 }
 # How a video is built (Video.mode): each scene over its own photo or clip, or one backdrop ("Video xuyên suốt").
-MODES = {"slides": "Slide ảnh", "single": "Video xuyên suốt"}
+MODES = {"slides": "Slide ảnh", "single": "Video xuyên suốt", "buildpc": "Săn Sale Build PC"}
+# A video of this mode is made from an episode's data (buildpc.py) and is chosen per video, never by a group's switch
+# and never switched to or from.
+EPISODE_MODE = "buildpc"
 # A topic group's "Kiểu video" (KnowledgeTopic.video_mode): one of MODES, or by turns on the Vietnam calendar day.
 ALTERNATE = "alternate"
-GROUP_VIDEO_MODES = {**MODES, ALTERNATE: "Xen kẽ theo ngày (ngày lẻ: xuyên suốt, ngày chẵn: slide)"}
+GROUP_VIDEO_MODES = {
+    **{k: v for k, v in MODES.items() if k != EPISODE_MODE},
+    ALTERNATE: "Xen kẽ theo ngày (ngày lẻ: xuyên suốt, ngày chẵn: slide)",
+}
 PHOTO_LAYER_MISSING = "Cảnh có ảnh món nhưng chưa có ảnh: chọn ảnh cho cảnh hoặc tắt ảnh món"
 HALF_PHOTO_MISSING = "Cảnh có ảnh chèn nhưng chưa có ảnh: chọn ảnh cho cảnh hoặc xoá ảnh chèn"
 CARD_PHOTO_MISSING = "Cảnh có thẻ nhưng thẻ chưa có ảnh: gắn lại ảnh thẻ hoặc xoá thẻ"
