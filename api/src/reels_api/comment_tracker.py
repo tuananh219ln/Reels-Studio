@@ -12,7 +12,7 @@ from datetime import datetime, time, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from . import pinned, post_comments
+from . import pinned, post_comments, stock_owner
 from .models import Fanpage, Publication, Video
 from .sessions import now
 from .videos import is_published, live_at, split_scenes, video_name
@@ -68,7 +68,7 @@ def tracker(db: DbSession, owner_id: int | None = None) -> dict:
     ]
     pages = {page.id: page for page in db.scalars(select(Fanpage).where(Fanpage.id.in_({p.fanpage_id for p in posts})))}
     if owner_id is not None:
-        mine = {page_id for page_id, page in pages.items() if page.owner_id == owner_id}
+        mine = {page_id for page_id, page in pages.items() if stock_owner.may_act(page, owner_id)}
         posts = [post for post in posts if post.created_by_id == owner_id or post.fanpage_id in mine]
         pages = {page_id: page for page_id, page in pages.items() if page_id in {p.fanpage_id for p in posts}}
     today = post_comments._today()

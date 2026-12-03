@@ -59,6 +59,7 @@ from . import (
     slot_comments,
     source_keys,
     stock_clips,
+    stock_owner,
     text_looks,
     tts,
     upload_mp4,
@@ -2808,7 +2809,7 @@ def my_topic_ids(db: DbSession, user_id: int) -> set[int]:
     return set(
         db.scalars(
             select(Fanpage.knowledge_topic_id).where(
-                Fanpage.owner_id == user_id, Fanpage.active.is_(True), Fanpage.knowledge_topic_id.is_not(None)
+                stock_owner.acts_on(user_id), Fanpage.active.is_(True), Fanpage.knowledge_topic_id.is_not(None)
             )
         )
     )

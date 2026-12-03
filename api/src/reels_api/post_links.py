@@ -16,7 +16,7 @@ import httpx
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session as DbSession
 
-from . import config, youtube
+from . import config, stock_owner, youtube
 from .models import AffiliateAccount, Channel, Fanpage, Publication, TikTokConnection, Video
 from .videos import split_scenes, thumbnail_url, video_name
 
@@ -264,7 +264,7 @@ def find_channel(db: DbSession, link: Link, meta: Meta | None) -> ChannelRef | N
 def my_pages(db: DbSession, user_id: int) -> list[Fanpage]:
     """The Pages a member records a Facebook post on: their own, as only a Page's owner posts to it (2026-11-09)."""
     return list(
-        db.scalars(select(Fanpage).where(Fanpage.owner_id == user_id, Fanpage.active.is_(True)).order_by(Fanpage.name))
+        db.scalars(select(Fanpage).where(stock_owner.acts_on(user_id), Fanpage.active.is_(True)).order_by(Fanpage.name))
     )
 
 
