@@ -8,8 +8,9 @@ from test_affiliate_accounts import product
 from test_buildpc import EPISODE
 from test_buildpc_config import CONFIGS, _me, make, make_episode
 
-from reels_api import buildpc, buildpc_scenes
+from reels_api import buildpc, buildpc_scenes, motion
 from reels_api.models import Video
+from reels_render.sounds import SOUNDS
 
 LABELS = ["MAINBOARD", "CPU", "RAM", "SSD", "CASE", "VGA", "NGUỒN", "TẢN NHIỆT"]
 
@@ -29,6 +30,23 @@ def an(client, db):
     make_user(db)
     login(client)
     return client
+
+
+BOARD_SCENES = [
+    ("parts", episode(1, {})),
+    ("progress", episode(1, {0: 3_000_000, 1: 4_800_000})),
+    ("wrapup", episode(7, {i: 2_500_000 for i in range(8)}, reference_total=27_200_000)),
+]
+
+
+@pytest.mark.parametrize(("scene_id", "ep"), BOARD_SCENES)
+def test_a_board_scene_passes_the_app_check_is_deterministic_and_has_its_sounds(scene_id, ep):
+    markup = buildpc_scenes.build(scene_id, ep, 6.0)
+    assert motion.check_markup(markup) == markup.strip()
+    assert markup == buildpc_scenes.build(scene_id, ep, 6.0)
+    assert f'id="bp{scene_id}"' in markup and "§" not in markup and "assets/photo.jpg" not in markup
+    sounds = buildpc_scenes.sfx(scene_id, ep, 6.0)
+    assert sounds and all(name in SOUNDS and 0 <= at < 5.9 for name, at in sounds)
 
 
 def test_the_board_sums_the_cells_and_refuses_a_wrong_one():
