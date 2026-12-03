@@ -129,7 +129,11 @@ def test_an_episode_made_from_a_part_takes_its_number_part_series_and_product(an
     video = db.get(Video, response.json()["id"])
     assert video.knowledge_topic_id == config["knowledge_topic_id"]
     assert video.buildpc["episode"] == 2 and video.buildpc["part"] == "CPU"
-    assert video.buildpc["series"] == {"total": 8, "done": 1, "next": ["RAM", "SSD", "CASE"]}
+    series = video.buildpc["series"]
+    assert (series["total"], series["done"], series["next"]) == (8, 1, ["RAM", "SSD", "CASE"])
+    assert series["budget"] == 30_000_000 and series["spent"] == 2_700_000  # only this episode's deal so far
+    assert [c["label"] for c in series["items"]][:3] == ["MAINBOARD", "CPU", "RAM"]
+    assert [c["price"] for c in series["items"]] == [None, 2_700_000] + [None] * 6
     assert (
         db.scalar(select(VideoAffiliateProduct.product_id).where(VideoAffiliateProduct.video_id == video.id)) == row.id
     )

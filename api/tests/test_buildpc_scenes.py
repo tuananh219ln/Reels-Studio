@@ -13,7 +13,8 @@ IDS = [s["id"] for s in buildpc.scene_plan(EP)]
 
 
 def test_every_scene_of_the_plan_has_a_builder():
-    assert set(IDS) == set(buildpc_scenes.BUILDERS)
+    # "wrapup" is the closing scene of the last part of a series with a board (test_buildpc_board.py).
+    assert set(IDS) | {"wrapup"} == set(buildpc_scenes.BUILDERS)
 
 
 @pytest.mark.parametrize("scene_id", IDS)

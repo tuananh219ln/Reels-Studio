@@ -387,8 +387,41 @@ def check_episode(raw) -> dict:
         if not ok or not 0 <= done < total:
             raise invalid("Series cần tổng số linh kiện (1–20) và số đã săn nhỏ hơn tổng")
         upcoming = [_text(v, "gợi ý tập sau", 16).upper() for v in series.get("next") or []][:4]
-        episode["series"] = {"total": total, "done": done, "next": upcoming}
+        episode["series"] = {"total": total, "done": done, "next": upcoming, **_board(series, total)}
     return episode
+
+
+def _board(series: dict, total: int) -> dict:
+    """The board of a series that comes from a configuration (buildpc_config.episode_of): one `items` cell per part
+    (its name and the deal price once hunted, None before), the `budget`, the money `spent` (summed from the cells, never
+    typed) and, for the last part, the `reference_total` of what the parts cost elsewhere. {} when there is no board."""
+    items = series.get("items")
+    if not items:
+        return {}
+    if not isinstance(items, list) or len(items) != total:
+        raise invalid("Bảng linh kiện của series cần đủ từng ô")
+    cells = []
+    for item in items:
+        item = item if isinstance(item, dict) else {}
+        price = item.get("price")
+        cells.append(
+            {
+                "label": _text(item.get("label"), "tên ô linh kiện", 16).upper(),
+                "price": None if price is None else _price(price, "giá ô linh kiện"),
+            }
+        )
+    board = {"items": cells, "spent": sum(c["price"] or 0 for c in cells)}
+    if series.get("budget") is not None:
+        board["budget"] = _price(series["budget"], "ngân sách")
+    if series.get("reference_total") is not None:
+        board["reference_total"] = _price(series["reference_total"], "tổng giá tham khảo")
+    return board
+
+
+def is_finale(episode: dict) -> bool:
+    """The last part of a series that has a board: its closing scene sums the whole PC up instead of the progress."""
+    series = episode.get("series") or {}
+    return "items" in series and series["done"] == series["total"] - 1
 
 
 def default_topic(episode: dict) -> str:
@@ -411,7 +444,8 @@ def _feature(raw) -> dict:
 def scene_plan(episode: dict) -> list[dict]:
     """The scenes the episode makes, in order: {"id", "text", "voice"}. "text" is the caption shown in the editor, "voice"
     the narration, filled from the episode and meant to be edited. Scenes that only make sense in a series ("parts",
-    "progress") are left out of a standalone episode, and "fitfor" when the episode lists nothing to say there."""
+    "progress") are left out of a standalone episode, and "fitfor" when the episode lists nothing to say there. The last
+    part of a series with a board ends with "wrapup", the whole PC summed up, in place of "progress"."""
     product = episode["product"]
     name = " ".join(p for p in (product["brand"], product["name"], product["variant"]) if p)
     best = max(episode["reference_prices"])
@@ -461,13 +495,37 @@ def scene_plan(episode: dict) -> list[dict]:
                 + (" Nhớ kiểm tra độ tương thích trước khi mua." if episode["warning"] else ""),
             }
         )
-    if series:
+    if series and is_finale(episode):
+        plan.append(_wrapup(series))
+    elif series:
         plan.append(
             {
                 "id": "progress",
                 "text": f"TIẾN ĐỘ {series['done'] + 1}/{series['total']}",
                 "voice": f"Vậy là đã săn xong {series['done'] + 1} trên {series['total']} món."
+                + _money_left(series)
                 + (" Tập sau, bạn muốn săn món nào?" if series["next"] else ""),
             }
         )
     return plan
+
+
+def _money_left(series: dict) -> str:
+    """ "Đã chi … còn lại …" for a series with a budget; "" otherwise."""
+    if "budget" not in series:
+        return ""
+    left = series["budget"] - series["spent"]
+    said = f" Đã chi {spoken_price(series['spent'])}, "
+    if left > 0:
+        return said + f"còn lại {spoken_price(left)}."
+    return said + ("vừa khít ngân sách." if left == 0 else f"vượt ngân sách {spoken_price(-left)}.")
+
+
+def _wrapup(series: dict) -> dict:
+    """The closing scene of a finished PC: what the parts cost together, what they cost elsewhere, and the saving."""
+    total = series["spent"]
+    voice = f"Vậy là bộ PC đã đủ {series['total']} món. Tổng giá săn được {spoken_price(total)}."
+    reference = series.get("reference_total")
+    if reference and reference > total:
+        voice += f" Nếu mua lẻ như thông thường thì khoảng {spoken_price(reference)}, tiết kiệm {spoken_price(reference - total)}."
+    return {"id": "wrapup", "text": "BỘ PC HOÀN THÀNH", "voice": voice + " Mùa sau, anh em muốn mình build bộ gì?"}

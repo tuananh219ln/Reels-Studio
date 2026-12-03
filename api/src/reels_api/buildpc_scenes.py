@@ -135,9 +135,15 @@ def question(ep: dict, theme: dict, seconds: float) -> str:
 
 def parts(ep: dict, theme: dict, seconds: float) -> str:
     ease, dur, stagger = _in(theme)
-    total = ep["series"]["total"]
-    names = [PARTS[i] if i < len(PARTS) else f"LINH KIỆN {i + 1}" for i in range(total)]
-    cards = "".join(f'<div class="card{" now" if n == ep["part"] else ""}">{H.escape(n)}</div>' for n in names)
+    series = ep["series"]
+    total = series["total"]
+    if "items" in series:  # the configuration's own parts, in its order; the one this episode hunts is lit
+        names = [cell["label"] for cell in series["items"]]
+        now = series["done"]
+    else:
+        names = [PARTS[i] if i < len(PARTS) else f"LINH KIỆN {i + 1}" for i in range(total)]
+        now = names.index(ep["part"]) if ep["part"] in names else -1
+    cards = "".join(f'<div class="card{" now" if i == now else ""}">{H.escape(n)}</div>' for i, n in enumerate(names))
     css = (
         f"§ .grid{{left:{SIDE_MARGIN}px;width:{WIDE}px;top:{SAFE_TOP + 120}px;display:grid;grid-template-columns:1fr 1fr;"
         "gap:24px}"
@@ -295,7 +301,74 @@ def fitfor(ep: dict, theme: dict, seconds: float) -> str:
 # --- 10: progress and what is next (a series) ---
 
 
+def _cells(s: dict, now: int) -> str:
+    """The board: one cell per part, green with its deal price once hunted, "CHƯA SĂN" before, the one of this
+    episode in the accent colour."""
+    out = []
+    for i, cell in enumerate(s["items"]):
+        state = "on" if cell["price"] else ("now" if i == now else "")
+        price = money(cell["price"]) if cell["price"] else "CHƯA SĂN"
+        out.append(
+            f'<div class="cell {state}"><span class="cn">{H.escape(cell["label"])}</span>'
+            f'<span class="cp">{H.escape(price)}</span></div>'
+        )
+    return "".join(out)
+
+
+CELL_CSS = (
+    "§ .cell{height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;"
+    "background:var(--card);border:2px solid var(--cardBorder);border-radius:10px}"
+    "§ .cell .cn{font-weight:900;font-size:30px}§ .cell .cp{font-weight:600;font-size:24px;color:var(--textDim)}"
+    "§ .cell.on{border-color:var(--positive)}§ .cell.on .cp{color:var(--positive);font-weight:900}"
+    "§ .cell.now{border-color:var(--accent);color:var(--accent)}"
+)
+
+
+def _board_progress(ep: dict, theme: dict) -> str:
+    """The progress scene of a series that has a board (handbook section 5): the 2x4 board of parts that unlock, the
+    money spent against the budget, what is left, and what comes next."""
+    ease, dur, stagger = _in(theme)
+    s = ep["series"]
+    done, total, spent = s["done"] + 1, s["total"], s["spent"]
+    budget = s.get("budget")
+    share = round(min(spent / budget, 1) * 100) if budget else round(done / total * 100)
+    css = (
+        f"§ .grid{{left:{SIDE_MARGIN}px;width:{WIDE}px;top:{SAFE_TOP + 70}px;display:grid;grid-template-columns:1fr 1fr;"
+        "gap:20px}" + CELL_CSS + CHIP_CSS
+    )
+    if budget and budget >= spent:
+        left = f"CÒN LẠI {money(budget - spent)}"
+    elif budget:
+        left = f"VƯỢT NGÂN SÁCH {money(spent - budget)}"
+    else:
+        left = ""
+    base = SAFE_TOP + 660
+    body = (
+        _label("TIẾN ĐỘ SĂN LINH KIỆN", SAFE_TOP)
+        + f'<div class="abs grid">{_cells(s, s["done"])}</div>'
+        + f'<div class="abs" style="left:{SIDE_MARGIN}px;width:{WIDE}px;top:{base}px;height:8px;background:var(--cardBorder)">'
+        f'<div class="bar" style="width:{share}%;height:100%;background:var(--positive);transform-origin:0 50%"></div></div>'
+        + _label(f"{done}/{total} LINH KIỆN · ĐÃ CHI", base + 30, 26)
+        + _big(money(spent), base + 70, 96, "var(--positive)", "sum", glow=True)
+        + (_label(left, base + 190, 30) if left else "")
+        + _big(f"TẬP {ep['episode'] + 1:02d} SĂN GÌ?", base + 280, 80, cls="nx")
+        + f'<div class="abs chips" style="left:{SIDE_MARGIN}px;width:{WIDE}px;top:{base + 400}px">'
+        + "".join(_chip(v, "accent") for v in s["next"])
+        + "</div>"
+    )
+    anim = [
+        f'tl.from("§ .cell",{{scale:.9,opacity:0,stagger:{stagger},duration:{dur},ease:"{ease}"}},0);',
+        'tl.from("§ .bar",{scaleX:0,duration:.6,ease:"power2.out"},.5);',
+        f'tl.from("§ .sum",{{scale:.8,opacity:0,duration:{dur},ease:"{ease}",transformOrigin:"50% 50%"}},.9);',
+        f'tl.from("§ .nx",{{y:40,opacity:0,duration:{dur},ease:"{ease}"}},1.6);',
+        f'tl.from("§ .chip",{{y:30,opacity:0,stagger:{stagger},duration:{dur},ease:"{ease}"}},1.9);',
+    ]
+    return _shell("progress", theme, css, body, anim)
+
+
 def progress(ep: dict, theme: dict, seconds: float) -> str:
+    if "items" in ep["series"]:
+        return _board_progress(ep, theme)
     ease, dur, stagger = _in(theme)
     s = ep["series"]
     done, total = s["done"] + 1, s["total"]
@@ -328,6 +401,46 @@ def progress(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .chip",{{y:30,opacity:0,stagger:{stagger},duration:{dur},ease:"{ease}"}},1.9);',
     ]
     return _shell("progress", theme, css, body, anim)
+
+
+# --- 11: wrapup (the last part of a series that has a board) ---
+
+
+def wrapup(ep: dict, theme: dict, seconds: float) -> str:
+    """The whole PC summed up (handbook section 3, the closing episode): every part with its deal price, what they cost
+    together, what they cost elsewhere and the saving, then the question that opens the next season."""
+    ease, dur, stagger = _in(theme)
+    s = ep["series"]
+    total = s["spent"]
+    reference = s.get("reference_total")
+    rows = "".join(
+        f'<div class="row"><span>{H.escape(c["label"])}</span><span>{H.escape(money(c["price"]) if c["price"] else "–")}</span></div>'
+        for c in s["items"]
+    )
+    css = (
+        f"§ .list{{left:{SIDE_MARGIN + 40}px;width:{WIDE - 80}px;top:{SAFE_TOP + 70}px}}"
+        "§ .row{display:flex;justify-content:space-between;height:70px;align-items:center;font-weight:900;font-size:34px;"
+        "border-bottom:2px solid var(--cardBorder)}§ .row span:last-child{color:var(--positive)}"
+    )
+    base = SAFE_TOP + 70 + len(s["items"]) * 70 + 50
+    saving = reference - total if reference and reference > total else 0
+    after = len(s["items"]) * stagger
+    body = (
+        _label("BỘ PC HOÀN THÀNH", SAFE_TOP)
+        + f'<div class="abs list">{rows}</div>'
+        + _label("TỔNG GIÁ SĂN ĐƯỢC", base, 26)
+        + _big(money(total), base + 40, 100, "var(--positive)", "sum", glow=True)
+        + (_label(f"MUA LẺ THƯỜNG {money(reference)}", base + 170, 28) if saving else "")
+        + (_big(f"TIẾT KIỆM {money(saving)}", base + 220, 70, "var(--positive)", "save") if saving else "")
+        + _big("MÙA SAU BUILD GÌ?", base + 360, 70, cls="nx")
+    )
+    anim = [
+        f'tl.from("§ .row",{{x:-60,opacity:0,stagger:{stagger},duration:{dur},ease:"{ease}"}},0);',
+        f'tl.from("§ .sum",{{scale:.8,opacity:0,duration:{dur},ease:"{ease}",transformOrigin:"50% 50%"}},{round(after + 0.3, 2)});',
+        f'tl.from("§ .save",{{y:30,opacity:0,duration:{dur},ease:"{ease}"}},{round(after + 0.9, 2)});',
+        f'tl.from("§ .nx",{{y:40,opacity:0,duration:{dur},ease:"{ease}"}},{round(after + 1.5, 2)});',
+    ]
+    return _shell("wrapup", theme, css, body, anim)
 
 
 # --- The door ---
@@ -363,6 +476,7 @@ BUILDERS = {
     "features": _features,
     "fitfor": fitfor,
     "progress": progress,
+    "wrapup": wrapup,
 }
 
 
@@ -403,5 +517,6 @@ def sfx(scene_id: str, episode: dict, seconds: float, cues: list[float] | None =
         "features": [("click", round(start + dur, 2)) for start in starts],
         "fitfor": [("pop", 0.4), ("click", 1.4)],
         "progress": [("success", 0.8), ("whoosh", 1.6)],
+        "wrapup": [("success", 1.2), ("ding", 2.2)],
     }
     return [(name, at) for name, at in table[scene_id] if at < seconds - 0.1 and name in SOUNDS]

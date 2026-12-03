@@ -115,16 +115,40 @@ def label_of(part: str) -> str:
     return next(label for key, label, _ in PARTS if key == part)
 
 
-def episode_of(slot: BuildpcSlot, episode: dict) -> dict:
+def _deal_price(video: Video | None) -> int | None:
+    deal = (video.buildpc or {}).get("deal") if video is not None else None
+    price = deal.get("price") if isinstance(deal, dict) else None
+    return price if isinstance(price, int) and not isinstance(price, bool) else None
+
+
+def episode_of(db: DbSession, slot: BuildpcSlot, episode: dict) -> dict:
     """The episode data a part makes: its number, its part and its place in the series come from the configuration,
-    whatever the form sent; the rest (prices, features, ...) is the member's."""
+    whatever the form sent; the rest (prices, features, ...) is the member's. The series carries the board of the whole
+    PC (handbook section 5): each part with its deal price once hunted (this episode's own is the one typed on the form),
+    the budget, and, for the last part, what the parts cost elsewhere, so the progress and the wrap-up scenes are drawn
+    from the configuration and nothing is counted by hand."""
+    config = slot.config
     labels = [label.upper() for _, label, _ in PARTS]
-    return {
-        **episode,
-        "episode": slot.position,
-        "part": label_of(slot.part),
-        "series": {"total": TOTAL, "done": slot.position - 1, "next": labels[slot.position : slot.position + 3]},
+    typed = episode.get("deal")
+    typed = typed.get("price") if isinstance(typed, dict) else None
+    items = []
+    for other in config.slots:
+        if other.id == slot.id:
+            price = typed if isinstance(typed, int) and not isinstance(typed, bool) else None
+        else:
+            price = _deal_price(db.get(Video, other.video_id)) if other.video_id is not None else None
+        items.append({"label": label_of(other.part).upper(), "price": price})
+    series = {
+        "total": TOTAL,
+        "done": slot.position - 1,
+        "next": labels[slot.position : slot.position + 3],
+        "items": items,
+        "budget": config.budget,
     }
+    references = [other.reference_price for other in config.slots]
+    if slot.position == TOTAL and all(references):
+        series["reference_total"] = sum(references)
+    return {**episode, "episode": slot.position, "part": label_of(slot.part), "series": series}
 
 
 def slot_for_episode(db: DbSession, slot_id: int) -> BuildpcSlot:
