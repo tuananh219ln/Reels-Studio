@@ -1,0 +1,294 @@
+"""The "Săn Sale Build PC" video (issue #460): ten fixed scenes of motion graphics, one per part of an episode.
+
+Each scene is a "Cảnh động" (motion.py): this module writes its markup from the episode's data and a theme, as
+title_motion.py does for the title scene, and the HyperFrames job renders it. FFmpeg still joins the scenes and mixes
+the voice and music, so the render core does not change.
+
+Every look (colours, motion speed, glow) comes from a theme file in buildpc_themes/, never from the scene code, so a
+second theme is a few lines of JSON with `extends`. A scene's entrance keeps its own speed whatever the scene's
+length: only the hold stretches to the narration (`seconds`), so a long voice line never slows the motion.
+
+This module holds the scenes built so far (`deal`, `features`); the others follow the same shape.
+"""
+
+import copy
+import html as H
+import json
+from functools import cache, lru_cache
+from pathlib import Path
+
+from PIL import ImageFont
+
+from .errors import ApiError
+
+THEMES = Path(__file__).parent / "buildpc_themes"
+WIDTH, HEIGHT = 1080, 1920
+SIDE_MARGIN = 60
+SAFE_TOP, SAFE_BOTTOM = 290, 1540  # y 15%–80% of 1920: clear of the Reels/TikTok title bar and the caption
+MAX_FEATURES = 5
+MAX_TAGS = 4
+MIN_HOLD = 0.4  # seconds a feature stays after its entrance, however short the scene is
+ROUND_TO = 10_000  # the counting price steps in tens of thousands, then lands on the exact deal price
+
+
+def invalid(message: str) -> ApiError:
+    return ApiError(422, "invalid_buildpc", message)
+
+
+# --- Themes ---
+
+
+def _merge(base: dict, over: dict) -> dict:
+    out = copy.deepcopy(base)
+    for key, value in over.items():
+        out[key] = _merge(out[key], value) if isinstance(value, dict) and isinstance(out.get(key), dict) else value
+    return out
+
+
+@cache
+def _load(name: str) -> dict:
+    path = THEMES / f"{name}.json"
+    if "/" in name or "\\" in name or not path.is_file():
+        raise invalid(f"Không có theme “{name}”")
+    theme = json.loads(path.read_text(encoding="utf-8"))
+    if theme.get("extends"):
+        theme = _merge(_load(theme["extends"]), {k: v for k, v in theme.items() if k != "extends"})
+    return theme
+
+
+def load_theme(name: str = "red-hud") -> dict:
+    """The theme `name` with its `extends` chain merged in. A copy, so a caller may edit it."""
+    return copy.deepcopy(_load(name))
+
+
+def theme_css(theme: dict) -> str:
+    """The theme's colours as CSS variables, and the classes every scene shares."""
+    glow = theme["styles"]["glow"]
+    variables = "".join(f"--{name}:{value};" for name, value in theme["colors"].items())
+    return (
+        f".bp{{{variables}--glow:0 0 {glow['blur']}px rgba(148,241,196,{glow['opacity']});position:absolute;inset:0}}"
+        ".bp .abs{position:absolute}"
+        ".bp .lbl{font-weight:600;letter-spacing:.2em;color:var(--textDim)}"
+    )
+
+
+# --- Small helpers ---
+
+
+def money(value: int) -> str:
+    """3400000 -> "3.400.000đ" (the Vietnamese way, whatever the machine's locale)."""
+    return f"{value:,}".replace(",", ".") + "đ"
+
+
+@lru_cache(maxsize=64)
+def _face(size: int):
+    from reels_render.textbox import FONT_PATH
+
+    return ImageFont.truetype(str(FONT_PATH), size)
+
+
+def fit_size(text: str, width: int, biggest: int, smallest: int = 28) -> int:
+    """The largest font size, from `biggest` down, at which `text` in the template's font fits `width` pixels."""
+    for size in range(biggest, smallest, -2):
+        if _face(size).getlength(text) <= width:
+            return size
+    return smallest
+
+
+def _text(value, what: str, longest: int) -> str:
+    text = " ".join(str(value or "").split())
+    if not text:
+        raise invalid(f"Hãy nhập {what}")
+    if len(text) > longest:
+        raise invalid(f"{what[0].upper() + what[1:]} dài quá {longest} ký tự")
+    return text
+
+
+def _price(value, what: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 1000 <= value <= 1_000_000_000:
+        raise invalid(f"Hãy nhập {what} bằng số đồng, từ 1.000 đến 1.000.000.000")
+    return value
+
+
+def _rect(raw, what: str) -> tuple[float, float, float, float]:
+    """An [x, y, w, h] in 0–1 of the photo, inside it."""
+    numbers = isinstance(raw, (list, tuple)) and len(raw) == 4 and all(isinstance(v, (int, float)) for v in raw)
+    if not numbers:
+        raise invalid(f"{what} phải là 4 số [x, y, rộng, cao] từ 0 đến 1")
+    x, y, w, h = (float(v) for v in raw)
+    if not (0 <= x < 1 and 0 <= y < 1 and 0 < w <= 1 and 0 < h <= 1 and x + w <= 1.0001 and y + h <= 1.0001):
+        raise invalid(f"{what} phải nằm trong ảnh (0 đến 1)")
+    return x, y, w, h
+
+
+def _n(value: float) -> str:
+    return f"{value:.1f}".rstrip("0").rstrip(".")
+
+
+# --- Scene 7: deal ---
+
+
+def build_deal(data: dict, theme: dict, seconds: float) -> str:
+    """The price scene: the reference price counts down to the deal price in green with a glow, then the saving, the
+    tag chips and a small note. `data`: {"reference": int, "price": int, "saving_text", "tags": [..], "note"?}."""
+    start, price = _price(data.get("reference"), "giá tham khảo"), _price(data.get("price"), "giá deal")
+    if price >= start:
+        raise invalid("Giá deal phải thấp hơn giá tham khảo")
+    saving = _text(data.get("saving_text"), "dòng tiết kiệm", 40)
+    tags = [_text(t, "thẻ", 24) for t in data.get("tags") or []]
+    if len(tags) > MAX_TAGS:
+        raise invalid(f"Tối đa {MAX_TAGS} thẻ")
+    note = _text(data["note"], "chú thích", 60) if data.get("note") else ""
+    motion = theme["motion"]
+    ease, dur, stagger, count = motion["in"]["ease"], motion["in"]["dur"], motion["stagger"], motion["countDur"]
+    width = WIDTH - 2 * SIDE_MARGIN
+    size = fit_size(money(start), width, 170)  # the widest number it shows, so it never overflows while counting
+    top = SAFE_TOP + 330
+    save_y = top + round(size * 1.25)
+    css = (
+        f"#bpdeal .price{{left:{SIDE_MARGIN}px;width:{width}px;top:{top}px;text-align:center;font-weight:900;"
+        f"font-size:{size}px;line-height:1.1;color:var(--positive);text-shadow:var(--glow)}}"
+        f"#bpdeal .save{{left:{SIDE_MARGIN}px;width:{width}px;top:{save_y}px;text-align:center;font-size:36px}}"
+        f"#bpdeal .chips{{left:{SIDE_MARGIN}px;width:{width}px;top:{save_y + 110}px;display:flex;flex-wrap:wrap;"
+        "gap:16px;justify-content:center}"
+        "#bpdeal .chip{padding:14px 30px;border:2px solid var(--positive);border-radius:40px;background:var(--card);"
+        "font-weight:900;font-size:30px;color:var(--positive);white-space:nowrap}"
+        f"#bpdeal .note{{left:{SIDE_MARGIN}px;width:{width}px;top:{SAFE_BOTTOM - 40}px;text-align:center;font-size:26px}}"
+    )
+    peak = f"0 0 {theme['styles']['glow']['blur'] * 2}px rgba(148,241,196,1)"
+    counted = round(0.4 + count, 2)
+    anim = [
+        f"const o={{v:{start}}};",
+        f'tl.fromTo("#bpdeal .price",{{scale:.8,opacity:0}},{{scale:1,opacity:1,duration:{dur},ease:"{ease}"}},0);',
+        # Steps of ROUND_TO while counting, the exact price when the count is done (also when the player seeks there).
+        f'tl.to(o,{{v:{price},duration:{count},ease:"power2.out",onUpdate(){{'
+        f"const v=this.progress()>=1?{price}:Math.round(o.v/{ROUND_TO})*{ROUND_TO};"
+        'document.querySelector("#bpdeal .price").textContent=new Intl.NumberFormat("vi-VN").format(v)+"đ"}},0.4);',
+        f'tl.to("#bpdeal .price",{{textShadow:"{peak}",duration:.15,repeat:5,yoyo:true}},{counted});',
+        f'tl.from("#bpdeal .save",{{y:30,opacity:0,duration:{dur},ease:"{ease}"}},{counted});',
+    ]
+    if tags:
+        anim.append(
+            f'tl.from("#bpdeal .chip",{{y:40,opacity:0,stagger:{stagger},duration:{dur},ease:"{ease}"}},{counted});'
+        )
+    if note:
+        anim.append(f'tl.from("#bpdeal .note",{{opacity:0,duration:{dur}}},{counted});')
+    return (
+        f"<style>{theme_css(theme)}{css}</style>"
+        f'<div class="bp" id="bpdeal"><div class="abs price">{money(start)}</div>'
+        f'<div class="abs save lbl">TIẾT KIỆM {H.escape(saving)}</div>'
+        f'<div class="abs chips">{"".join(f"<span class=chip>{H.escape(t)}</span>" for t in tags)}</div>'
+        + (f'<div class="abs note lbl">{H.escape(note)}</div>' if note else "")
+        + "</div>\n<script>\n"
+        + "\n".join(anim)
+        + "\n</script>"
+    )
+
+
+# --- Scene 8: features ---
+
+BOX = (90, 460, 900, 640)  # x, y, w, h of the photo box on screen (the photo fills it, cropped to cover)
+CHAMFER = 0.12  # a highlight's corners are cut by this share of its shorter side, HUD style
+
+
+def zoom_of(zoom: tuple[float, float, float, float] | None) -> tuple[float, float, float]:
+    """The scale and translation (px, inside the box) that bring the photo's `zoom` rectangle to the box's centre,
+    filling the box as far as 3×. Without `zoom` the whole photo shows."""
+    if zoom is None:
+        return 1.0, 0.0, 0.0
+    x, y, w, h = zoom
+    scale = min(1 / w, 1 / h, 3.0)
+    return scale, BOX[2] / 2 - scale * (x + w / 2) * BOX[2], BOX[3] / 2 - scale * (y + h / 2) * BOX[3]
+
+
+def _polygon(w: float, h: float) -> str:
+    """A rectangle with two opposite corners cut, as a clip-path polygon in percent."""
+    cut = CHAMFER * min(w, h)
+    cx, cy = cut / w * 100, cut / h * 100
+    points = [(cx, 0), (100, 0), (100, 100 - cy), (100 - cx, 100), (0, 100), (0, cy)]
+    return "polygon(" + ",".join(f"{_n(px)}% {_n(py)}%" for px, py in points) + ")"
+
+
+def build_features(data: dict, theme: dict, seconds: float) -> str:
+    """The features scene: the product photo (assets/photo.jpg) in a box; each feature in turn zooms and pans to its
+    area, lights it with red highlights (`mix-blend-mode: screen`, inside the zooming view so they follow the photo),
+    draws a leader line to its title and shows the title and sub-title. `data`: {"features": [{"title", "sub",
+    "zoom": [x, y, w, h]?, "highlight": [[x, y, w, h], ..]?}]}, rectangles in 0–1 of the photo. Each feature gets
+    an equal share of `seconds`; its entrance keeps its speed."""
+    features = data.get("features") or []
+    if not 1 <= len(features) <= MAX_FEATURES:
+        raise invalid(f"Hãy nhập từ 1 đến {MAX_FEATURES} tính năng")
+    ease, dur = theme["motion"]["in"]["ease"], theme["motion"]["in"]["dur"]
+    per = seconds / len(features)
+    if per < dur + MIN_HOLD:
+        raise invalid("Cảnh quá ngắn cho từng đó tính năng, hãy bớt tính năng hoặc kéo dài cảnh")
+    bx, by, bw, bh = BOX
+    width = WIDTH - 2 * SIDE_MARGIN
+    title_y = by + bh + 90
+    css = (
+        f"#bpfeat .box{{left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;overflow:hidden;border:2px solid var(--line);"
+        "background:var(--card)}"
+        f"#bpfeat .view{{left:0;top:0;width:{bw}px;height:{bh}px;transform-origin:0 0}}"
+        "#bpfeat .photo{left:0;top:0;width:100%;height:100%;background:url(assets/photo.jpg) center/cover}"
+        "#bpfeat .hl{background:var(--accent);mix-blend-mode:screen;opacity:0}"
+        f"#bpfeat .line{{left:0;top:0;width:{WIDTH}px;height:{HEIGHT}px;opacity:0}}"
+        f"#bpfeat .ft{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y}px;text-align:center;font-weight:900;"
+        "color:var(--text);opacity:0}"
+        f"#bpfeat .fs{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y + 130}px;text-align:center;font-size:30px;"
+        "opacity:0}"
+    )
+    inside, outside = [], []  # highlights go inside the zooming view; titles and lines stay outside it
+    anim = ['tl.fromTo("#bpfeat .box",{opacity:0},{opacity:1,duration:.3},0);']
+    for i, feature in enumerate(features):
+        title = _text(feature.get("title"), "tên tính năng", 28).upper()
+        sub = _text(feature.get("sub"), "mô tả tính năng", 40).upper()
+        zoom = _rect(feature["zoom"], "Vùng zoom") if feature.get("zoom") else None
+        rects = [_rect(r, "Vùng sáng") for r in feature.get("highlight") or []]
+        scale, tx, ty = zoom_of(zoom)
+        t0 = round(i * per, 2)
+        arrived = round(t0 + dur, 2)
+        outside.append(
+            f'<div class="abs ft f{i}" style="font-size:{fit_size(title, width, 96)}px">{H.escape(title)}</div>'
+            f'<div class="abs fs lbl f{i}">{H.escape(sub)}</div>'
+        )
+        anim.append(
+            f'tl.to("#bpfeat .view",{{scale:{_n(scale)},x:{_n(tx)},y:{_n(ty)},duration:{dur},ease:"power2.inOut"}},{t0});'
+        )
+        if i:  # the previous feature's highlights, line and texts leave as this one's view arrives
+            anim.append(f'tl.to(".f{i - 1},.h{i - 1}",{{opacity:0,duration:.2}},{t0});')
+        anim.append(
+            f'tl.fromTo(".f{i}.ft,.f{i}.fs",{{y:30,opacity:0}},{{y:0,opacity:1,duration:{dur},ease:"{ease}"}},'
+            f"{round(t0 + 0.2, 2)});"
+        )
+        for x, y, w, h in rects:
+            inside.append(
+                f'<div class="abs hl h{i}" style="left:{_n(x * bw)}px;top:{_n(y * bh)}px;width:{_n(w * bw)}px;'
+                f'height:{_n(h * bh)}px;clip-path:{_polygon(w * bw, h * bh)}"></div>'
+            )
+        if rects:
+            anim.append(f'tl.to(".h{i}",{{opacity:.55,duration:.3}},{arrived});')
+            # A leader line from the first highlight's top-right corner, where it lands on screen, to the title.
+            x, y, w, _ = rects[0]
+            sx = min(max(bx + tx + scale * (x + w) * bw, bx), bx + bw)
+            sy = min(max(by + ty + scale * y * bh, by), by + bh)
+            turn = title_y - 24
+            length = round(abs(turn - sy) + abs(WIDTH / 2 - sx)) + 4
+            outside.append(
+                f'<svg class="abs line f{i}" viewBox="0 0 {WIDTH} {HEIGHT}"><path '
+                f'd="M {_n(sx)} {_n(sy)} L {_n(sx)} {turn} L {WIDTH // 2} {turn}" stroke="var(--accent)" '
+                f'stroke-width="5" fill="none" stroke-dasharray="{length}" stroke-dashoffset="{length}"/></svg>'
+            )
+            anim.append(
+                f'tl.set(".line.f{i}",{{opacity:1}},{arrived});'
+                f'tl.to(".line.f{i} path",{{strokeDashoffset:0,duration:.6,ease:"power2.out"}},{arrived});'
+            )
+    return (
+        f"<style>{theme_css(theme)}{css}</style>"
+        '<div class="bp" id="bpfeat"><div class="abs box"><div class="abs view"><div class="abs photo"></div>'
+        + "".join(inside)
+        + "</div></div>"
+        + "".join(outside)
+        + "</div>\n<script>\n"
+        + "\n".join(anim)
+        + "\n</script>"
+    )
