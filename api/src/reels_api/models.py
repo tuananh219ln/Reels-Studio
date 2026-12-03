@@ -2223,3 +2223,41 @@ class CompetitorReport(Base):
     pain_points: Mapped[list] = mapped_column(JSONB, default=list)
     recommendations: Mapped[list] = mapped_column(JSONB, default=list)
     markdown: Mapped[str] = mapped_column(Text, default="")
+
+
+class BuildpcConfig(Base):
+    """A "Cấu hình" of the Build PC series: one PC built from eight products of a group's Shopee stock, one episode a
+    day (docs/decisions/2026-12-04-buildpc-config.md)."""
+
+    __tablename__ = "buildpc_configs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    platform: Mapped[str] = mapped_column(String(80), default="", server_default="")  # "AMD AM5 · DDR5 · ATX"
+    purpose: Mapped[str] = mapped_column(String(80), default="", server_default="")  # "Game + edit video"
+    budget: Mapped[int] = mapped_column(Integer)  # VND, for the whole PC
+    knowledge_topic_id: Mapped[int] = mapped_column(ForeignKey("knowledge_topics.id"))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    slots: Mapped[list["BuildpcSlot"]] = relationship(
+        back_populates="config", order_by="BuildpcSlot.position", cascade="all, delete-orphan"
+    )
+
+
+class BuildpcSlot(Base):
+    """One part of a configuration, in the order its episode comes: the product chosen for it, the reference price and
+    the episode made from it."""
+
+    __tablename__ = "buildpc_slots"
+    __table_args__ = (UniqueConstraint("config_id", "position", name="uq_buildpc_slots_position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    config_id: Mapped[int] = mapped_column(ForeignKey("buildpc_configs.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer)  # 1..8, the episode number
+    part: Mapped[str] = mapped_column(String(16))  # a key of buildpc_config.PARTS
+    planned: Mapped[int] = mapped_column(Integer)  # the part's share of the budget, VND
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("affiliate_products.id", ondelete="SET NULL"))
+    reference_price: Mapped[int | None] = mapped_column(Integer)  # the price elsewhere, VND (the stock holds one)
+    video_id: Mapped[int | None] = mapped_column(ForeignKey("videos.id", ondelete="SET NULL"))
+    config: Mapped[BuildpcConfig] = relationship(back_populates="slots")
+    product: Mapped["AffiliateProduct | None"] = relationship()

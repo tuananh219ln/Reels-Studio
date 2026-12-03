@@ -35,6 +35,7 @@ from . import (
     autoedit,
     brands,
     buildpc,
+    buildpc_config,
     buildpc_product,
     clips,
     edit_log,
@@ -213,6 +214,9 @@ class NewVideoBody(BaseModel):
     # "buildpc" only: a product of the team's stock the episode is about (buildpc_product); its link goes in the comment
     # and its picture on the scenes that show one.
     product_id: int | None = None
+    # "buildpc" only: a part of a Cấu hình (buildpc_config.py). It sets the episode's number, part and place in the series,
+    # the group and the product, and the part keeps the video.
+    slot_id: int | None = None
 
 
 class VideoPatchBody(BaseModel):
@@ -426,11 +430,20 @@ def start_video(
     Every way of making a video comes here, so its mode is decided here: the one asked, else its group's "Kiểu video"
     on `on` (the day it is made for; today in Vietnam by default). The caller commits."""
     manual = body.mode == "manual"
-    episode, product = None, None
+    episode, product, slot = None, None, None
     if body.video_mode == EPISODE_MODE:
         if manual:
             raise invalid("Video “Săn Sale Build PC” không viết tay, hãy nhập dữ liệu của tập")
-        episode = buildpc.check_episode(body.episode)
+        raw = body.episode
+        if body.slot_id is not None:
+            slot = buildpc_config.slot_for_episode(db, body.slot_id)
+            if not isinstance(raw, dict):
+                raise buildpc.invalid("Hãy nhập dữ liệu của tập")
+            raw = buildpc_config.episode_of(slot, raw)
+            body = body.model_copy(
+                update={"knowledge_topic_id": slot.config.knowledge_topic_id, "product_id": slot.product_id}
+            )
+        episode = buildpc.check_episode(raw)
         body = body.model_copy(update={"topic": body.topic.strip() or buildpc.default_topic(episode)})
         if body.product_id is not None:  # refused before anything is made: a video is never left without its product
             product = buildpc_product.load(db, body.product_id)
@@ -482,6 +495,8 @@ def start_video(
         video.buildpc = {**episode, "scenes": [{"scene_id": r.id, "id": s["id"]} for r, s in zip(rows, plan)]}
         if product is not None:
             buildpc_product.attach(db, get_storage(), video, [(r, s["id"]) for r, s in zip(rows, plan)], product)
+        if slot is not None:
+            slot.video_id = video.id
     elif title:
         _write_by_hand(db, video, title, scenes)
         autoedit.apply_default(db, video)

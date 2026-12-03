@@ -14,6 +14,7 @@ import {
   MobileOutlined,
   MenuOutlined,
   MenuUnfoldOutlined,
+  DesktopOutlined,
   EditOutlined,
   FacebookOutlined,
   FileTextOutlined,
@@ -49,6 +50,7 @@ const NAV: { key: string; label: string; children: { key: string; icon: React.Re
     children: [
       { key: "/videos", icon: <PlaySquareOutlined />, label: "Video" },
       { key: "/articles", icon: <FileTextOutlined />, label: "Bài viết" },
+      { key: "/buildpc", icon: <DesktopOutlined />, label: "Cấu hình Build PC" },
     ],
   },
   {
