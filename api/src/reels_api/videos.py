@@ -1865,6 +1865,22 @@ def layout_payload(video: Video) -> dict:
     }
 
 
+def buildpc_state(video: Video) -> dict | None:
+    """What the page shows of a "Săn Sale Build PC" video (buildpc_jobs.py keeps the state in `videos.buildpc["build"]`):
+    whether its scenes are being made, how many are left, and the reason one stopped the chain; None for any other video."""
+    if video.mode != EPISODE_MODE or not video.buildpc:
+        return None
+    build = video.buildpc.get("build")
+    error = build.get("error") if build else None
+    return {
+        "episode": video.buildpc.get("episode"),
+        "part": video.buildpc.get("part"),
+        "building": build is not None and not error,
+        "left": len(build.get("todo") or []) if build else 0,
+        "error": error,
+    }
+
+
 def video_payload(db: DbSession, video: Video) -> dict:
     from . import review  # review.py reads this module's checks, so it cannot be imported at the top
 
@@ -1888,6 +1904,7 @@ def video_payload(db: DbSession, video: Video) -> dict:
         "title_review": title_review(video, title),
         "has_script": video.has_script,
         "hand_written": video.hand_written,
+        "buildpc": buildpc_state(video),
         # Where a "Tự viết" script came from (the imported file's name, a source video's link); "" when unsaid.
         "source_note": video.source_note,
         "title_options": video.title_options,

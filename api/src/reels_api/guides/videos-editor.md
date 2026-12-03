@@ -3,6 +3,15 @@
 
 Trang một video (`/videos/<số>`) tự cập nhật khi có job chạy và khi đồng đội sửa cùng lúc.
 
+## Video “Săn Sale Build PC”: Dựng cảnh
+Video tạo bằng **Tạo tập Build PC** có nút **Dựng cảnh** ở đầu trang. Trước khi bấm:
+- Gắn **ảnh sản phẩm** cho các cảnh **sản phẩm**, **tính năng** và **hợp với** (ảnh nền trong càng đẹp); cảnh thiếu ảnh vẫn dựng nhưng khung ảnh để trống.
+- Sửa lời đọc nếu cần. Lời đọc được điền sẵn từ dữ liệu của tập.
+
+Bấm **Dựng cảnh**: app tạo giọng đọc trước (nếu còn thiếu, tốn tiền giọng một lần cho mỗi đoạn), rồi dựng từng cảnh thành cảnh động, lần lượt cảnh này sau cảnh kia. Nút ghi “Đang dựng, còn N cảnh”; trong lúc đó video có một việc đang chạy nên chưa lưu được chỗ khác. Mỗi cảnh dài theo lời đọc của nó, và âm thanh hiệu ứng của mẫu được đặt sẵn lên cảnh (âm thanh bạn tự thêm vẫn giữ).
+
+Nếu một cảnh không dựng được (ví dụ cảnh **tính năng** quá ngắn cho số tính năng), việc dựng dừng lại và báo lý do; sửa rồi bấm **Dựng cảnh** lần nữa, app dựng lại từ cảnh đầu. Sau khi dựng xong, render và đăng như video khác.
+
 ## Vị trí chữ, phụ đề và logo
 Mọi video dùng chung các mốc này khi bạn chưa tự kéo: **tiêu đề và chữ cảnh** bắt đầu cách mép trên 290 px, **phụ đề** nằm gần mép dưới, **logo** ở góc trên bên phải, phía trên chữ. Cỡ chữ, phông và kiểu chữ vẫn theo cài đặt của video và của nhóm chủ đề.
 - **Vùng an toàn** (tab Thiết lập): **TikTok, Facebook** (mặc định) cho bài đăng thường; **Mọi nền tảng** khi đăng cả YouTube Shorts, Instagram hoặc chạy quảng cáo (phụ đề cao hơn, lề phải rộng hơn).

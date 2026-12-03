@@ -709,6 +709,8 @@ export type VideoDetail = VideoRow & {
   /** Where text, captions and the logo go, as the render lays them (api videos.layout_payload). */
   layout: VideoLayout;
   has_script: boolean;
+  /** "Săn Sale Build PC": whether its scenes are being made, how many are left, why the chain stopped; null for any other video. */
+  buildpc: { episode: number; part: string; building: boolean; left: number; error: string | null } | null;
   /** "Tự viết": a member wrote the script; no AI wrote it or reviewed its safety. */
   hand_written: boolean;
   /** Where a "Tự viết" script came from (the imported file's name, a source video's link); "" when unsaid. */
@@ -1352,7 +1354,7 @@ export type PageContent = {
 export type VideoMode = "slides" | "single";
 
 /** A video's own mode: a built one, or "upload", a finished MP4 sent in whole (api upload_mp4): no scenes, never rendered. */
-export type VideoRowMode = VideoMode | "upload";
+export type VideoRowMode = VideoMode | "upload" | "buildpc";
 
 /** A topic group's "Kiểu video" (api videos.GROUP_VIDEO_MODES): a mode, or "alternate" (odd Vietnam days "single",
  * even days "slides"). A finished MP4 ("upload") is chosen per video, never by a group. */

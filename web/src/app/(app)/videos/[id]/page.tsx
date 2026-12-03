@@ -675,6 +675,17 @@ export default function VideoPage() {
                 Viết kịch bản
               </Button>
             )}
+            {/* "Săn Sale Build PC": the narration, then every scene as a "Cảnh động", one after another. */}
+            {video.buildpc && !job && (
+              <Button
+                type="primary"
+                disabled={busy || video.buildpc.building}
+                onClick={() => act(() => api<VideoDetail>(`/buildpc/${id}/build`, "POST"))}
+                data-testid="build-scenes"
+              >
+                {video.buildpc.building ? `Đang dựng, còn ${video.buildpc.left} cảnh` : "Dựng cảnh"}
+              </Button>
+            )}
             {/* The rarer actions sit under "⋯", "Xóa" last and apart. */}
             {(video.has_script || video.created_by_id === me.id || video.knowledge_topic_owner_id === me.id) && (
               <Dropdown
