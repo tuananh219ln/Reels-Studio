@@ -202,6 +202,18 @@ def article_json(topic: str) -> dict:
     }
 
 
+def buildpc_json(prompt: str) -> dict:
+    """The narration of a Build PC episode: one line per scene listed under "CÁC CẢNH"."""
+    block = prompt.split("CÁC CẢNH (mỗi cảnh một lời đọc, theo thứ tự):\n", 1)[-1].split("\n\n", 1)[0]
+    scene_ids = re.findall(r"^- (\w+):", block, re.MULTILINE)
+    return {
+        "voices": {scene_id: f"Lời đọc giả của cảnh {scene_id}." for scene_id in scene_ids},
+        "caption": "🔥 SĂN SALE BUILD PC | Caption giả\n\n#SanSale #BuildPC",
+        "hashtags": ["#SanSale", "#BuildPC", "#Shopee", "#PC"],
+        "titles": ["Săn sale 1 món PC", "Món PC hôm nay giá thế nào", "Build PC 8 tập"],
+    }
+
+
 def split_json(prompt: str) -> dict:
     """ "Chia cảnh từ lời đọc": the transcript's first line as the title, each following line a scene, word for word."""
     spoken = prompt.split("<loi-doc>", 1)[1].split("</loi-doc>", 1)[0]
@@ -720,6 +732,8 @@ class FakeServices:
             reply = revise_json(prompt)
         elif reply is None and "phong cách chữ và phụ đề KHÁC HẲN" in prompt:
             reply = text_looks_json()
+        elif reply is None and "KỊCH BẢN SĂN SALE BUILD PC" in prompt:
+            reply = buildpc_json(prompt)
         elif reply is None and "<loi-doc>" in prompt:
             reply = split_json(prompt)
         elif reply is None:

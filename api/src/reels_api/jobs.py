@@ -32,6 +32,7 @@ from . import (
     autoedit,
     brands,
     buildpc_jobs,
+    buildpc_script,
     config,
     facebook,
     fanpages,
@@ -272,7 +273,10 @@ def run_job(
         if job.kind == "render":
             review.after_render(db, job.video_id)
             auto_approve.settle(db, job.video_id)
-        if job.kind in ("script", "clone") or (job.kind == "learn" and _has_script(db, job)):
+        # An episode's photos come from its product and its own scenes, never from a keyword search.
+        if (job.kind in ("script", "clone") or (job.kind == "learn" and _has_script(db, job))) and not _is_episode(
+            db, job
+        ):
             _queue_photos(db, job)
         if job.kind in ("voice", "motion"):
             buildpc_jobs.after_job(db, job, storage)
@@ -295,6 +299,11 @@ def _reopen_notes(db: DbSession, job: Job) -> None:
             .values(status="open")
         )
         db.commit()
+
+
+def _is_episode(db: DbSession, job: Job) -> bool:
+    video = db.get(Video, job.video_id) if job.video_id is not None else None
+    return video is not None and video.buildpc is not None
 
 
 def _queue_photos(db: DbSession, job: Job) -> None:
@@ -324,6 +333,8 @@ def run_script_job(
     db: DbSession, job: Job, call: Callable[[str, str], str] | None, storage: DirectoryStorage | None = None
 ) -> None:
     video = db.get(Video, job.video_id)
+    if video.buildpc is not None:
+        return write_buildpc_voices(db, job, video, call)
     # A retried job whose script was already saved has nothing to do: no new Claude call,
     # and nothing the members edited meanwhile is overwritten.
     if not video.has_script:
@@ -360,6 +371,36 @@ def run_script_job(
         outro.add(db, storage, video)
         affiliate_rounds.ask_after_script(db, video, job.created_by_id)
         db.commit()
+
+
+def write_buildpc_voices(db: DbSession, job: Job, video: Video, call: Callable[[str, str], str] | None) -> None:
+    """The script job of a "Săn Sale Build PC" episode: Claude writes the narration of its scenes, the caption, the
+    hashtags and the title options (buildpc_script.py). Only the narration of the episode's own scenes is replaced; what
+    the members typed on the scenes, their photos and timing stay. A retried job whose answer was already saved has nothing
+    to do, so a retry never spends a second call."""
+    episode = video.buildpc
+    if episode.get("written"):
+        return
+    topic = knowledge.topic_of(db, video)
+    banned = topic.banned_words if topic else []
+    call, count_call = _llm(db, job, call)
+    try:
+        written = buildpc_script.generate(episode, banned, f"job {job.id}", count_call, call)
+    except ClaudeError as err:
+        raise JobFailure(err.message, err.detail) from None
+    by_scene = {item["id"]: item["scene_id"] for item in episode["scenes"]}
+    for scene_id, voice in written.voices.items():
+        scene = db.get(Scene, by_scene[scene_id])
+        if scene is not None:
+            scene.voice_text = voice
+    if written.caption:
+        video.caption = written.caption
+    if written.hashtags:
+        video.hashtags = written.hashtags
+    if written.titles:
+        video.title_options = written.titles
+    video.buildpc = {**episode, "written": True}
+    db.commit()
 
 
 def script_prompt(

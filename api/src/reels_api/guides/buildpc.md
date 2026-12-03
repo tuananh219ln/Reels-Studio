@@ -22,4 +22,7 @@ Bấm **Tạo tập N** ở dòng đã chọn sản phẩm. Hộp thoại đã c
 
 Các cảnh **danh sách linh kiện** và **tiến độ** lấy dữ liệu từ cấu hình: bảng 8 ô mở khoá dần theo giá deal của các tập đã làm, thanh **đã chi / ngân sách** và số tiền **còn lại** tự tính, không phải nhập tay. Tập cuối (món thứ 8) kết bằng cảnh **tổng kết cả bộ**: giá từng món, tổng giá săn, tổng giá mua lẻ (cộng các giá tham khảo, nên hãy nhập giá tham khảo cho đủ 8 ô) và số tiền tiết kiệm.
 
+### Lời đọc do Claude viết
+Trong hộp thoại **Tạo tập**, công tắc **Để Claude viết lời đọc** mặc định bật. Sau khi tạo video, Claude viết lời đọc của các cảnh, caption và hashtag theo sổ tay series (8 nhịp, giá nói theo kiểu “hai củ bảy”, một điểm trừ thật). Claude chỉ dùng thông tin bạn đã nhập, nên hãy điền ba ô gợi ý để lời đọc có hồn hơn: **lý do chọn món này**, **một điểm kỹ thuật muốn giải thích**, **nhược điểm thật**. Ô nào để trống thì Claude bỏ ý đó, không bịa. Chữ trên màn hình, ảnh và thời gian các cảnh không đổi. Nếu Claude lỗi, lời đọc mẫu điền sẵn vẫn còn và bạn sửa tay ở trang video. Tắt công tắc nếu muốn dùng lời đọc mẫu và không tốn lượt AI.
+
 Mỗi món có một tập. Muốn làm lại, xoá video của nó rồi bấm **Tạo tập** lần nữa.

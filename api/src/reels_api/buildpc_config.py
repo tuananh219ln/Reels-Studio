@@ -148,7 +148,14 @@ def episode_of(db: DbSession, slot: BuildpcSlot, episode: dict) -> dict:
     references = [other.reference_price for other in config.slots]
     if slot.position == TOTAL and all(references):
         series["reference_total"] = sum(references)
-    return {**episode, "episode": slot.position, "part": label_of(slot.part), "series": series}
+    context = {"name": config.name, "platform": config.platform, "purpose": config.purpose}
+    return {
+        **episode,
+        "episode": slot.position,
+        "part": label_of(slot.part),
+        "series": series,
+        "context": {k: v for k, v in context.items() if v},
+    }
 
 
 def slot_for_episode(db: DbSession, slot_id: int) -> BuildpcSlot:

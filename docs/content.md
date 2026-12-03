@@ -110,6 +110,21 @@ no title options beyond its topic, no caption or hashtags, and **no safety self-
 says so on the video page, and the member checks the content against the safety rules above
 before posting. Banned words still warn, as for any video.
 
+## Build PC narration
+
+A "Săn Sale Build PC" episode (`videos.buildpc`) has no script of scenes: its scenes come from the episode data. Its
+**narration** may be written by one LLM call, the video's "script" job (`jobs.write_buildpc_voices`, decision
+[2026-12-04-buildpc-claude](decisions/2026-12-04-buildpc-claude.md)), when "Để Claude viết lời đọc" is on.
+
+- The prompt's words are `api/src/reels_api/prompts/buildpc_default.txt` (the series handbook's section 8: eight beats, the
+  voice, the caption format; the marker "KỊCH BẢN SĂN SALE BUILD PC" and the `[Thông tin tập]` placeholder). The facts, the
+  scene list and the output format are code (`buildpc_script.py`).
+- Output: `{"voices": {scene id: text}, "caption", "hashtags", "titles"}`. Every scene of the episode needs a narration; a
+  scene's id is the template's (`intro`, `question`, `parts`, `title`, `product`, `refprice`, `deal`, `features`, `fitfor`,
+  `progress` or `wrapup`).
+- Only these are replaced: the narration of the scenes, the caption, the hashtags, the title options. Prices are given with
+  their spoken form ("hai củ bảy") and must be said that way.
+
 ## Self-written scripts
 
 The format the create dialog, "Import .txt" and MCP share, read only by
