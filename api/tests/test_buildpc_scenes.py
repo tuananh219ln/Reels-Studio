@@ -1,0 +1,87 @@
+"""The ten scenes of the "Săn Sale Build PC" video (buildpc_scenes.py): each one's markup passes the app's check, is
+deterministic, shows the episode's data, and the template's sounds are real presets inside the scene."""
+
+import pytest
+from test_buildpc import EPISODE, SERIES
+
+from reels_api import buildpc, buildpc_scenes, motion
+from reels_api.errors import ApiError
+from reels_render.sounds import SOUNDS
+
+EP = buildpc.check_episode({**EPISODE, "series": SERIES})
+IDS = [s["id"] for s in buildpc.scene_plan(EP)]
+
+
+def test_every_scene_of_the_plan_has_a_builder():
+    assert set(IDS) == set(buildpc_scenes.BUILDERS)
+
+
+@pytest.mark.parametrize("scene_id", IDS)
+def test_a_scene_passes_the_app_check_and_is_deterministic(scene_id):
+    markup = buildpc_scenes.build(scene_id, EP, 4.0)
+    assert motion.check_markup(markup) == markup.strip()
+    assert markup == buildpc_scenes.build(scene_id, EP, 4.0)  # the same episode, the same frames
+    assert f'id="bp{scene_id}"' in markup and "§" not in markup
+
+
+@pytest.mark.parametrize("scene_id", [i for i in IDS if i not in ("deal", "features")])
+def test_a_scene_entrance_does_not_slow_down_with_the_scene(scene_id):
+    short, long = buildpc_scenes.build(scene_id, EP, 3.0), buildpc_scenes.build(scene_id, EP, 9.0)
+    entrance = lambda m: m.replace(str(3.0), "").replace(str(9.0), "")  # noqa: E731  (only the hold may differ)
+    assert len(entrance(short)) > 100 and entrance(short).count("tl.") == entrance(long).count("tl.")
+
+
+def test_the_scenes_show_the_episode_data():
+    shown = {i: buildpc_scenes.build(i, EP, 4.0) for i in IDS}
+    assert "B760M-PLUS" in shown["product"] and "WIFI D4" in shown["product"]
+    assert shown["refprice"].count('class="abs big pr"') == 3 and "3.700.000đ" in shown["refprice"]
+    assert "TẬP 02 SĂN GÌ?" in shown["progress"] and "1/8 LINH KIỆN" in shown["progress"]
+    assert "EPISODE 01" in shown["title"] and "TIẾN ĐỘ BUILD PC 0/8" in shown["title"]
+    assert shown["parts"].count('class="card') == 8
+    assert "BUILD PC MỚI" in shown["fitfor"] and "KIỂM TRA CPU VÀ RAM" in shown["fitfor"]
+
+
+def test_a_standalone_title_has_no_progress_bar():
+    alone = buildpc.check_episode(EPISODE)
+    assert "TIẾN ĐỘ" not in buildpc_scenes.build("title", alone, 4.0)
+
+
+def test_the_scenes_that_need_the_series_cannot_be_built_without_it():
+    alone = buildpc.check_episode(EPISODE)
+    for scene_id in ("parts", "progress"):
+        with pytest.raises(KeyError):
+            buildpc_scenes.build(scene_id, alone, 4.0)
+
+
+def test_typed_text_cannot_close_the_script_tag():
+    episode = buildpc.check_episode({**EPISODE, "warning": "a</script><b>"})
+    markup = buildpc_scenes.build("fitfor", episode, 4.0)
+    assert "</script><b>" not in markup and "\u003c/script>" in markup
+    assert motion.check_markup(markup)
+
+
+def test_an_unknown_scene_is_refused():
+    with pytest.raises(ApiError) as caught:
+        buildpc_scenes.build("nope", EP, 4.0)
+    assert caught.value.status == 422
+
+
+def test_a_scene_that_shows_the_product_says_so():
+    assert set(buildpc_scenes.NEEDS_PHOTO) == {"product", "features", "fitfor"}
+    for scene_id in IDS:
+        assert ("assets/photo.jpg" in buildpc_scenes.build(scene_id, EP, 4.0)) == (
+            scene_id in buildpc_scenes.NEEDS_PHOTO
+        )
+
+
+@pytest.mark.parametrize("scene_id", IDS)
+def test_the_sounds_are_real_presets_inside_the_scene(scene_id):
+    sounds = buildpc_scenes.sfx(scene_id, EP, 4.0)
+    assert sounds, scene_id
+    assert all(name in SOUNDS and 0 <= at < 3.9 for name, at in sounds)
+    assert buildpc_scenes.sfx(scene_id, EP, 0.05) == []  # nothing that would start in a scene's last tenth
+
+
+def test_each_feature_has_its_own_click():
+    clicks = buildpc_scenes.sfx("features", EP, 5.0)
+    assert len(clicks) == len(EP["features"]) and clicks[0][1] < clicks[1][1]
