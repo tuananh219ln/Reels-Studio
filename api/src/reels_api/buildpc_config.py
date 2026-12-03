@@ -1,0 +1,197 @@
+"""A "Cấu hình" of the Build PC series (docs/decisions/2026-12-04-buildpc-config.md): one PC of eight parts, one
+episode a day, each part a product of the group's Shopee stock.
+
+The order and the shares of the budget are the season plan of the series handbook (section 6): the main board
+first and the case before the graphics card, so every later part can say "fits the part I already have"; the graphics
+card takes the largest share, and a last share is kept as a reserve that belongs to no part."""
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session as DbSession
+
+from . import affiliate, product_images
+from .errors import ApiError
+from .models import AffiliateProduct, BuildpcConfig, BuildpcSlot, Video
+
+# (key, name shown, share of the budget in percent), in the order the episodes come. The keys are the ones the video's
+# "parts" scene draws (buildpc_scenes.PARTS). 4% of the budget is a reserve: no part holds it.
+PARTS: list[tuple[str, str, int]] = [
+    ("MAINBOARD", "Mainboard", 10),
+    ("CPU", "CPU", 16),
+    ("RAM", "RAM", 11),
+    ("SSD", "SSD", 7),
+    ("CASE", "Case", 4),
+    ("GPU", "VGA", 38),
+    ("PSU", "Nguồn", 6),
+    ("COOLER", "Tản nhiệt", 4),
+]
+TOTAL = len(PARTS)
+MIN_BUDGET, MAX_BUDGET = 1_000_000, 1_000_000_000
+MAX_PRICE = 1_000_000_000
+ROUND = 10_000  # a part's planned amount is rounded to ten thousand
+
+
+def invalid(message: str) -> ApiError:
+    return ApiError(422, "invalid_config", message)
+
+
+def _name(value, what: str, longest: int, required: bool = True) -> str:
+    text = " ".join(str(value or "").split())
+    if required and not text:
+        raise invalid(f"Hãy nhập {what}")
+    if len(text) > longest:
+        raise invalid(f"{what[0].upper() + what[1:]} dài quá {longest} ký tự")
+    return text
+
+
+def _money(value, what: str, lowest: int, highest: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not lowest <= value <= highest:
+        raise invalid(f"{what[0].upper() + what[1:]} phải là số đồng từ {lowest:,} đến {highest:,}".replace(",", "."))
+    return value
+
+
+def planned(budget: int, share: int) -> int:
+    return round(budget * share / 100 / ROUND) * ROUND
+
+
+def create(db: DbSession, user_id: int, topic_id: int, name, platform, purpose, budget) -> BuildpcConfig:
+    """A configuration with its eight empty parts. The caller commits."""
+    config = BuildpcConfig(
+        name=_name(name, "tên cấu hình", 80),
+        platform=_name(platform, "nền tảng", 80, required=False),
+        purpose=_name(purpose, "nhu cầu chính", 80, required=False),
+        budget=_money(budget, "ngân sách", MIN_BUDGET, MAX_BUDGET),
+        knowledge_topic_id=topic_id,
+        created_by_id=user_id,
+    )
+    config.slots = [
+        BuildpcSlot(position=i, part=key, planned=planned(config.budget, share))
+        for i, (key, _, share) in enumerate(PARTS, start=1)
+    ]
+    db.add(config)
+    db.flush()
+    return config
+
+
+def update(config: BuildpcConfig, fields: dict) -> None:
+    """Changes the fields that are given; a new budget plans every part again."""
+    if "name" in fields:
+        config.name = _name(fields["name"], "tên cấu hình", 80)
+    if "platform" in fields:
+        config.platform = _name(fields["platform"], "nền tảng", 80, required=False)
+    if "purpose" in fields:
+        config.purpose = _name(fields["purpose"], "nhu cầu chính", 80, required=False)
+    if "budget" in fields:
+        config.budget = _money(fields["budget"], "ngân sách", MIN_BUDGET, MAX_BUDGET)
+        for slot, (_, _, share) in zip(config.slots, PARTS):
+            slot.planned = planned(config.budget, share)
+
+
+def set_slot(db: DbSession, config: BuildpcConfig, slot: BuildpcSlot, fields: dict) -> None:
+    """Chooses the product and the reference price of a part. A product must be one the stock lets a video use
+    (approved and still meeting the rules), on Shopee, in the configuration's group, and in no other part of it."""
+    if "product_id" in fields:
+        product_id = fields["product_id"]
+        if product_id is None:
+            slot.product_id = None
+        else:
+            product = db.get(AffiliateProduct, product_id)
+            if product is None:
+                raise ApiError(404, "product_not_found", "Không tìm thấy sản phẩm (có thể đã bị xóa)")
+            if product.knowledge_topic_id != config.knowledge_topic_id:
+                raise ApiError(409, "product_other_group", "Sản phẩm không thuộc nhóm của cấu hình này")
+            if product.platform != "shopee" or not affiliate.usable(product):
+                raise ApiError(
+                    409, "product_not_approved", "Chỉ chọn được sản phẩm Shopee đã duyệt và còn đạt tiêu chí"
+                )
+            if any(other.product_id == product.id and other.id != slot.id for other in config.slots):
+                raise ApiError(409, "product_in_config", "Sản phẩm này đã nằm ở một ô khác của cấu hình")
+            slot.product_id = product.id
+    if "reference_price" in fields:
+        price = fields["reference_price"]
+        slot.reference_price = None if price is None else _money(price, "giá tham khảo", 1000, MAX_PRICE)
+
+
+def label_of(part: str) -> str:
+    return next(label for key, label, _ in PARTS if key == part)
+
+
+def episode_of(slot: BuildpcSlot, episode: dict) -> dict:
+    """The episode data a part makes: its number, its part and its place in the series come from the configuration,
+    whatever the form sent; the rest (prices, features, ...) is the member's."""
+    labels = [label.upper() for _, label, _ in PARTS]
+    return {
+        **episode,
+        "episode": slot.position,
+        "part": label_of(slot.part),
+        "series": {"total": TOTAL, "done": slot.position - 1, "next": labels[slot.position : slot.position + 3]},
+    }
+
+
+def slot_for_episode(db: DbSession, slot_id: int) -> BuildpcSlot:
+    """The part an episode is made for, or ApiError saying why it cannot be: it must exist, have a product, and have no
+    episode yet (a part whose video was deleted may be made again)."""
+    slot = db.get(BuildpcSlot, slot_id)
+    if slot is None:
+        raise ApiError(404, "slot_not_found", "Không tìm thấy ô của cấu hình")
+    if slot.product_id is None:
+        raise ApiError(409, "slot_without_product", "Ô này chưa chọn sản phẩm")
+    if slot.video_id is not None and db.get(Video, slot.video_id) is not None:
+        raise ApiError(409, "slot_has_episode", "Ô này đã có tập, xoá video của nó trước nếu muốn làm lại")
+    return slot
+
+
+def payload(config: BuildpcConfig, viewer_id: int) -> dict:
+    from .routes_affiliate import _picture  # the stock's own picture address, as the product table shows it
+
+    slots = []
+    for slot in config.slots:
+        product = slot.product
+        slots.append(
+            {
+                "id": slot.id,
+                "position": slot.position,
+                "part": slot.part,
+                "label": label_of(slot.part),
+                "planned": slot.planned,
+                "product": None
+                if product is None
+                else {
+                    "id": product.id,
+                    "name": product.name,
+                    "price": product.price,
+                    "image": _picture(product, str(product_images.SQUARES[0])),
+                },
+                "reference_price": slot.reference_price,
+                "video_id": slot.video_id,
+            }
+        )
+    return {
+        "id": config.id,
+        "name": config.name,
+        "platform": config.platform,
+        "purpose": config.purpose,
+        "budget": config.budget,
+        "knowledge_topic_id": config.knowledge_topic_id,
+        "created_by_id": config.created_by_id,
+        "can_edit": config.created_by_id == viewer_id,
+        "slots": slots,
+    }
+
+
+def listing(db: DbSession, viewer_id: int) -> list[dict]:
+    configs = db.scalars(select(BuildpcConfig).order_by(BuildpcConfig.id.desc())).all()
+    return [
+        {
+            "id": c.id,
+            "name": c.name,
+            "platform": c.platform,
+            "purpose": c.purpose,
+            "budget": c.budget,
+            "knowledge_topic_id": c.knowledge_topic_id,
+            "can_edit": c.created_by_id == viewer_id,
+            "chosen": sum(1 for s in c.slots if s.product_id is not None),
+            "made": sum(1 for s in c.slots if s.video_id is not None),
+            "total": TOTAL,
+        }
+        for c in configs
+    ]

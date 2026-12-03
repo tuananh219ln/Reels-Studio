@@ -31,6 +31,17 @@ const MAX_FEATURES = 5;
 const MAX_NAME = 40; // the longest product name an episode takes (api buildpc.check_episode)
 const MAX_BRAND = 24;
 
+/** A part of a Cấu hình the episode is made for (api buildpc_config): its number, part, series place, group and
+ * product come from the configuration, so the form takes only what the stock does not hold. */
+export type SlotTarget = {
+  slotId: number;
+  position: number;
+  label: string;
+  knowledgeTopicId: number;
+  product: { id: number; name: string; price: number };
+  referencePrice: number | null;
+};
+
 /** "Tạo tập Build PC": a "Săn Sale Build PC" video is made from an episode's data (api buildpc.check_episode), not from a
  * script. The scenes and their narration are filled in and can be edited on the video page, where "Dựng cảnh" makes the
  * scenes. Which rectangles a feature zooms to and lights is not asked here: a feature shows the whole photo. */
@@ -38,10 +49,12 @@ export default function NewEpisodeModal({
   open,
   onClose,
   onDone,
+  slot,
 }: {
   open: boolean;
   onClose: () => void;
   onDone: (video: VideoDetail) => void;
+  slot?: SlotTarget | null;
 }) {
   const { message } = App.useApp();
   const [form] = Form.useForm<Values>();
@@ -94,11 +107,11 @@ export default function NewEpisodeModal({
 
   // The stock is the chosen group's: it is listed when the group is set or changed.
   useEffect(() => {
-    if (!open || !group) return;
+    if (!open || !group || slot) return;
     findStock(group, "")
       .then(setStock)
       .catch((err) => message.error(errorMessage(err)));
-  }, [open, group, findStock, message]);
+  }, [open, group, slot, findStock, message]);
 
   async function submit(values: Values) {
     setBusy(true);
@@ -125,7 +138,7 @@ export default function NewEpisodeModal({
         knowledge_topic_id: values.knowledge_topic_id,
         video_mode: "buildpc",
         episode,
-        ...(productId ? { product_id: productId } : {}),
+        ...(slot ? { slot_id: slot.slotId } : productId ? { product_id: productId } : {}),
       });
       message.success("Đã tạo video, bấm “Dựng cảnh” để dựng các cảnh");
       onDone(video);
@@ -158,10 +171,26 @@ export default function NewEpisodeModal({
         layout="vertical"
         requiredMark={false}
         onFinish={submit}
-        initialValues={{ episode: 1, references: [null], features: [{}], series: false, total: 8, done: 0 }}
+        initialValues={
+          slot
+            ? {
+                knowledge_topic_id: slot.knowledgeTopicId,
+                episode: slot.position,
+                part: slot.label,
+                name: slot.product.name.slice(0, MAX_NAME).trim(),
+                brand: slot.product.name.split(/\s+/)[0]?.slice(0, MAX_BRAND),
+                price: slot.product.price,
+                references: [slot.referencePrice],
+                features: [{}],
+                series: false,
+              }
+            : { episode: 1, references: [null], features: [{}], series: false, total: 8, done: 0 }
+        }
       >
         <Typography.Paragraph type="secondary">
-          Nhập dữ liệu của tập: lời đọc và các cảnh được điền sẵn, bạn sửa ở trang video. Không tốn AI.
+          {slot
+            ? `Tập ${slot.position}/8 của cấu hình: số tập, linh kiện, sản phẩm và vị trí trong series đã có sẵn, bạn nhập giá và tính năng.`
+            : "Nhập dữ liệu của tập: lời đọc và các cảnh được điền sẵn, bạn sửa ở trang video. Không tốn AI."}
         </Typography.Paragraph>
         {failure && (
           <Alert type="error" showIcon message={failure} style={{ marginBottom: 12 }} data-testid="episode-error" />
@@ -171,32 +200,35 @@ export default function NewEpisodeModal({
             showSearch
             optionFilterProp="label"
             placeholder="Chọn nhóm"
+            disabled={!!slot}
             onChange={() => setProductId(null)} // a product of the old group is let go
             options={topics.map((topic) => ({ value: topic.id, label: topic.name }))}
           />
         </Form.Item>
-        <Form.Item
-          label="Sản phẩm trong kho (Shopee)"
-          extra="Chọn thì tên, giá deal và ảnh được điền sẵn, link nằm ở bình luận."
-        >
-          <Select
-            allowClear
-            showSearch
-            filterOption={false}
-            placeholder="Tìm sản phẩm đã duyệt trong kho"
-            value={productId ?? undefined}
-            onSearch={searchStock}
-            onChange={pickProduct}
-            options={(group ? stock : []).map((product) => ({
-              value: product.id,
-              label: `${product.name.slice(0, 70)} · ${product.price.toLocaleString("vi-VN")}đ`,
-            }))}
-            data-testid="episode-product"
-          />
-        </Form.Item>
+        {!slot && (
+          <Form.Item
+            label="Sản phẩm trong kho (Shopee)"
+            extra="Chọn thì tên, giá deal và ảnh được điền sẵn, link nằm ở bình luận."
+          >
+            <Select
+              allowClear
+              showSearch
+              filterOption={false}
+              placeholder="Tìm sản phẩm đã duyệt trong kho"
+              value={productId ?? undefined}
+              onSearch={searchStock}
+              onChange={pickProduct}
+              options={(group ? stock : []).map((product) => ({
+                value: product.id,
+                label: `${product.name.slice(0, 70)} · ${product.price.toLocaleString("vi-VN")}đ`,
+              }))}
+              data-testid="episode-product"
+            />
+          </Form.Item>
+        )}
         <Flex gap={12}>
           <Form.Item name="episode" label="Tập số" rules={[{ required: true, message: "Nhập số tập" }]}>
-            <InputNumber min={1} max={999} precision={0} />
+            <InputNumber min={1} max={999} precision={0} disabled={!!slot} />
           </Form.Item>
           <Form.Item
             name="part"
@@ -204,7 +236,7 @@ export default function NewEpisodeModal({
             style={{ flex: 1 }}
             rules={[{ required: true, message: "Nhập tên linh kiện" }]}
           >
-            <Input maxLength={24} placeholder="Mainboard" />
+            <Input maxLength={24} placeholder="Mainboard" disabled={!!slot} />
           </Form.Item>
         </Flex>
         <Flex gap={12}>
@@ -313,27 +345,31 @@ export default function NewEpisodeModal({
           <Input maxLength={60} placeholder="Kiểm tra CPU và RAM tương thích" />
         </Form.Item>
 
-        <Divider titlePlacement="start">Series</Divider>
-        <Form.Item
-          name="series"
-          label="Tập này thuộc một series"
-          valuePropName="checked"
-          extra="Tắt: tập đứng một mình, không có cảnh danh sách linh kiện và cảnh tiến độ."
-        >
-          <Switch />
-        </Form.Item>
-        {series && (
-          <Flex gap={12}>
-            <Form.Item name="total" label="Tổng số linh kiện" rules={[{ required: true, message: "Nhập tổng" }]}>
-              <InputNumber min={1} max={20} precision={0} />
+        {!slot && (
+          <>
+            <Divider titlePlacement="start">Series</Divider>
+            <Form.Item
+              name="series"
+              label="Tập này thuộc một series"
+              valuePropName="checked"
+              extra="Tắt: tập đứng một mình, không có cảnh danh sách linh kiện và cảnh tiến độ."
+            >
+              <Switch />
             </Form.Item>
-            <Form.Item name="done" label="Đã săn trước tập này">
-              <InputNumber min={0} max={19} precision={0} />
-            </Form.Item>
-            <Form.Item name="next" label="Gợi ý tập sau" style={{ flex: 1 }}>
-              <Select mode="tags" maxCount={4} tokenSeparators={[","]} placeholder="CPU?, RAM?, SSD?" />
-            </Form.Item>
-          </Flex>
+            {series && (
+              <Flex gap={12}>
+                <Form.Item name="total" label="Tổng số linh kiện" rules={[{ required: true, message: "Nhập tổng" }]}>
+                  <InputNumber min={1} max={20} precision={0} />
+                </Form.Item>
+                <Form.Item name="done" label="Đã săn trước tập này">
+                  <InputNumber min={0} max={19} precision={0} />
+                </Form.Item>
+                <Form.Item name="next" label="Gợi ý tập sau" style={{ flex: 1 }}>
+                  <Select mode="tags" maxCount={4} tokenSeparators={[","]} placeholder="CPU?, RAM?, SSD?" />
+                </Form.Item>
+              </Flex>
+            )}
+          </>
         )}
       </Form>
     </Modal>
