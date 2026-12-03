@@ -57,7 +57,10 @@ def _load(name: str) -> dict:
     return theme
 
 
-def load_theme(name: str = "red-hud") -> dict:
+DEFAULT_THEME = "orange-hud"  # black and orange: the handbook says not to reuse the rival series' black, red and green
+
+
+def load_theme(name: str = DEFAULT_THEME) -> dict:
     """The theme `name` with its `extends` chain merged in. A copy, so a caller may edit it."""
     return copy.deepcopy(_load(name))
 
@@ -319,18 +322,19 @@ SPOKEN_DIGITS = ("không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy
 
 
 def spoken_price(value: int) -> str:
-    """A price as the narrator says it: 2_700_000 -> "hai triệu bảy"; an odd one keeps numerals the voice reads well
-    (3_450_000 -> "ba triệu 450 nghìn"); below a million: "700 nghìn"."""
+    """A price as the narrator says it, in the handbook's way ("củ" for a million): 2_700_000 -> "hai củ bảy",
+    3_000_000 -> "ba củ"; an odd one keeps numerals the voice reads well (3_450_000 -> "ba củ 450 nghìn"); below a
+    million: "700 nghìn". What the screen shows is the exact `money`, so the two never differ."""
     millions, rest = divmod(value, 1_000_000)
     thousands = rest // 1000
     word = SPOKEN_DIGITS[millions] if millions < 10 else str(millions)
     if not millions:
         return f"{thousands} nghìn"
     if not rest:
-        return f"{word} triệu"
+        return f"{word} củ"
     if rest % 100_000 == 0:
-        return f"{word} triệu {SPOKEN_DIGITS[rest // 100_000]}"
-    return f"{word} triệu {thousands} nghìn"
+        return f"{word} củ {SPOKEN_DIGITS[rest // 100_000]}"
+    return f"{word} củ {thousands} nghìn"
 
 
 def check_episode(raw) -> dict:
@@ -342,7 +346,7 @@ def check_episode(raw) -> dict:
     number = raw.get("episode")
     if isinstance(number, bool) or not isinstance(number, int) or not 1 <= number <= MAX_EPISODE:
         raise invalid(f"Số tập phải từ 1 đến {MAX_EPISODE}")
-    theme = str(raw.get("theme") or "red-hud")
+    theme = str(raw.get("theme") or DEFAULT_THEME)
     load_theme(theme)  # refuses a theme that does not exist
     product = raw.get("product") or {}
     episode = {
@@ -431,8 +435,7 @@ def scene_plan(episode: dict) -> list[dict]:
         {"id": "product", "text": name, "voice": f"Món hôm nay là {name.title()}."},
         {
             "id": "refprice",
-            "text": f"GIÁ THAM KHẢO {spoken_price(low).upper()}"
-            + (f" – {spoken_price(best).upper()}" if best != low else ""),
+            "text": f"GIÁ THAM KHẢO {money(low).upper()}" + (f" – {money(best).upper()}" if best != low else ""),
             "voice": f"Trên các sàn khác, giá tham khảo khoảng {spoken_price(low)}"
             + (f" đến {spoken_price(best)}." if best != low else "."),
         },
