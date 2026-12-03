@@ -100,7 +100,9 @@ def test_a_product_must_be_approved_and_of_the_configurations_group(an, db):
     other = KnowledgeTopic(name="Nhóm khác", script_prompt="x")
     db.add(other)
     db.commit()
-    elsewhere = product(db, _me(db), name="Nhóm khác", knowledge_topic_id=other.id)
+    elsewhere = product(db, _me(db), name="Nhóm khác")
+    elsewhere.knowledge_topic_id = other.id
+    db.commit()
     assert an.put(url, json={"product_id": elsewhere.id}).json()["code"] == "product_other_group"
 
 

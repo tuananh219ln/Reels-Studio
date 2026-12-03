@@ -24,6 +24,7 @@ const SCREENS: Record<string, string> = {
   telegram: "Thông báo Telegram",
   competitors: "Phân tích đối thủ",
   muse: "Muse",
+  buildpc: "Cấu hình Build PC",
 };
 const OTHER = "Khác";
 
