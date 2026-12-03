@@ -11,15 +11,16 @@ from .storage import DirectoryStorage
 from .videos import new_key
 
 
-def load(db: DbSession, product_id: int, video: Video) -> AffiliateProduct:
+def load(db: DbSession, product_id: int, platform: str = "facebook") -> AffiliateProduct:
     """The product to attach, or ApiError saying why it cannot be: it must exist, be approved and still meet the rules,
-    and belong to the platform the video's Pages post on."""
+    and belong to the platform the video's Pages post on (`platform`: a new video posts on Facebook, whose products are
+    Shopee's)."""
     product = db.get(AffiliateProduct, product_id)
     if product is None:
         raise ApiError(404, "product_not_found", "Không tìm thấy sản phẩm (có thể đã bị xóa)")
     if not affiliate.usable(product):
         raise ApiError(409, "product_not_approved", "Chỉ gắn được sản phẩm đã duyệt và còn đạt tiêu chí")
-    if product.platform != affiliate.PRODUCT_PLATFORM[video.platform]:
+    if product.platform != affiliate.PRODUCT_PLATFORM[platform]:
         raise ApiError(409, "wrong_platform", "Sản phẩm không cùng nền tảng với video")
     return product
 

@@ -426,12 +426,14 @@ def start_video(
     Every way of making a video comes here, so its mode is decided here: the one asked, else its group's "Kiểu video"
     on `on` (the day it is made for; today in Vietnam by default). The caller commits."""
     manual = body.mode == "manual"
-    episode = None
+    episode, product = None, None
     if body.video_mode == EPISODE_MODE:
         if manual:
             raise invalid("Video “Săn Sale Build PC” không viết tay, hãy nhập dữ liệu của tập")
         episode = buildpc.check_episode(body.episode)
         body = body.model_copy(update={"topic": body.topic.strip() or buildpc.default_topic(episode)})
+        if body.product_id is not None:  # refused before anything is made: a video is never left without its product
+            product = buildpc_product.load(db, body.product_id)
     title, scenes = None, []
     if manual:
         title, scenes = hand or (script_text.parse_title(body.topic), hand_written_scenes(body.script))
@@ -478,8 +480,7 @@ def start_video(
         db.flush()
         rows = db.scalars(select(Scene).where(Scene.video_id == video.id).order_by(Scene.position)).all()
         video.buildpc = {**episode, "scenes": [{"scene_id": r.id, "id": s["id"]} for r, s in zip(rows, plan)]}
-        if body.product_id is not None:
-            product = buildpc_product.load(db, body.product_id, video)
+        if product is not None:
             buildpc_product.attach(db, get_storage(), video, [(r, s["id"]) for r, s in zip(rows, plan)], product)
     elif title:
         _write_by_hand(db, video, title, scenes)
