@@ -3244,3 +3244,34 @@ export type VideoStory = {
   /** The whole card as plain text, for "Sao chép hồ sơ video". */
   text: string;
 };
+
+/** One part of a Cấu hình of the Build PC series (api buildpc_config.payload). */
+export type BuildpcSlot = {
+  id: number;
+  /** 1..8, the episode number. */
+  position: number;
+  part: string;
+  label: string;
+  /** Its share of the budget, VND. */
+  planned: number;
+  product: { id: number; name: string; price: number; image: string | null } | null;
+  reference_price: number | null;
+  video_id: number | null;
+};
+
+export type BuildpcConfig = {
+  id: number;
+  name: string;
+  platform: string;
+  purpose: string;
+  budget: number;
+  knowledge_topic_id: number;
+  created_by_id: number | null;
+  can_edit: boolean;
+  slots: BuildpcSlot[];
+};
+
+export type BuildpcConfigSummary = Pick<
+  BuildpcConfig,
+  "id" | "name" | "platform" | "purpose" | "budget" | "knowledge_topic_id" | "can_edit"
+> & { chosen: number; made: number; total: number };

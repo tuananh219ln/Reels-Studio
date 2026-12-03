@@ -623,11 +623,20 @@ test("Tất cả hướng dẫn lists every screen's guides and reads one", asyn
   await page.getByRole("menuitem", { name: "Tất cả hướng dẫn" }).click();
   await expect(page).toHaveURL(/\/guides/);
   const menu = page.getByTestId("guides-menu");
-  const screens = ["Affiliate", "Video", "Kho kiến thức", "Thư viện nhạc", "Có gì mới", "Thông báo Telegram", "Muse"];
+  const screens = [
+    "Affiliate",
+    "Video",
+    "Kho kiến thức",
+    "Thư viện nhạc",
+    "Có gì mới",
+    "Thông báo Telegram",
+    "Muse",
+    "Cấu hình Build PC",
+  ];
   for (const screen of [...screens, "Phân tích đối thủ"]) {
     await expect(menu.locator(".ant-menu-item-group-title", { hasText: screen })).toBeVisible();
   }
-  await expect(menu.getByRole("menuitem")).toHaveCount(10);
+  await expect(menu.getByRole("menuitem")).toHaveCount(11);
   await menu.getByText("gắn link affiliate hàng loạt").click();
   await expect(page.getByRole("heading", { name: /Custom Link của Shopee/ })).toBeVisible();
   await expect(page).toHaveURL(/[?&]guide=custom-link/);
