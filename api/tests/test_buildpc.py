@@ -266,3 +266,19 @@ def test_the_narration_is_filled_from_the_episode():
 
 def test_the_default_topic_names_the_episode_and_the_part():
     assert buildpc.default_topic(buildpc.check_episode(EPISODE)) == "Săn Sale Build PC tập 01: Mainboard"
+
+
+def test_the_page_state_of_an_episode_video():
+    from types import SimpleNamespace
+
+    from reels_api.videos import buildpc_state
+
+    def video(**extra):
+        return SimpleNamespace(mode="buildpc", buildpc={"episode": 3, "part": "CPU", **extra})
+
+    assert buildpc_state(SimpleNamespace(mode="slides", buildpc=None)) is None
+    assert buildpc_state(video()) == {"episode": 3, "part": "CPU", "building": False, "left": 0, "error": None}
+    running = buildpc_state(video(build={"todo": [4, 5]}))
+    assert running["building"] is True and running["left"] == 2
+    stopped = buildpc_state(video(build={"todo": [5], "error": "features: quá ngắn"}))
+    assert stopped["building"] is False and stopped["error"] == "features: quá ngắn"
