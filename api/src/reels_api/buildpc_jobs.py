@@ -18,7 +18,9 @@ from types import SimpleNamespace
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
-from . import buildpc_scenes, motion
+from reels_render.ffmpeg import find_tools
+
+from . import audio_cues, buildpc_scenes, motion
 from .errors import ApiError
 from .models import Scene, SceneSound, Video
 from .storage import DirectoryStorage
@@ -36,6 +38,23 @@ def scene_ids(video: Video) -> list[tuple[int, str]]:
 def _episode(video: Video) -> dict:
     """The checked episode without the bookkeeping kept beside it."""
     return {k: v for k, v in (video.buildpc or {}).items() if k not in ("scenes", "build")}
+
+
+def scene_cues(video: Video, scene: Scene, template_id: str, storage: DirectoryStorage) -> list[float] | None:
+    """The second each phrase of the scene's narration starts, measured on its MP3 (audio_cues), for the scenes whose
+    hits follow the narration; None for the others, for a scene with no narration made from its current text, and when
+    FFmpeg is missing: the scene then keeps its equal shares."""
+    from .videos import made_voice_seconds, spoken
+
+    if template_id not in buildpc_scenes.CUED or made_voice_seconds(video, scene) is None:
+        return None
+    if not scene.voice_key or not storage.exists(scene.voice_key):
+        return None
+    try:
+        ffmpeg = find_tools().ffmpeg
+    except Exception:  # no FFmpeg on this machine: the scene is made without cues, as before
+        return None
+    return audio_cues.cues_of(ffmpeg, storage.path(scene.voice_key), spoken(video, scene), scene.voice_seconds) or None
 
 
 def _set_build(video: Video, build: dict | None) -> None:
@@ -89,7 +108,8 @@ def queue_next(db: DbSession, video: Video, me, storage: DirectoryStorage | None
         _set_build(video, {"todo": todo})
         db.commit()  # motion.request locks the video again and re-reads it: what is kept must be saved first
         try:
-            markup = buildpc_scenes.build(ids[scene_id], episode, scene.seconds)
+            cues = scene_cues(video, scene, ids[scene_id], storage)
+            markup = buildpc_scenes.build(ids[scene_id], episode, scene.seconds, cues=cues)
             motion.request(db, storage, scene_id, markup, scene.seconds, me)
         except ApiError as err:
             db.rollback()
@@ -102,15 +122,18 @@ def queue_next(db: DbSession, video: Video, me, storage: DirectoryStorage | None
     db.commit()
 
 
-def sync_sfx(db: DbSession, video: Video, scene_id: int) -> None:
+def sync_sfx(db: DbSession, video: Video, scene_id: int, storage: DirectoryStorage | None = None) -> None:
     """Puts the template's sounds on the scene, in place of the ones it had put there before; a member's own stay."""
+    from .storage import get_storage
+
     scene = db.get(Scene, scene_id)
     ids = dict(scene_ids(video))
     if scene is None or scene_id not in ids:
         return
+    cues = scene_cues(video, scene, ids[scene_id], storage or get_storage())
     for old in [sound for sound in scene.sounds if sound.origin == SFX_ORIGIN]:
         scene.sounds.remove(old)
-    for slot, (name, start) in enumerate(buildpc_scenes.sfx(ids[scene_id], _episode(video), scene.seconds)):
+    for slot, (name, start) in enumerate(buildpc_scenes.sfx(ids[scene_id], _episode(video), scene.seconds, cues)):
         scene.sounds.append(SceneSound(sound=name, start=start, volume="normal", origin=SFX_ORIGIN, slot_index=slot))
     db.commit()
 
@@ -126,7 +149,7 @@ def after_job(db: DbSession, job, storage: DirectoryStorage) -> None:
         if video is None or video.mode != "buildpc" or "build" not in (video.buildpc or {}):
             return
         if job.kind == "motion" and job.scene_id is not None:
-            sync_sfx(db, video, job.scene_id)
+            sync_sfx(db, video, job.scene_id, storage)
         queue_next(db, video, SimpleNamespace(user_id=job.created_by_id), storage)
     except IntegrityError:
         db.rollback()

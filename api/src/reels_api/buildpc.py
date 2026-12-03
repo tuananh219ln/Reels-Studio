@@ -27,6 +27,7 @@ SIDE_MARGIN = 60
 SAFE_TOP, SAFE_BOTTOM = 290, 1540  # y 15%–80% of 1920: clear of the Reels/TikTok title bar and the caption
 MAX_FEATURES = 5
 MAX_TAGS = 4
+CUE_LEAD = 0.15  # seconds a picture arrives before the word it shows (a cue from the narration's timing)
 MIN_HOLD = 0.4  # seconds a feature stays after its entrance, however short the scene is
 ROUND_TO = 10_000  # the counting price steps in tens of thousands, then lands on the exact deal price
 
@@ -209,12 +210,28 @@ def _polygon(w: float, h: float) -> str:
     return "polygon(" + ",".join(f"{_n(px)}% {_n(py)}%" for px, py in points) + ")"
 
 
-def build_features(data: dict, theme: dict, seconds: float) -> str:
+def feature_starts(count: int, seconds: float, dur: float, cues: list[float] | None) -> list[float]:
+    """The second each of `count` features begins: `cues` (the seconds the narration says each one, minus a short lead
+    so the picture arrives just before the word) when they fit the scene, else an equal share of `seconds`. The first
+    without cues begins at 0; a cue list that is the wrong length, out of order, or leaves a feature too little time is
+    ignored."""
+    equal = [round(i * seconds / count, 2) for i in range(count)]
+    if not cues or len(cues) != count:
+        return equal
+    starts = [round(max(c - CUE_LEAD, 0.0), 2) for c in cues]
+    ends = starts[1:] + [seconds]
+    if any(b - a < dur + MIN_HOLD for a, b in zip(starts, ends)):
+        return equal
+    return starts
+
+
+def build_features(data: dict, theme: dict, seconds: float, cues: list[float] | None = None) -> str:
     """The features scene: the product photo (assets/photo.jpg) in a box; each feature in turn zooms and pans to its
     area, lights it with red highlights (`mix-blend-mode: screen`, inside the zooming view so they follow the photo),
     draws a leader line to its title and shows the title and sub-title. `data`: {"features": [{"title", "sub",
     "zoom": [x, y, w, h]?, "highlight": [[x, y, w, h], ..]?}]}, rectangles in 0–1 of the photo. Each feature gets
-    an equal share of `seconds`; its entrance keeps its speed."""
+    an equal share of `seconds`, or begins at its `cues` second when the narration's timing is known; its entrance
+    keeps its speed."""
     features = data.get("features") or []
     if not 1 <= len(features) <= MAX_FEATURES:
         raise invalid(f"Hãy nhập từ 1 đến {MAX_FEATURES} tính năng")
@@ -222,6 +239,7 @@ def build_features(data: dict, theme: dict, seconds: float) -> str:
     per = seconds / len(features)
     if per < dur + MIN_HOLD:
         raise invalid("Cảnh quá ngắn cho từng đó tính năng, hãy bớt tính năng hoặc kéo dài cảnh")
+    starts = feature_starts(len(features), seconds, dur, cues)
     bx, by, bw, bh = BOX
     width = WIDTH - 2 * SIDE_MARGIN
     title_y = by + bh + 90
@@ -245,7 +263,7 @@ def build_features(data: dict, theme: dict, seconds: float) -> str:
         zoom = _rect(feature["zoom"], "Vùng zoom") if feature.get("zoom") else None
         rects = [_rect(r, "Vùng sáng") for r in feature.get("highlight") or []]
         scale, tx, ty = zoom_of(zoom)
-        t0 = round(i * per, 2)
+        t0 = starts[i]
         arrived = round(t0 + dur, 2)
         outside.append(
             f'<div class="abs ft f{i}" style="font-size:{fit_size(title, width, 96)}px">{H.escape(title)}</div>'
