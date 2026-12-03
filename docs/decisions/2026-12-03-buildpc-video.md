@@ -51,13 +51,26 @@ one worker: the counting price with glow and chips, zoom and pan on a photo, `cl
   placed at the second each motion lands (`sfx`), so there is nothing to license; the spec's sound files are not used.
 - The 41-second sample's easing and rhythm are not copied frame by frame; a person compares a rendered episode with it.
 
+## Making the scenes (fourth PR)
+
+- **No new job kind.** A video has one active job, so "Dựng cảnh" (`POST /api/buildpc/{id}/build`) chains the existing
+  jobs: the narration ("voice") when some is missing, then one "motion" job per scene. Each is queued when the one before
+  has finished well (`buildpc_jobs.after_job`, called by the worker and by a render machine's `done`).
+- **Narration first**: a scene's `seconds` follow its narration ("Tự khớp lời đọc"), and the scene's markup is written
+  for those seconds. The chain starts only when a member presses "Dựng cảnh", never when the video is made, so no TTS
+  credit is spent before the member has set the photos the scenes show.
+- The chain's state is `videos.buildpc["build"]` (`todo`, and `error` when a scene could not be made, with the reason):
+  a failure stops the chain; "Dựng cảnh" starts again from the first scene. No state is kept outside the column.
+- The template's sounds are put on each scene when its motion has finished (`SceneSound.origin = "auto_buildpc"`, owned
+  by `sync_sfx`; a member's own sounds stay).
+- The product photo is each scene's own photo (`product`, `features`, `fitfor`): the member sets it on those scenes
+  before "Dựng cảnh". An episode-level product photo is not built yet.
+
 ## Not done yet
 
-- The job that renders each scene as a "Cảnh động" after the narration (the job order), and putting `sfx` on the scenes.
-- The multi-photo atlas (box and detail photos: only one product photo for now) and the SemiBold font (labels use the
-  Black file, which has no lighter weight to pick from).
-- The form for an episode and the guide in the app.
+- The form for an episode, the "Dựng cảnh" button and the guide in the app (the next PR).
+- The multi-photo atlas and the SemiBold font. A scene whose photo is missing renders with an empty photo box.
 - Whether the render is as smooth as the sample video, whether two renders of the same input are identical, and the
   audio level (-14 LUFS): all need a person or the real pipeline.
-- Open questions for the owner: the logo file, licensed music and sound effects, the channel's exact font. The font can be
-  changed later without touching the scene code.
+- Open questions for the owner: the logo file, licensed music, the channel's exact font. The font can be changed later
+  without touching the scene code.
