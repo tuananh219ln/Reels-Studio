@@ -17,6 +17,7 @@ Xong thì app mở trang chỉnh sửa video (xem hướng dẫn "chỉnh sửa,
 
 ## Tạo tập Build PC
 Bấm **Tạo tập Build PC** (cạnh **Tạo video**) để làm video “Săn Sale Build PC”: một video đồ họa chuyển động dọc khoảng 40 giây, mỗi tập một linh kiện. Video này làm từ **dữ liệu của tập**, không có AI viết kịch bản và không tốn AI.
+0. (Tuỳ chọn) Chọn **Sản phẩm trong kho (Shopee)**: tìm một sản phẩm đã duyệt trong kho. Chọn xong thì tên sản phẩm, hãng (đoán từ chữ đầu, bạn sửa được) và **giá deal** được điền sẵn, ảnh của sản phẩm được đặt vào các cảnh có ảnh, và link affiliate nằm ở bình luận như mọi video. **Giá tham khảo** và tính năng vẫn do bạn nhập vì kho không có.
 1. Chọn **nhóm chủ đề**, nhập **số tập**, **linh kiện của tập** (ví dụ Mainboard), hãng, tên sản phẩm và phiên bản.
 2. Nhập **giá tham khảo** ở sàn khác (1 đến 3 giá), **giá deal** (phải thấp hơn giá tham khảo), dòng tiết kiệm, các thẻ của deal và chú thích.
 3. Nhập **1 đến 5 tính năng nổi bật** (tên và mô tả ngắn) và mục **Hợp với** (để trống thì bỏ cảnh này).

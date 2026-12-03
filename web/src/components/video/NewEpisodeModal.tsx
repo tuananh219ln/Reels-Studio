@@ -3,7 +3,7 @@
 import { MinusCircleOutlined, PlusOutlined } from "@ant-design/icons";
 import { Alert, App, Button, Divider, Flex, Form, Input, InputNumber, Modal, Select, Switch, Typography } from "antd";
 import { useEffect, useState } from "react";
-import { api, errorMessage, type Knowledge, type VideoDetail } from "@/lib/api";
+import { api, errorMessage, type AffiliateProduct, type Knowledge, type VideoDetail } from "@/lib/api";
 
 type Values = {
   knowledge_topic_id?: number;
@@ -28,6 +28,8 @@ type Values = {
 
 const MAX_REFERENCES = 3;
 const MAX_FEATURES = 5;
+const MAX_NAME = 40; // the longest product name an episode takes (api buildpc.check_episode)
+const MAX_BRAND = 24;
 
 /** "Tạo tập Build PC": a "Săn Sale Build PC" video is made from an episode's data (api buildpc.check_episode), not from a
  * script. The scenes and their narration are filled in and can be edited on the video page, where "Dựng cảnh" makes the
@@ -47,12 +49,35 @@ export default function NewEpisodeModal({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const series = Form.useWatch("series", form);
+  const [stock, setStock] = useState<AffiliateProduct[]>([]);
+  const [productId, setProductId] = useState<number | null>(null);
+
+  // The team's approved Shopee products, found by name as the member types.
+  function searchStock(q: string) {
+    api<{ items: AffiliateProduct[] }>(
+      `/affiliate/page?platform=shopee&status=approved&owner=all&page_size=20&q=${encodeURIComponent(q)}`,
+    )
+      .then((page) => setStock(page.items))
+      .catch((err) => message.error(errorMessage(err)));
+  }
+
+  // Taking a product fills what the stock knows: its name, a brand guessed from the first word, and its price as the
+  // deal price. The reference prices and the features are not in the stock, so they stay for the member.
+  function pickProduct(id: number | undefined) {
+    const product = stock.find((one) => one.id === id);
+    setProductId(product?.id ?? null);
+    if (!product) return;
+    const brand = form.getFieldValue("brand") || product.name.split(/\s+/)[0]?.slice(0, MAX_BRAND);
+    form.setFieldsValue({ name: product.name.slice(0, MAX_NAME).trim(), brand, price: product.price });
+  }
 
   useEffect(() => {
     if (!open) return;
     api<Knowledge>("/knowledge")
       .then((knowledge) => setTopics(knowledge.topics))
       .catch((err) => message.error(errorMessage(err)));
+    searchStock("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- searchStock only reads `message`, and runs once per opening
   }, [open, message]);
 
   async function submit(values: Values) {
@@ -80,6 +105,7 @@ export default function NewEpisodeModal({
         knowledge_topic_id: values.knowledge_topic_id,
         video_mode: "buildpc",
         episode,
+        ...(productId ? { product_id: productId } : {}),
       });
       message.success("Đã tạo video, bấm “Dựng cảnh” để dựng các cảnh");
       onDone(video);
@@ -104,6 +130,7 @@ export default function NewEpisodeModal({
       afterClose={() => {
         form.resetFields();
         setFailure(null);
+        setProductId(null);
       }}
     >
       <Form
@@ -125,6 +152,25 @@ export default function NewEpisodeModal({
             optionFilterProp="label"
             placeholder="Chọn nhóm"
             options={topics.map((topic) => ({ value: topic.id, label: topic.name }))}
+          />
+        </Form.Item>
+        <Form.Item
+          label="Sản phẩm trong kho (Shopee)"
+          extra="Chọn thì tên, giá deal và ảnh được điền sẵn, link nằm ở bình luận."
+        >
+          <Select
+            allowClear
+            showSearch
+            filterOption={false}
+            placeholder="Tìm sản phẩm đã duyệt trong kho"
+            value={productId ?? undefined}
+            onSearch={searchStock}
+            onChange={pickProduct}
+            options={stock.map((product) => ({
+              value: product.id,
+              label: `${product.name.slice(0, 70)} · ${product.price.toLocaleString("vi-VN")}đ`,
+            }))}
+            data-testid="episode-product"
           />
         </Form.Item>
         <Flex gap={12}>

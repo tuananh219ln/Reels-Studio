@@ -35,6 +35,7 @@ from . import (
     autoedit,
     brands,
     buildpc,
+    buildpc_product,
     clips,
     edit_log,
     facebook,
@@ -209,6 +210,9 @@ class NewVideoBody(BaseModel):
     # "buildpc" ("Săn Sale Build PC"): the episode's data (buildpc.check_episode); no AI script, the scenes and their
     # narration come from it. Ignored by every other mode.
     episode: dict | None = None
+    # "buildpc" only: a product of the team's stock the episode is about (buildpc_product); its link goes in the comment
+    # and its picture on the scenes that show one.
+    product_id: int | None = None
 
 
 class VideoPatchBody(BaseModel):
@@ -474,6 +478,9 @@ def start_video(
         db.flush()
         rows = db.scalars(select(Scene).where(Scene.video_id == video.id).order_by(Scene.position)).all()
         video.buildpc = {**episode, "scenes": [{"scene_id": r.id, "id": s["id"]} for r, s in zip(rows, plan)]}
+        if body.product_id is not None:
+            product = buildpc_product.load(db, body.product_id, video)
+            buildpc_product.attach(db, get_storage(), video, [(r, s["id"]) for r, s in zip(rows, plan)], product)
     elif title:
         _write_by_hand(db, video, title, scenes)
         autoedit.apply_default(db, video)
