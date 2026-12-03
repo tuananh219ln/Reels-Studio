@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
-from . import auto_approve, edit_log, motion, render_nodes, review
+from . import auto_approve, buildpc_jobs, edit_log, motion, render_nodes, review
 from .db import get_db
 from .errors import ApiError
 from .models import AppSetting, Job, RenderNode, Session, Video
@@ -239,6 +239,8 @@ def done(
     if job.kind == "render":
         review.after_render(db, job.video_id)
         auto_approve.settle(db, job.video_id)
+    if job.kind == "motion":
+        buildpc_jobs.after_job(db, job, storage)
     return {"ok": True}
 
 

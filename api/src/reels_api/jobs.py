@@ -31,6 +31,7 @@ from . import (
     auto_photos,
     autoedit,
     brands,
+    buildpc_jobs,
     config,
     facebook,
     fanpages,
@@ -273,6 +274,8 @@ def run_job(
             auto_approve.settle(db, job.video_id)
         if job.kind in ("script", "clone") or (job.kind == "learn" and _has_script(db, job)):
             _queue_photos(db, job)
+        if job.kind in ("voice", "motion"):
+            buildpc_jobs.after_job(db, job, storage)
 
 
 def _has_script(db: DbSession, job: Job) -> bool:

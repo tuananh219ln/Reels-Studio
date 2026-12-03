@@ -471,6 +471,9 @@ def start_video(
             ScriptScene(text=plan[0]["text"], voice=plan[0]["voice"]),
             [ScriptScene(text=s["text"], voice=s["voice"]) for s in plan[1:]],
         )
+        db.flush()
+        rows = db.scalars(select(Scene).where(Scene.video_id == video.id).order_by(Scene.position)).all()
+        video.buildpc = {**episode, "scenes": [{"scene_id": r.id, "id": s["id"]} for r, s in zip(rows, plan)]}
     elif title:
         _write_by_hand(db, video, title, scenes)
         autoedit.apply_default(db, video)
