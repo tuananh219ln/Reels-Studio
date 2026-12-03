@@ -439,7 +439,7 @@ def start_video(
             slot = buildpc_config.slot_for_episode(db, body.slot_id)
             if not isinstance(raw, dict):
                 raise buildpc.invalid("Hãy nhập dữ liệu của tập")
-            raw = buildpc_config.episode_of(slot, raw)
+            raw = buildpc_config.episode_of(db, slot, raw)
             body = body.model_copy(
                 update={"knowledge_topic_id": slot.config.knowledge_topic_id, "product_id": slot.product_id}
             )

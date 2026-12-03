@@ -20,4 +20,6 @@ Mọi người đều xem được cấu hình, chỉ người tạo mới sửa
 ## Tạo tập
 Bấm **Tạo tập N** ở dòng đã chọn sản phẩm. Hộp thoại đã có sẵn số tập, linh kiện, sản phẩm, giá deal (giá trong kho) và giá tham khảo; vị trí trong series (N/8) tự tính. Bạn nhập dòng tiết kiệm, tính năng nổi bật và mục “Hợp với”. Xong thì app tạo video “Săn Sale Build PC”, đặt ảnh sản phẩm vào các cảnh có ảnh và gắn link affiliate vào bình luận. Dòng đó đổi thành **Mở video**.
 
+Các cảnh **danh sách linh kiện** và **tiến độ** lấy dữ liệu từ cấu hình: bảng 8 ô mở khoá dần theo giá deal của các tập đã làm, thanh **đã chi / ngân sách** và số tiền **còn lại** tự tính, không phải nhập tay. Tập cuối (món thứ 8) kết bằng cảnh **tổng kết cả bộ**: giá từng món, tổng giá săn, tổng giá mua lẻ (cộng các giá tham khảo, nên hãy nhập giá tham khảo cho đủ 8 ô) và số tiền tiết kiệm.
+
 Mỗi món có một tập. Muốn làm lại, xoá video của nó rồi bấm **Tạo tập** lần nữa.
