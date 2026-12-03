@@ -165,3 +165,104 @@ def test_each_feature_gets_an_equal_share_of_the_scene():
 )
 def test_bad_features_are_refused_with_what_to_change(data, seconds, message):
     assert message in refused(buildpc.build_features, data, seconds)
+
+
+EPISODE = {
+    "episode": 1,
+    "part": "mainboard",
+    "product": {"brand": "asus", "name": "b760m-plus", "variant": "wifi d4"},
+    "reference_prices": [3_400_000, 3_550_000, 3_700_000],
+    "deal": {"price": 2_700_000, "saving_text": "700.000 – 1.000.000đ", "tags": ["HÀNG MỚI"], "note": ""},
+    "features": FEATURES["features"],
+    "fit_for": ["Build PC mới", "Nâng cấp main"],
+    "warning": "Kiểm tra CPU và RAM tương thích",
+}
+SERIES = {"total": 8, "done": 0, "next": ["cpu?", "ram?"]}
+
+
+@pytest.mark.parametrize(
+    ("price", "said"),
+    [
+        (2_700_000, "hai triệu bảy"),
+        (3_000_000, "ba triệu"),
+        (12_000_000, "12 triệu"),
+        (3_450_000, "ba triệu 450 nghìn"),
+        (700_000, "700 nghìn"),
+    ],
+)
+def test_a_price_is_said_the_way_a_narrator_says_it(price, said):
+    assert buildpc.spoken_price(price) == said
+
+
+def test_an_episode_is_trimmed_and_upper_cased():
+    episode = buildpc.check_episode(EPISODE)
+    assert episode["part"] == "MAINBOARD" and episode["product"]["variant"] == "WIFI D4"
+    assert episode["fit_for"] == ["BUILD PC MỚI", "NÂNG CẤP MAIN"]
+    assert episode["features"][0]["zoom"] == [0.5, 0.05, 0.45, 0.6]
+    assert "series" not in episode  # standalone unless it says it belongs to a series
+
+
+def test_an_episode_may_belong_to_a_series():
+    episode = buildpc.check_episode({**EPISODE, "series": SERIES})
+    assert episode["series"] == {"total": 8, "done": 0, "next": ["CPU?", "RAM?"]}
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"episode": 0}, "Số tập"),
+        ({"episode": True}, "Số tập"),
+        ({"theme": "nope"}, "theme"),
+        ({"part": ""}, "tên linh kiện"),
+        ({"reference_prices": []}, "giá tham khảo"),
+        ({"reference_prices": [1, 2, 3, 4]}, "giá tham khảo"),
+        ({"deal": {**EPISODE["deal"], "price": 3_800_000}}, "thấp hơn"),
+        ({"features": []}, "tính năng"),
+        ({"features": [{"title": "a", "sub": "b", "zoom": [2, 0, 1, 1]}]}, "nằm trong ảnh"),
+        ({"series": {"total": 8, "done": 8}}, "Series"),
+    ],
+)
+def test_a_bad_episode_is_refused_with_what_to_change(change, message):
+    with pytest.raises(ApiError) as caught:
+        buildpc.check_episode({**EPISODE, **change})
+    assert caught.value.status == 422 and message in caught.value.message
+
+
+def test_an_episode_that_is_not_an_object_is_refused():
+    with pytest.raises(ApiError):
+        buildpc.check_episode(None)
+
+
+def test_a_standalone_episode_leaves_out_the_series_only_scenes():
+    ids = [s["id"] for s in buildpc.scene_plan(buildpc.check_episode(EPISODE))]
+    assert ids == ["intro", "question", "title", "product", "refprice", "deal", "features", "fitfor"]
+
+
+def test_a_series_episode_has_all_ten_scenes_in_order():
+    ids = [s["id"] for s in buildpc.scene_plan(buildpc.check_episode({**EPISODE, "series": SERIES}))]
+    assert ids == [
+        "intro",
+        "question",
+        "parts",
+        "title",
+        "product",
+        "refprice",
+        "deal",
+        "features",
+        "fitfor",
+        "progress",
+    ]
+
+
+def test_the_narration_is_filled_from_the_episode():
+    plan = {s["id"]: s for s in buildpc.scene_plan(buildpc.check_episode({**EPISODE, "series": SERIES}))}
+    assert plan["deal"]["voice"] == "Nhưng mình săn được giá chỉ hai triệu bảy."
+    assert plan["deal"]["text"] == "2.700.000đ"
+    assert "ba triệu bốn" in plan["refprice"]["voice"] and "ba triệu bảy" in plan["refprice"]["voice"]
+    assert plan["title"]["text"] == "SĂN SALE BUILD PC · TẬP 01"
+    assert plan["progress"]["text"] == "TIẾN ĐỘ 1/8"
+    assert all(s["text"] and s["voice"] for s in plan.values())
+
+
+def test_the_default_topic_names_the_episode_and_the_part():
+    assert buildpc.default_topic(buildpc.check_episode(EPISODE)) == "Săn Sale Build PC tập 01: Mainboard"

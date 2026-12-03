@@ -499,6 +499,8 @@ class Video(Base):
     # Switching keeps every photo, clip and layer, so switching back loses nothing. "upload" is a finished MP4 sent in
     # whole: no scenes, never rendered (videos.UPLOAD).
     mode: Mapped[str] = mapped_column(String(16), default="slides", server_default="slides")
+    # "Săn Sale Build PC" (mode "buildpc", buildpc.py): the episode's checked data; null for every other video.
+    buildpc: Mapped[dict | None] = mapped_column(JSONB)
     # "Loại nội dung": what kind of content a member says it is (Hướng dẫn, Mẹo nhanh...), free text; "" for none.
     content_type: Mapped[str] = mapped_column(String(40), default="", server_default="")
     variant_of_id: Mapped[int | None] = mapped_column(ForeignKey("videos.id", ondelete="SET NULL"))

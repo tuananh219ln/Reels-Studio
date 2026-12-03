@@ -30,11 +30,22 @@ one worker: the counting price with glow and chips, zoom and pan on a photo, `cl
 `mix-blend-mode: screen`, and a self-drawing leader line all render correctly, in Vietnamese, at 1080×1920 and 30 fps.
 8 seconds of video took 16.7 seconds to render, far inside a job's 10 minutes. Playwright is therefore not needed.
 
+## Wiring (second PR)
+
+- An episode is stored on the video: `videos.buildpc` (JSONB, migration 0159), checked by `buildpc.check_episode`;
+  null for every other video.
+- `buildpc` is in `videos.MODES` but **chosen per video** (`POST /api/videos` with `video_mode: "buildpc"` and `episode`),
+  never by a group's "Kiểu video" (`GROUP_VIDEO_MODES` leaves it out) and never switched to or from (409). MCP and the
+  competitor clone only accept "slides" and "single", so they cannot make one.
+- `start_video` branches in one place: no Claude call and no job; the scenes and their narration are filled from the
+  episode (`buildpc.scene_plan`) and members edit them. A standalone episode has 8 scenes; the series-only scenes
+  ("parts", "progress") appear only when the episode has a `series`.
+
 ## Not done yet
 
-- Scenes 1–6, 9 and 10, the multi-photo atlas, the Be Vietnam Pro SemiBold font and the template's own sound table.
-- The episode's storage (a JSONB column on `videos`), the form, `buildpc` in `videos.MODES` and the branch in
-  `start_video`, the job order (narration first, then the motion scenes) and the guide in the app.
+- The scenes are text scenes for now: the motion markup of scenes 1–6, 9 and 10, and the job that renders each scene as a
+  "Cảnh động" after the narration (the job order), the multi-photo atlas, the SemiBold font and the sound table.
+- The form for an episode and the guide in the app.
 - Whether the render is as smooth as the sample video, whether two renders of the same input are identical, and the
   audio level (-14 LUFS): all need a person or the real pipeline.
 - Open questions for the owner: the logo file, licensed music and sound effects, the channel's exact font. The font can be
