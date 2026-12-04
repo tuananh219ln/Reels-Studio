@@ -38,6 +38,8 @@ From the team's spec "Đặc tả bố cục, chuyển động, hình ảnh và 
   titles, the model, the brand watermark) are drawn in it at weight 400 (Bungee has one; 900 would only be smeared), and
   `fit_size` measures in the font the text is drawn in, so a line never overflows. The motion page loads both fonts.
 
+- **Only the scenes that show the product's photo count as needing one** (`buildpc_scenes.NEEDS_PHOTO`: product, features, fitfor): `buildpc_state.photo_scene_ids` tells the page, whose "Ảnh" step and "Lấy ảnh Google" button then ignore the graphic-only scenes.
+
 ## Not done
 
 - The rest of the spec: short scenes (1.5–2.5 s), its name typed in letter by letter, word-timed events from the voice

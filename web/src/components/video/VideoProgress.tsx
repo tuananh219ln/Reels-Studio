@@ -41,7 +41,10 @@ export function When({ iso, now }: { iso: string; now: number }) {
 function steps(video: VideoDetail, now: number): Step[] {
   const when = (iso: string) => <When iso={iso} now={now} />;
   const scenes = [...(video.title_scene ? [video.title_scene] : []), ...video.scenes];
-  const withMedia = scenes.filter((scene) => scene.has_image || scene.video).length;
+  // A Build PC video's graphics need no picture: only the scenes that show the product's photo are counted.
+  const photoIds = video.buildpc?.photo_scene_ids;
+  const needing = photoIds ? scenes.filter((scene) => photoIds.includes(scene.id)) : scenes;
+  const withMedia = needing.filter((scene) => scene.has_image || scene.video).length;
   const job = video.active_job;
 
   const script: Step = video.has_script
@@ -53,8 +56,8 @@ function steps(video: VideoDetail, now: number): Step[] {
   const media: Step = {
     key: "media",
     label: "Ảnh",
-    state: !video.has_script ? "todo" : withMedia === scenes.length ? "done" : "warn",
-    detail: video.has_script ? `${withMedia}/${scenes.length} cảnh` : "—",
+    state: !video.has_script ? "todo" : withMedia === needing.length ? "done" : "warn",
+    detail: video.has_script ? `${withMedia}/${needing.length} cảnh` : "—",
   };
 
   const mp4 = video.mp4;

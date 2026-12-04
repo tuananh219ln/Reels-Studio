@@ -290,7 +290,14 @@ def test_the_page_state_of_an_episode_video():
         return SimpleNamespace(mode="buildpc", buildpc={"episode": 3, "part": "CPU", **extra})
 
     assert buildpc_state(SimpleNamespace(mode="slides", buildpc=None)) is None
-    assert buildpc_state(video()) == {"episode": 3, "part": "CPU", "building": False, "left": 0, "error": None}
+    assert buildpc_state(video()) == {
+        "episode": 3,
+        "part": "CPU",
+        "building": False,
+        "left": 0,
+        "error": None,
+        "photo_scene_ids": [],  # no scene yet shows a photo
+    }
     running = buildpc_state(video(build={"todo": [4, 5]}))
     assert running["building"] is True and running["left"] == 2
     stopped = buildpc_state(video(build={"todo": [5], "error": "features: quá ngắn"}))

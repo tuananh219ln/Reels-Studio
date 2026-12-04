@@ -1879,9 +1879,13 @@ def buildpc_state(video: Video) -> dict | None:
     whether its scenes are being made, how many are left, and the reason one stopped the chain; None for any other video."""
     if video.mode != EPISODE_MODE or not video.buildpc:
         return None
+    from .buildpc_scenes import NEEDS_PHOTO
+
     build = video.buildpc.get("build")
     error = build.get("error") if build else None
     return {
+        # The scenes that show the product's photo; the others are graphics with no picture to find.
+        "photo_scene_ids": [s["scene_id"] for s in video.buildpc.get("scenes") or [] if s["id"] in NEEDS_PHOTO],
         "episode": video.buildpc.get("episode"),
         "part": video.buildpc.get("part"),
         "building": build is not None and not error,

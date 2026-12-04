@@ -214,3 +214,16 @@ def test_the_size_of_a_display_text_is_measured_in_the_font_it_is_drawn_in():
     assert size(buildpc_scenes.build("question", EP, 4.0)) == buildpc.fit_size("MUA CẢ BỘ?", wide, 130, font="bungee")
     red = buildpc_scenes.build("question", {**EP, "theme": "red-hud"}, 4.0)
     assert size(red) == buildpc.fit_size("MUA CẢ BỘ?", wide, 130, font="be_vietnam")
+
+
+def test_the_page_is_told_which_scenes_of_a_build_pc_video_need_a_photo():
+    from types import SimpleNamespace
+
+    from reels_api import videos
+
+    scenes = [{"scene_id": 10 + i, "id": scene_id} for i, scene_id in enumerate(IDS)]
+    video = SimpleNamespace(mode="buildpc", buildpc={"episode": 1, "part": "MAINBOARD", "scenes": scenes})
+    state = videos.buildpc_state(video)
+    needing = {s["id"] for s in scenes if s["scene_id"] in state["photo_scene_ids"]}
+    assert needing == set(buildpc_scenes.NEEDS_PHOTO)  # the graphic-only scenes (price, board, intro...) need no photo
+    assert videos.buildpc_state(SimpleNamespace(mode="slides", buildpc=None)) is None
