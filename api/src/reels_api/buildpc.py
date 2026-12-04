@@ -16,6 +16,7 @@ import copy
 import functools
 import html as H
 import json
+import math
 from contextlib import contextmanager
 from functools import cache, lru_cache
 from pathlib import Path
@@ -92,6 +93,24 @@ def _grain() -> str:
     return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
 
 
+def _display_shadow(theme: dict) -> str:
+    """The text-shadow of a theme's big texts: a ring of hard shadows for the outline and a soft glow around it (the "Neon
+    game" look of PC Shopee's text, pc_text.py: a dark outline, a cyan glow); "none" for a theme without them."""
+    outline, neon = theme["styles"].get("outline"), theme["styles"].get("neon")
+    if not outline and not neon:
+        return "none"
+    shadows = []
+    if outline:
+        width = outline["width"]
+        shadows += [
+            f"{round(width * math.cos(k * math.pi / 8))}px {round(width * math.sin(k * math.pi / 8))}px 0 {outline['color']}"
+            for k in range(16)
+        ]
+    if neon:
+        shadows.append(f"0 0 {neon['blur']}px rgba({neon['rgb']},{neon['opacity']:g})".replace("0.", "."))
+    return ",".join(shadows)
+
+
 def theme_css(theme: dict) -> str:
     """The theme's colours as CSS variables, the classes every scene shares, and the four background layers (grid, floor
     glow, vignette, grain) that sit under every scene (docs/ux-guidelines.md, "Build PC")."""
@@ -101,6 +120,7 @@ def theme_css(theme: dict) -> str:
     stack = f'"{display}",' + ('"Be Vietnam Pro",' if display != "Be Vietnam Pro" else "") + "sans-serif"
     # Bungee has one weight: asking it for 900 would only smear it, so its display text is drawn at 400.
     variables += f"--display:{stack};--dw:{400 if display == 'Bungee' else 900};"
+    variables += f"--key:{theme['colors'].get('key', theme['colors']['accent'])};--dtext:{_display_shadow(theme)};"
     line = "rgba(255,255,255,.06)"
     return (
         f".bp{{{variables}--glow:0 0 {glow['blur']}px rgba(148,241,196,{glow['opacity']});position:absolute;inset:0;"
@@ -359,7 +379,7 @@ def build_features(data: dict, theme: dict, seconds: float, cues: list[float] | 
         "#bpfeatures .photo{left:0;top:0;width:100%;height:100%;background:url(assets/photo.jpg) center/cover}"
         "#bpfeatures .hl{background:var(--accent);mix-blend-mode:screen;opacity:0}"
         f"#bpfeatures .line{{left:0;top:0;width:{WIDTH}px;height:{HEIGHT}px;opacity:0}}"
-        f"#bpfeatures .ft{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y}px;text-align:center;font-family:var(--display);font-weight:var(--dw);"
+        f"#bpfeatures .ft{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y}px;text-align:center;font-family:var(--display);font-weight:var(--dw);text-shadow:var(--dtext);"
         "color:var(--text);opacity:0}"
         f"#bpfeatures .fs{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y + 130}px;text-align:center;font-size:30px;"
         "opacity:0}"

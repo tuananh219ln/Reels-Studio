@@ -2057,7 +2057,8 @@ dimmed (40%) with a padlock, the part this episode hunts has an accent border th
 has a green border, its deal price and a SALE flag. The palette of the orange theme is `accent` #FF7A1A, `positive` #2BF5A0 (the
 deal), `warn` #FFC93C, `muted` #8A8F98 and `card` #121318. `red-hud` keeps its own colours.
 
-The big texts of the orange theme (prices, titles, the model, the brand watermark) are set in Bungee at weight 400; labels, chips
+The big texts of the orange theme (prices, titles, the model, the brand watermark) are set in Bungee at weight 400, in PC Shopee's "Neon game"
+look: white, a dark outline, a cyan glow, and mint `#5EF2D0` for a marked word ([decision](decisions/2026-12-04-buildpc-neon-text.md)); labels, chips
 and tile names stay in Be Vietnam Pro. A Build PC scene draws no second on-screen text over its own graphic.
 
 The reference-price scene stacks the prices as cards that slide up one after another and then strikes through the stack with

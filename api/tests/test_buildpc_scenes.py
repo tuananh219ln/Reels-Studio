@@ -236,3 +236,18 @@ def test_the_reference_prices_are_cards_that_stack_up_and_are_then_struck_throug
     assert markup.count('class="abs strike"') == 1  # one line across the stack, drawn once the cards are in
     assert 'tl.from("#bprefprice .pcard,#bprefprice .pr"' in markup and 'tl.fromTo("#bprefprice .strike"' in markup
     assert motion.check_markup(markup) == markup.strip() and markup == buildpc_scenes.build("refprice", EP, 4.0)
+
+
+def test_the_orange_theme_sets_its_big_text_in_the_neon_game_look():
+    orange = buildpc.theme_css(buildpc.load_theme("orange-hud"))
+    red = buildpc.theme_css(buildpc.load_theme("red-hud"))
+    # White Bungee with a dark outline (a ring of hard shadows) and a cyan glow; the marked words are mint, as in "Neon game".
+    assert (
+        "--key:#5EF2D0" in orange and "--dtext:" in orange and "#0B1E2B" in orange and "rgba(63,224,255,.55)" in orange
+    )
+    assert (
+        "--dtext:none" in red and "--key:#FF243E" in red
+    )  # red-hud keeps its look: no outline, the accent marks words
+    title = buildpc_scenes.build("title", EP, 4.0)
+    assert "color:var(--key)" in title and "text-shadow:var(--dtext)" in title  # "SĂN SALE" is a marked word
+    assert "color:var(--accent)" not in re.findall(r'class="abs big[^>]*>', title)[0]  # no big text is orange any more
