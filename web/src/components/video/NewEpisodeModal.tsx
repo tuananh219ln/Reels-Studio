@@ -75,7 +75,7 @@ export default function NewEpisodeModal({
   const findStock = useCallback(
     (topic: number, q: string) =>
       api<{ items: AffiliateProduct[] }>(
-        `/affiliate/page?topic_id=${topic}&platform=shopee&status=approved&owner=all&page_size=20&q=${encodeURIComponent(q)}`,
+        `/affiliate-products/page?topic_id=${topic}&platform=shopee&status=approved&owner=all&page_size=20&q=${encodeURIComponent(q)}`,
       ).then((page) => page.items),
     [],
   );

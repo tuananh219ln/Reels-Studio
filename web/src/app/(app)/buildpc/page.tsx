@@ -79,7 +79,7 @@ export default function BuildpcPage() {
   useEffect(() => {
     if (!topic) return;
     api<{ items: AffiliateProduct[] }>(
-      `/affiliate/page?topic_id=${topic}&platform=shopee&status=approved&owner=all&page_size=100`,
+      `/affiliate-products/page?topic_id=${topic}&platform=shopee&status=approved&owner=all&page_size=100`,
     )
       .then((page) => setStock(page.items))
       .catch((err) => message.error(errorMessage(err)));
