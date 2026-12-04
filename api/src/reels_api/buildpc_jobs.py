@@ -15,6 +15,7 @@ when no chain runs. A failed job does not call `after_job`, so a failure stops t
 import logging
 from types import SimpleNamespace
 
+from PIL import Image
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
@@ -89,6 +90,26 @@ def start(db: DbSession, video: Video, me) -> None:
         queue_next(db, video, me)
 
 
+def photo_info(scene: Scene, storage: DirectoryStorage) -> tuple[str, bool]:
+    """How the render will show the scene's photo: the file name it gives it (assets/photo.<the file's own extension>, as
+    motion.request copies the scene's photo or keeps the one of the last build) and whether it is a cut-out (a picture with
+    transparency), so the scene can name the file and light a cut-out's edge. No photo yet: the default name."""
+    key = (
+        scene.image_key
+        if scene.image_key and storage.exists(scene.image_key)
+        else (scene.motion or {}).get("photo_key")
+    )
+    if not key or not storage.exists(key):
+        return "photo.jpg", False
+    name = "photo." + key.rsplit(".", 1)[-1].lower()
+    try:
+        with Image.open(storage.path(key)) as picture:
+            alpha = picture.convert("RGBA").getchannel("A").getextrema()[0] < 255
+    except OSError:
+        alpha = False
+    return name, alpha
+
+
 def queue_next(db: DbSession, video: Video, me, storage: DirectoryStorage | None = None) -> None:
     """Queue the motion job of the next scene in the chain; at the end of the chain, drop its state. Stops with the
     reason kept in `build.error` when the scene cannot be made."""
@@ -109,7 +130,8 @@ def queue_next(db: DbSession, video: Video, me, storage: DirectoryStorage | None
         db.commit()  # motion.request locks the video again and re-reads it: what is kept must be saved first
         try:
             cues = scene_cues(video, scene, ids[scene_id], storage)
-            markup = buildpc_scenes.build(ids[scene_id], episode, scene.seconds, cues=cues)
+            photo, cutout = photo_info(scene, storage)
+            markup = buildpc_scenes.build(ids[scene_id], episode, scene.seconds, cues=cues, photo=photo, cutout=cutout)
             motion.request(db, storage, scene_id, markup, scene.seconds, me)
         except ApiError as err:
             db.rollback()

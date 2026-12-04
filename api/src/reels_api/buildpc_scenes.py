@@ -590,17 +590,39 @@ BUILDERS = {
 CUED = ("features",)  # the scenes whose hits follow the narration's phrases (audio_cues) when they are known
 
 
+def _rgba(color: str, alpha: float) -> str:
+    """ "#FF7A1A" -> "rgba(255,122,26,.35)"."""
+    r, g, b = (int(color[i : i + 2], 16) for i in (1, 3, 5))
+    return f"rgba({r},{g},{b},{alpha:g})".replace("0.", ".")
+
+
 def build(
-    scene_id: str, episode: dict, seconds: float, theme: dict | None = None, cues: list[float] | None = None
+    scene_id: str,
+    episode: dict,
+    seconds: float,
+    theme: dict | None = None,
+    cues: list[float] | None = None,
+    photo: str = "photo.jpg",
+    cutout: bool = False,
 ) -> str:
     """The markup of scene `scene_id` of the checked `episode` lasting `seconds`. `cues`: the second each phrase of the
-    scene's narration starts, for the scenes in `CUED`."""
+    scene's narration starts, for the scenes in `CUED`. `photo`: the file name the render gives the scene's photo
+    (assets/photo.<its own extension>, so a pasted PNG is photo.png). `cutout`: the photo is a transparent cut-out, so the
+    product gets a rim light in the accent colour (a photo with its own background would only glow as a box)."""
     if scene_id not in BUILDERS:
         raise buildpc.invalid(f"Không có cảnh “{scene_id}”")
     theme = theme or buildpc.load_theme(episode["theme"])
-    if scene_id in CUED:
-        return BUILDERS[scene_id](episode, theme, seconds, cues)
-    return BUILDERS[scene_id](episode, theme, seconds)
+    markup = (
+        BUILDERS[scene_id](episode, theme, seconds, cues)
+        if scene_id in CUED
+        else BUILDERS[scene_id](episode, theme, seconds)
+    )
+    markup = markup.replace("url(assets/photo.jpg)", f"url(assets/{photo})")
+    if cutout and scene_id == "product":
+        rim = f"#bp{scene_id}.rim .ph{{filter:drop-shadow(0 0 40px {_rgba(theme['colors']['accent'], 0.35)})}}"
+        markup = markup.replace(f'class="bp" id="bp{scene_id}"', f'class="bp rim" id="bp{scene_id}"', 1)
+        markup = markup.replace("</style>", rim + "</style>", 1)
+    return markup
 
 
 # --- The template's sounds (the sound effects are FFmpeg's own presets, so nothing is licensed) ---

@@ -2059,8 +2059,8 @@ deal), `warn` #FFC93C, `muted` #8A8F98 and `card` #121318. `red-hud` keeps its o
 
 The product scene stands the product on a hologram base (two rings, the outer dashed, turning against each other at 20° a
 second, tipped flat to a 520×90 ellipse under it), floats it 6 px every 3.5 seconds, sways it 2.5° and puts the brand name
-behind it, 260 px at 6%, drifting sideways.
+behind it, 260 px at 6%, drifting sideways. A product photo that is a transparent PNG also gets a rim light (40 px, accent at 35%).
 
-Not done yet (the rest of the spec): scenes of 1.5–2.5 seconds, the product's rim light and its name typed in letter by letter, cut-out photos,
+Not done yet (the rest of the spec): scenes of 1.5–2.5 seconds, its name typed in letter by letter,
 chart-style scene transitions with sounds, word-timed events from the voice, CRF 18. A person has to watch a rendered sample
 against this page before the look counts as done.

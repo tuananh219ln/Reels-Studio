@@ -25,9 +25,15 @@ From the team's spec "Đặc tả bố cục, chuyển động, hình ảnh và 
   tween would rewrite the transform and lose the tilt), the product floats 6 px and sways 2.5°, the brand is a faint
   watermark behind it. The photos are not cut out yet, so the base is partly hidden behind a photo's own background.
 
+- **Photos are cut out by the member, not by the app**: the member finds a transparent PNG (Google) and pastes it, so `rembg` is not
+  added to the worker. A scene shows its photo under the name the render gives the file (`assets/photo.<its extension>`:
+  `buildpc_jobs.photo_info`, passed to `buildpc_scenes.build`). Until now the markup said `assets/photo.jpg` whatever the
+  file was, so a pasted PNG never showed. A picture with real transparency also gives the product scene a rim light
+  (`drop-shadow` of 40 px, accent at 35%); a photo with its own background does not, as it would only glow as a box.
+
 ## Not done
 
-- The rest of the spec: short scenes (1.5–2.5 s), the product's rim light (it needs a cut-out), its name typed in letter by letter, `rembg` cut-outs, word-timed events from the voice
+- The rest of the spec: short scenes (1.5–2.5 s), its name typed in letter by letter, word-timed events from the voice
   (Whisper, dropped by the 2026-12-03 decision), CRF 18, scene transitions with sounds. Each needs its own decision.
 - A person has to watch a rendered episode against [ux-guidelines](../ux-guidelines.md). Only still frames of the board scenes
   were looked at here (headless Chrome, no GSAP), never the motion or a rendered MP4.

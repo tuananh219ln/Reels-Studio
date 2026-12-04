@@ -125,3 +125,48 @@ def test_the_sounds_are_real_presets_inside_the_scene(scene_id):
 def test_each_feature_has_its_own_click():
     clicks = buildpc_scenes.sfx("features", EP, 5.0)
     assert len(clicks) == len(EP["features"]) and clicks[0][1] < clicks[1][1]
+
+
+# --- The photo the scenes show: its own file name, and a rim light when it is cut out ---
+
+
+def _photo_scene(tmp_path, name, mode):
+    """A scene whose photo is the file `name` (of colour `mode`) in a fresh storage folder."""
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    from reels_api.storage import DirectoryStorage
+
+    (tmp_path / "v1").mkdir(parents=True)
+    Image.new(mode, (40, 40), (255, 0, 0, 0) if mode == "RGBA" else (255, 0, 0)).save(tmp_path / "v1" / name)
+    return DirectoryStorage(tmp_path), SimpleNamespace(image_key=f"v1/{name}", motion=None)
+
+
+@pytest.mark.parametrize("scene_id", buildpc_scenes.NEEDS_PHOTO)
+def test_a_scene_shows_the_photo_under_the_name_the_render_gives_it(scene_id):
+    # The render copies the scene's photo as assets/photo.<its own extension>, so a pasted PNG is assets/photo.png.
+    assert "url(assets/photo.jpg)" in buildpc_scenes.build(scene_id, EP, 4.0)
+    markup = buildpc_scenes.build(scene_id, EP, 4.0, photo="photo.png")
+    assert "url(assets/photo.png)" in markup and "photo.jpg" not in markup
+    assert motion.check_markup(markup) == markup.strip()
+
+
+def test_the_photo_of_a_scene_is_named_after_its_file_and_a_transparent_one_is_a_cut_out(tmp_path):
+    from reels_api import buildpc_jobs
+
+    storage, scene = _photo_scene(tmp_path / "a", "cut.png", "RGBA")
+    assert buildpc_jobs.photo_info(scene, storage) == ("photo.png", True)  # transparent: a cut-out
+    storage, scene = _photo_scene(tmp_path / "b", "flat.png", "RGB")
+    assert buildpc_jobs.photo_info(scene, storage) == ("photo.png", False)  # a PNG without transparency is no cut-out
+    storage, scene = _photo_scene(tmp_path / "c", "shot.jpg", "RGB")
+    assert buildpc_jobs.photo_info(scene, storage) == ("photo.jpg", False)
+    scene.image_key = None  # no photo yet: the scenes keep their default name
+    assert buildpc_jobs.photo_info(scene, storage) == ("photo.jpg", False)
+
+
+def test_only_a_cut_out_product_gets_the_rim_light():
+    plain = buildpc_scenes.build("product", EP, 4.0)
+    cut = buildpc_scenes.build("product", EP, 4.0, photo="photo.png", cutout=True)
+    assert 'class="bp rim"' in cut and ".rim .ph{filter:drop-shadow(0 0 40px rgba(255,122,26,.35))}" in cut
+    assert 'class="bp rim"' not in plain and "drop-shadow(0 0 40px" not in plain
