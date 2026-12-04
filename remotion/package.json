@@ -1,0 +1,12 @@
+{
+  "name": "reels-remotion",
+  "private": true,
+  "description": "Remotion, kept for motion-graphics scenes; not wired into the render pipeline yet.",
+  "dependencies": {
+    "@remotion/bundler": "4.0.548",
+    "@remotion/cli": "4.0.548",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.548"
+  }
+}
