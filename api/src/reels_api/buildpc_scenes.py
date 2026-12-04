@@ -54,7 +54,8 @@ def _label(text: str, top: int, size: int = 28, extra: str = "") -> str:
 
 def _big(text: str, top: int, biggest: int, color: str = "var(--text)", cls: str = "", glow: bool = False) -> str:
     size = fit_size(text, WIDE, biggest)
-    shadow = "text-shadow:var(--glow);" if glow else ""
+    shadow = "text-shadow:var(--glow);" if glow else "text-shadow:var(--dtext);"
+    color = "var(--key)" if color == "var(--accent)" else color  # a marked word: the theme's key colour
     return (
         f'<div class="abs big {cls}" style="left:{SIDE_MARGIN}px;width:{WIDE}px;top:{top}px;text-align:center;'
         f'font-family:var(--display);font-weight:var(--dw);font-size:{size}px;line-height:1.1;color:{color};{shadow}">{H.escape(text)}</div>'

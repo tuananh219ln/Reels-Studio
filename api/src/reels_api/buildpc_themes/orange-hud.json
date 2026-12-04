@@ -10,9 +10,21 @@
     "positiveGlow": "#8CF9CC",
     "text": "#FFFFFF",
     "card": "#121318",
-    "cardBorder": "rgba(255,255,255,.08)"
+    "cardBorder": "rgba(255,255,255,.08)",
+    "key": "#5EF2D0"
   },
   "fonts": {
     "display": "Bungee"
+  },
+  "styles": {
+    "outline": {
+      "color": "#0B1E2B",
+      "width": 4
+    },
+    "neon": {
+      "rgb": "63,224,255",
+      "opacity": 0.55,
+      "blur": 14
+    }
   }
 }
