@@ -274,7 +274,7 @@ const Digit: React.FC<{target: number; stopAt: number; w: number; h: number}> = 
   );
 };
 
-const SavingsAndStamp: React.FC<{ep: Ep; top: number}> = ({ep, top}) => {
+const SavingsAndStamp: React.FC<{ep: Ep; top: number; xpStart?: number; xpRise?: number}> = ({ep, top, xpStart, xpRise = 6}) => {
   const t = useT();
   const f = useCurrentFrame();
   const saved = ep.oldPrice - ep.dealPrice;
@@ -291,7 +291,7 @@ const SavingsAndStamp: React.FC<{ep: Ep; top: number}> = ({ep, top}) => {
         </div>
       </div>
       {xp >= 0 && xp < 40 && (
-        <div style={{position: 'absolute', right: 130, top: top - 130 - xp * 6, fontFamily: HF, fontWeight: 900, fontSize: hk(70), color: t.highlight, opacity: interpolate(xp, [0, 5, 30, 40], [0, 1, 1, 0]), textShadow: `0 0 20px ${t.highlight}`}}>+{Math.round(saved / 1000)}K</div>
+        <div style={{position: 'absolute', right: 130, top: (xpStart ?? top - 130) - xp * xpRise, fontFamily: HF, fontWeight: 900, fontSize: hk(70), color: t.highlight, opacity: interpolate(xp, [0, 5, 30, 40], [0, 1, 1, 0]), textShadow: `0 0 20px ${t.highlight}`}}>+{Math.round(saved / 1000)}K</div>
       )}
       <div style={{position: 'absolute', top: top + 160, width: '100%', display: 'flex', justifyContent: 'center'}}>
         <Pop at={92} from={3}>
@@ -501,7 +501,7 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
         <AbsoluteFill style={{transform: `translate(${s.x}px, ${s.y}px) scale(${zoom})`, filter: fx.chroma ? chroma(f, IMPACTS) : 'none'}}>
           <Sequence from={0} durationInFrames={77}>{V.hook === 'slam' ? <HookSlam ep={ep} /> : V.hook === 'slide' ? <HookSlide ep={ep} /> : V.hook === 'scramble' ? <HookScramble ep={ep} t={theme} fx={fx} /> : <HookDepth ep={ep} t={theme} fx={fx} />}</Sequence>
           <Sequence from={77} durationInFrames={103}>{V.product === 'tilt' ? <ProductTilt ep={ep} /> : V.product === 'specs' ? <ProductSpecs ep={ep} /> : V.product === 'orbit' ? <ProductOrbit ep={ep} t={theme} fx={fx} /> : <ProductBlueprint ep={ep} t={theme} fx={fx} />}</Sequence>
-          <Sequence from={180} durationInFrames={120}>{V.price === 'slot' ? <PriceSlot ep={ep} /> : V.price === 'bars' ? <PriceBars ep={ep} /> : <PriceTag ep={ep} t={theme} fx={fx} after={<SavingsAndStamp ep={ep} top={1070} />} />}</Sequence>
+          <Sequence from={180} durationInFrames={120}>{V.price === 'slot' ? <PriceSlot ep={ep} /> : V.price === 'bars' ? <PriceBars ep={ep} /> : <PriceTag ep={ep} t={theme} fx={fx} after={<SavingsAndStamp ep={ep} top={1070} xpStart={985} xpRise={1.2} />} />}</Sequence>
           <Sequence from={300} durationInFrames={150}><Progress ep={ep} /></Sequence>
         </AbsoluteFill>
         <Captions caps={ep.captions} />
