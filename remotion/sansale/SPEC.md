@@ -18,7 +18,7 @@ Tài liệu mô tả toàn bộ khuôn video: cài đặt, cấu trúc, dữ li�
 | Kích thước | 1080 × 1920 (9:16) |
 | FPS | 30 |
 | Độ dài | 450 frame = 15 giây |
-| Font | Montserrat variable, file `public/fonts/Montserrat.ttf` (đủ dấu tiếng Việt, OFL), nạp trong `src/font.ts` |
+| Font | Thân bài: Montserrat. Tiêu đề: đổi theo bộ màu (Montserrat, Chakra Petch, Bai Jamjuree, Be Vietnam Pro, Oswald, Lexend, Bungee). Tất cả nằm trong `public/fonts/`, đủ dấu tiếng Việt, giấy phép OFL |
 | Codec xuất | H.264 + AAC (`.mp4`) |
 
 ## 3. Cài đặt
@@ -32,7 +32,7 @@ npm run studio       # mở Remotion Studio để xem trước, sửa dữ liệ
 ```
 
 - Remotion tự tải Chrome Headless lần render đầu. Nếu mạng chặn, trỏ tới Chrome có sẵn: `--browser-executable=/đường/dẫn/chrome`.
-- Font: `src/font.ts` nạp `public/fonts/Montserrat.ttf` bằng `FontFace` + `delayRender`, không cần mạng. Mọi component (kể cả chữ trong SVG ở `Art.tsx`) dùng hằng `FONT` từ file này. **Nếu đổi sang `@remotion/google-fonts` thì bắt buộc thêm `subsets: ['latin','latin-ext','vietnamese']`**, thiếu là các chữ Ệ, Ế, ỉ, ệ bị rơi sang font khác.
+- Font: `src/font.ts` nạp `public/fonts/Montserrat.ttf` bằng `FontFace` + `delayRender`, không cần mạng. Mọi component (kể cả chữ trong SVG ở `Art.tsx`) dùng hằng `FONT` từ file này. **Font tiêu đề đổi theo bộ màu (mục 7.1). Nếu đổi sang `@remotion/google-fonts` thì bắt buộc thêm `subsets: ['latin','latin-ext','vietnamese']`**, thiếu là các chữ Ệ, Ế, ỉ, ệ bị rơi sang font khác.
 - **Giấy phép Remotion:** miễn phí cho cá nhân và công ty ≤ 3 người; công ty lớn hơn cần mua license (xem remotion.dev).
 
 ## 4. Cấu trúc thư mục
@@ -46,6 +46,7 @@ sansale/
 ├─ public/               ← ảnh + âm thanh (gọi bằng staticFile('ten.file'))
 │  ├─ main.png           ← ảnh main TUF (800×800)
 │  ├─ fonts/Montserrat.ttf, fonts/OFL.txt
+│  ├─ fonts/chakra|bai|bevn|oswald|lexend|bungee/  ← woff2 (latin, latin-ext, vietnamese) + LICENSE.txt
 │  └─ beat.wav, boom.wav, whoosh.wav, ting.wav, click.wav, kaching.wav, ticks.wav
 └─ src/
    ├─ index.ts           ← registerRoot
@@ -123,20 +124,46 @@ Mỗi bộ có 4 vai trò:
 
 Chữ chính luôn trắng; dòng nhấn dùng gradient `primary → secondary`.
 
-| Khoá | Tên | bg | primary | secondary | highlight |
-|---|---|---|---|---|---|
-| `doNeon` | Đỏ Neon | #050505 | #ff2a3d | #3dff8a | #ffb627 |
-| `cyberTim` | Cyber Tím–Xanh | #06040d | #9b5cff | #22e3ff | #ff4fd8 |
-| `hoPhach` | Hổ Phách | #0a0603 | #ff7a1a | #ffe14d | #ff3d6e |
-| `bangLanh` | Băng Lạnh | #020810 | #2ea8ff | #b6ff3b | #ffffff |
-| `synthwave` | Synthwave | #0b0310 | #ff2d95 | #ffd23f | #2de2ff |
-| `matrix` | Ma Trận | #020803 | #00ff66 | #d4ff00 | #ffffff |
-| `vangDen` | Vàng Đen | #070605 | #d4a64a | #fff3d1 | #ff5a3c |
-| `hoangHon` | Hoàng Hôn | #0d0508 | #ff5e5b | #ffb86b | #c77dff |
-| `aurora` | Cực Quang | #02080a | #00e5c7 | #8f7cff | #ffe066 |
-| `tokyo` | Tokyo Night | #07030a | #ff3fa4 | #3ff0ff | #fff200 |
+| Khoá | Tên | bg | primary | secondary | highlight | Font tiêu đề |
+|---|---|---|---|---|---|---|
+| `doNeon` | Đỏ Neon | #050505 | #ff2a3d | #3dff8a | #ffb627 | Montserrat |
+| `cyberTim` | Cyber Tím–Xanh | #06040d | #9b5cff | #22e3ff | #ff4fd8 | Chakra Petch |
+| `hoPhach` | Hổ Phách | #0a0603 | #ff7a1a | #ffe14d | #ff3d6e | Bungee |
+| `bangLanh` | Băng Lạnh | #020810 | #2ea8ff | #b6ff3b | #ffffff | Bai Jamjuree |
+| `synthwave` | Synthwave | #0b0310 | #ff2d95 | #ffd23f | #2de2ff | Lexend |
+| `matrix` | Ma Trận | #020803 | #00ff66 | #d4ff00 | #ffffff | Chakra Petch |
+| `vangDen` | Vàng Đen | #070605 | #d4a64a | #fff3d1 | #ff5a3c | Oswald |
+| `hoangHon` | Hoàng Hôn | #0d0508 | #ff5e5b | #ffb86b | #c77dff | Be Vietnam Pro |
+| `aurora` | Cực Quang | #02080a | #00e5c7 | #8f7cff | #ffe066 | Lexend |
+| `tokyo` | Tokyo Night | #07030a | #ff3fa4 | #3ff0ff | #fff200 | Bungee |
 
 Thêm màu mới: thêm 1 dòng vào `THEMES`, giữ tương phản cao giữa `primary` và `secondary`.
+
+### 7.1 Font tiêu đề
+
+Mỗi bộ màu có trường `font` (khoá font tiêu đề). Font tiêu đề áp cho hook, giá, tiêu đề cảnh, tem, phần kết; phụ đề và nhãn nhỏ luôn là Montserrat cho dễ đọc.
+
+| Khoá | Font | Hệ số cỡ `k` | Cảm giác |
+|---|---|---|---|
+| `montserrat` | Montserrat | 1 | Mặc định, đậm, tròn |
+| `chakra` | Chakra Petch | 0.95 | Góc cạnh, gaming |
+| `bai` | Bai Jamjuree | 1 | Hiện đại, công nghệ |
+| `bevn` | Be Vietnam Pro | 0.95 | Font Việt, rõ ràng |
+| `oswald` | Oswald | 1.15 | Cao, hẹp, mạnh |
+| `lexend` | Lexend | 0.9 | Tròn, rộng |
+| `bungee` | Bungee | 0.74 | Chữ khối kiểu biển hiệu, rất rộng |
+
+Cách hoạt động:
+
+- `EpisodeVideo` gắn biến CSS `--hf` (họ font) và `--hk` (hệ số) theo `theme.font` (hàm `headVars`).
+- Chữ tiêu đề dùng `fontFamily: HF` và `fontSize: hk(140)` (= `calc(140px * var(--hk))`). Font rộng có `k` nhỏ để không tràn khung.
+- Thêm font mới:
+  1. Chọn font có subset `vietnamese` (ví dụ trên Fontsource hoặc Google Fonts).
+  2. Bỏ các file woff2 (latin, latin-ext, vietnamese) vào `public/fonts/<khoá>/`.
+  3. Thêm 1 mục vào `src/fontFiles.ts`, mỗi file kèm `weight` và `unicodeRange` lấy từ file CSS của font.
+  4. Đặt `font: '<khoá>'` cho bộ màu.
+  5. Chỉnh `k` sao cho dòng hook dài nhất không chạm mép.
+- Font chỉ có 1 độ đậm (như Bungee) thì đăng ký dải `100 900`. Font nhiều độ đậm thì dùng 2 file: dải `100 749` (đậm vừa) và `750 900` (đậm nhất).
 
 ## 8. Kiểu chuyển động (`variants`)
 

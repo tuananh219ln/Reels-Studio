@@ -3,7 +3,7 @@ import {
   AbsoluteFill, Sequence, Audio, staticFile, useCurrentFrame,
   useVideoConfig, interpolate, spring, random, Easing,
 } from 'remotion';
-import {FONT} from './font';
+import {FONT, HF, hk, headVars} from './font';
 import {THEMES, Theme, rgba} from './themes';
 import type {Episode as Ep} from './episodes';
 import {Art} from './Art';
@@ -136,7 +136,7 @@ const Captions: React.FC<{caps: string[]}> = ({caps}) => {
 };
 
 // ================= HOOK =================
-const big: React.CSSProperties = {fontFamily: FONT, fontWeight: 900, color: '#fff', textAlign: 'center', lineHeight: 1};
+const big: React.CSSProperties = {fontFamily: HF, fontWeight: 900, color: '#fff', textAlign: 'center', lineHeight: 1};
 const TopTag: React.FC<{ep: Ep}> = ({ep}) => {
   const t = useT();
   const f = useCurrentFrame();
@@ -146,9 +146,9 @@ const TopTag: React.FC<{ep: Ep}> = ({ep}) => {
 const HookSlam: React.FC<{ep: Ep}> = ({ep}) => (
   <AbsoluteFill style={{justifyContent: 'center', alignItems: 'center', gap: 20}}>
     <TopTag ep={ep} />
-    <Pop at={5}><div style={{...big, fontSize: 140}}>{ep.hook[0]}</div></Pop>
-    <Pop at={22}><div style={{...big, fontSize: 100, color: 'rgba(255,255,255,0.8)'}}>{ep.hook[1]}</div></Pop>
-    <Pop at={38} from={3.4}><div style={{...big, fontSize: 170}}><GradText>{ep.hook[2]}</GradText></div></Pop>
+    <Pop at={5}><div style={{...big, fontSize: hk(140)}}>{ep.hook[0]}</div></Pop>
+    <Pop at={22}><div style={{...big, fontSize: hk(100), color: 'rgba(255,255,255,0.8)'}}>{ep.hook[1]}</div></Pop>
+    <Pop at={38} from={3.4}><div style={{...big, fontSize: hk(170)}}><GradText>{ep.hook[2]}</GradText></div></Pop>
   </AbsoluteFill>
 );
 
@@ -162,12 +162,12 @@ const HookSlide: React.FC<{ep: Ep}> = ({ep}) => {
   return (
     <AbsoluteFill style={{justifyContent: 'center', alignItems: 'center'}}>
       <TopTag ep={ep} />
-      <div style={{...big, fontSize: 140, transform: `translateX(${(1 - a) * -1200}px) skewX(${(1 - a) * -20}deg)`}}>{ep.hook[0]}</div>
+      <div style={{...big, fontSize: hk(140), transform: `translateX(${(1 - a) * -1200}px) skewX(${(1 - a) * -20}deg)`}}>{ep.hook[0]}</div>
       <div style={{position: 'relative', margin: '30px 0', height: 120, width: 900, display: 'flex', justifyContent: 'center', alignItems: 'center'}}>
         <div style={{position: 'absolute', left: 0, height: 120, width: `${bar * 100}%`, background: `linear-gradient(90deg, ${t.primary}, ${t.secondary})`, transform: 'skewX(-12deg)', boxShadow: `0 0 50px ${rgba(t.primary, 0.6)}`}} />
-        <Pop at={22}><div style={{...big, fontSize: 90, color: f >= 32 ? t.bg : '#fff', position: 'relative'}}>{ep.hook[1]}</div></Pop>
+        <Pop at={22}><div style={{...big, fontSize: hk(90), color: f >= 32 ? t.bg : '#fff', position: 'relative'}}>{ep.hook[1]}</div></Pop>
       </div>
-      <div style={{...big, fontSize: 160, transform: `translateX(${(1 - c) * 1300}px) skewX(${(1 - c) * 20}deg)`}}><GradText a={t.secondary} b={t.highlight}>{ep.hook[2]}</GradText></div>
+      <div style={{...big, fontSize: hk(160), transform: `translateX(${(1 - c) * 1300}px) skewX(${(1 - c) * 20}deg)`}}><GradText a={t.secondary} b={t.highlight}>{ep.hook[2]}</GradText></div>
     </AbsoluteFill>
   );
 };
@@ -190,7 +190,7 @@ const TypedTitle: React.FC<{ep: Ep; top: number}> = ({ep, top}) => {
   const len = ep.brand.replace(/\*/g, '').length;
   const n = Math.floor(interpolate(f, [15, 45], [0, len], clamp));
   return (
-    <div style={{position: 'absolute', top, width: '100%', textAlign: 'center', fontFamily: FONT, fontWeight: 900, fontSize: 54, letterSpacing: 3}}>
+    <div style={{position: 'absolute', top, width: '100%', textAlign: 'center', fontFamily: HF, fontWeight: 900, fontSize: hk(54), letterSpacing: 3}}>
       <Marked text={ep.brand} n={n} /><span style={{opacity: f % 10 < 5 ? 1 : 0, color: t.primary}}>▌</span>
     </div>
   );
@@ -219,7 +219,7 @@ const ProductTilt: React.FC<{ep: Ep}> = ({ep}) => {
         <polyline points={`540,${720 + floatY} 330,345 110,345`} fill="none" stroke="#fff" strokeWidth={3} strokeDasharray={700} strokeDashoffset={700 * (1 - line)} />
       </svg>
       <div style={{position: 'absolute', left: 120, top: 220, opacity: line, borderLeft: `6px solid ${t.secondary}`, paddingLeft: 18}}>
-        <div style={{fontFamily: FONT, fontWeight: 900, fontSize: 52, color: '#fff'}}>{ep.callout.label}</div>
+        <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(52), color: '#fff'}}>{ep.callout.label}</div>
         <div style={{fontFamily: FONT, fontWeight: 600, fontSize: 28, color: 'rgba(255,255,255,0.6)', letterSpacing: 4}}>{ep.callout.sub}</div>
       </div>
       <TypedTitle ep={ep} top={1310} />
@@ -250,7 +250,7 @@ const ProductSpecs: React.FC<{ep: Ep}> = ({ep}) => {
         return (
           <div key={i} style={{position: 'absolute', left: P.x, right: P.r, top: P.y, whiteSpace: 'nowrap', padding: '18px 28px', borderRadius: 18, background: rgba(t.bg, 0.85), border: `3px solid ${i % 2 ? t.secondary : t.primary}`, boxShadow: `0 0 30px ${rgba(i % 2 ? t.secondary : t.primary, 0.45)}`, transform: `translateX(${(1 - p) * 600 * P.side}px) perspective(800px) rotateY(${flip * P.side}deg)`, opacity: f < at ? 0 : 1}}>
             <div style={{fontFamily: FONT, fontWeight: 700, fontSize: 24, letterSpacing: 6, color: i % 2 ? t.secondary : t.primary}}>THÔNG SỐ 0{i + 1}</div>
-            <div style={{fontFamily: FONT, fontWeight: 900, fontSize: 40, color: '#fff'}}>{s}</div>
+            <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(40), color: '#fff'}}>{s}</div>
           </div>
         );
       })}
@@ -266,7 +266,7 @@ const Digit: React.FC<{target: number; stopAt: number; w: number; h: number}> = 
   const pos = spinning ? (f * 2.3 + target) % 10 : target;
   const bounce = spinning ? 0 : Math.exp(-(f - stopAt) / 3) * Math.sin((f - stopAt) * 1.5) * 25;
   return (
-    <div style={{height: h, overflow: 'hidden', display: 'inline-block', width: w}}>
+    <div style={{height: h, overflow: 'hidden', display: 'inline-block', width: `calc(${w}px * var(--hk, 1))`}}>
       <div style={{transform: `translateY(${-pos * h + bounce}px)`, filter: spinning ? 'blur(3px)' : 'none'}}>
         {new Array(11).fill(0).map((_, i) => <div key={i} style={{height: h, lineHeight: `${h}px`, textAlign: 'center'}}>{i % 10}</div>)}
       </div>
@@ -291,11 +291,11 @@ const SavingsAndStamp: React.FC<{ep: Ep; top: number}> = ({ep, top}) => {
         </div>
       </div>
       {xp >= 0 && xp < 40 && (
-        <div style={{position: 'absolute', right: 130, top: top - 130 - xp * 6, fontFamily: FONT, fontWeight: 900, fontSize: 70, color: t.highlight, opacity: interpolate(xp, [0, 5, 30, 40], [0, 1, 1, 0]), textShadow: `0 0 20px ${t.highlight}`}}>+{Math.round(saved / 1000)}K</div>
+        <div style={{position: 'absolute', right: 130, top: top - 130 - xp * 6, fontFamily: HF, fontWeight: 900, fontSize: hk(70), color: t.highlight, opacity: interpolate(xp, [0, 5, 30, 40], [0, 1, 1, 0]), textShadow: `0 0 20px ${t.highlight}`}}>+{Math.round(saved / 1000)}K</div>
       )}
       <div style={{position: 'absolute', top: top + 160, width: '100%', display: 'flex', justifyContent: 'center'}}>
         <Pop at={92} from={3}>
-          <div style={{transform: 'rotate(-8deg)', border: `6px solid ${t.highlight}`, color: t.highlight, padding: '12px 36px', borderRadius: 14, fontFamily: FONT, fontWeight: 900, fontSize: 62, letterSpacing: 6, boxShadow: `0 0 30px ${rgba(t.highlight, 0.6)}, inset 0 0 20px ${rgba(t.highlight, 0.3)}`}}>★ {ep.stamp} ★</div>
+          <div style={{transform: 'rotate(-8deg)', border: `6px solid ${t.highlight}`, color: t.highlight, padding: '12px 36px', borderRadius: 14, fontFamily: HF, fontWeight: 900, fontSize: hk(62), letterSpacing: 6, boxShadow: `0 0 30px ${rgba(t.highlight, 0.6)}, inset 0 0 20px ${rgba(t.highlight, 0.3)}`}}>★ {ep.stamp} ★</div>
         </Pop>
       </div>
     </>
@@ -316,14 +316,14 @@ const PriceSlot: React.FC<{ep: Ep}> = ({ep}) => {
     <AbsoluteFill>
       <div style={{position: 'absolute', top: 330, width: '100%', textAlign: 'center', transform: `translateY(${fall * 1300}px) rotate(${fall * -25}deg)`, opacity: 1 - fall}}>
         <div style={{fontFamily: FONT, fontWeight: 700, fontSize: 34, letterSpacing: 8, color: 'rgba(255,255,255,0.6)'}}>GIÁ SÀN KHÁC</div>
-        <div style={{position: 'relative', display: 'inline-block', fontFamily: FONT, fontWeight: 900, fontSize: 120, color: '#fff'}}>
+        <div style={{position: 'relative', display: 'inline-block', fontFamily: HF, fontWeight: 900, fontSize: hk(120), color: '#fff'}}>
           {vnd(ep.oldPrice)}
           <div style={{position: 'absolute', left: -10, top: '52%', height: 14, width: `${strike * 104}%`, background: t.primary, transform: 'rotate(-6deg)', boxShadow: `0 0 20px ${t.primary}`}} />
         </div>
       </div>
       <div style={{position: 'absolute', top: 640, width: '100%', textAlign: 'center', transform: `scale(${interpolate(priceIn, [0, 1], [0.3, 1])})`, opacity: f < 42 ? 0 : 1}}>
         <div style={{fontFamily: FONT, fontWeight: 800, fontSize: 38, letterSpacing: 10, color: t.secondary}}>GIÁ DEAL</div>
-        <div style={{fontFamily: FONT, fontWeight: 900, fontSize: 140, color: t.secondary, textShadow: `0 0 40px ${rgba(t.secondary, 0.7)}`, display: 'flex', justifyContent: 'center'}}>
+        <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(140), color: t.secondary, textShadow: `0 0 40px ${rgba(t.secondary, 0.7)}`, display: 'flex', justifyContent: 'center'}}>
           {chars.map((c, i) => {
             const k = digitIdx.indexOf(i);
             return k >= 0 ? <Digit key={i} target={+c} stopAt={55 + k * 3} w={92} h={150} /> : <span key={i} style={{lineHeight: '150px'}}>{c}</span>;
@@ -354,14 +354,14 @@ const PriceBars: React.FC<{ep: Ep}> = ({ep}) => {
   const label = (n: number, g: number) => vnd(Math.round((n * g) / 10000) * 10000);
   return (
     <AbsoluteFill>
-      <div style={{position: 'absolute', top: 230, width: '100%', textAlign: 'center', fontFamily: FONT, fontWeight: 900, fontSize: 64, color: '#fff', opacity: interpolate(f, [0, 8], [0, 1], clamp)}}>SO GIÁ <GradText>NHANH</GradText></div>
+      <div style={{position: 'absolute', top: 230, width: '100%', textAlign: 'center', fontFamily: HF, fontWeight: 900, fontSize: hk(64), color: '#fff', opacity: interpolate(f, [0, 8], [0, 1], clamp)}}>SO GIÁ <GradText>NHANH</GradText></div>
       {/* cột sàn khác */}
       <div style={{position: 'absolute', left: 170, top: base - H * grow, width: 300, height: H * grow, borderRadius: '20px 20px 0 0', background: `linear-gradient(180deg, ${rgba('#ffffff', 0.25)}, ${rgba('#ffffff', 0.05)})`, border: '3px solid rgba(255,255,255,0.35)'}}>
-        <div style={{position: 'absolute', top: -80, width: '100%', textAlign: 'center', fontFamily: FONT, fontWeight: 900, fontSize: 50, color: '#fff'}}>{label(ep.oldPrice, grow)}</div>
+        <div style={{position: 'absolute', top: -80, width: '100%', textAlign: 'center', fontFamily: HF, fontWeight: 900, fontSize: hk(50), color: '#fff'}}>{label(ep.oldPrice, grow)}</div>
       </div>
       {/* cột deal */}
       <div style={{position: 'absolute', left: 610, top: base - hDeal * dealGrow, width: 300, height: hDeal * dealGrow, borderRadius: '20px 20px 0 0', background: `linear-gradient(180deg, ${t.secondary}, ${rgba(t.primary, 0.6)})`, boxShadow: `0 0 ${40 + flash * 80}px ${rgba(t.secondary, 0.6 + flash * 0.4)}`}}>
-        <div style={{position: 'absolute', top: -80, width: '100%', textAlign: 'center', fontFamily: FONT, fontWeight: 900, fontSize: 50, color: t.secondary, opacity: f < 42 ? 0 : 1}}>{label(ep.dealPrice, dealGrow)}</div>
+        <div style={{position: 'absolute', top: -80, width: '100%', textAlign: 'center', fontFamily: HF, fontWeight: 900, fontSize: hk(50), color: t.secondary, opacity: f < 42 ? 0 : 1}}>{label(ep.dealPrice, dealGrow)}</div>
       </div>
       <div style={{position: 'absolute', top: base + 20, left: 170, width: 300, textAlign: 'center', fontFamily: FONT, fontWeight: 800, fontSize: 32, letterSpacing: 4, color: 'rgba(255,255,255,0.7)'}}>SÀN KHÁC</div>
       <div style={{position: 'absolute', top: base + 20, left: 610, width: 300, textAlign: 'center', fontFamily: FONT, fontWeight: 800, fontSize: 32, letterSpacing: 4, color: t.secondary}}>DEAL NÀY</div>
@@ -369,7 +369,7 @@ const PriceBars: React.FC<{ep: Ep}> = ({ep}) => {
       <div style={{position: 'absolute', left: 440, top: base - H * 0.62, width: 200, display: 'flex', justifyContent: 'center'}}>
         {useFx().sparks && <Sparks at={76} x={100} y={100} colors={[t.secondary, t.primary]} />}
         <Pop at={76} from={3}>
-          <div style={{width: 200, height: 200, borderRadius: '50%', background: t.primary, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: FONT, fontWeight: 900, fontSize: 64, color: '#fff', boxShadow: `0 0 50px ${t.primary}`, transform: `rotate(${Math.sin(f / 6) * 6}deg)`}}>-{pct}%</div>
+          <div style={{width: 200, height: 200, borderRadius: '50%', background: t.primary, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: HF, fontWeight: 900, fontSize: hk(64), color: '#fff', boxShadow: `0 0 50px ${t.primary}`, transform: `rotate(${Math.sin(f / 6) * 6}deg)`}}>-{pct}%</div>
         </Pop>
       </div>
       <SavingsAndStamp ep={ep} top={1080} />
@@ -402,7 +402,7 @@ const Progress: React.FC<{ep: Ep}> = ({ep}) => {
     <AbsoluteFill>
       <div style={{position: 'absolute', top: 230, width: '100%', textAlign: 'center', opacity: interpolate(f, [0, 10], [0, 1], clamp) * dim}}>
         <div style={{fontFamily: FONT, fontWeight: 700, fontSize: 30, letterSpacing: 10, color: 'rgba(255,255,255,0.6)'}}>SĂN SALE BUILD PC</div>
-        <div style={{fontFamily: FONT, fontWeight: 900, fontSize: 72, color: '#fff'}}>TIẾN ĐỘ SĂN LINH KIỆN</div>
+        <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(72), color: '#fff'}}>TIẾN ĐỘ SĂN LINH KIỆN</div>
       </div>
       <div style={{position: 'absolute', top: 430, left: 90, right: 90, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, opacity: dim}}>
         {SLOTS.map((s, i) => {
@@ -417,7 +417,7 @@ const Progress: React.FC<{ep: Ep}> = ({ep}) => {
               {on && item && <div style={{width: 96, height: 96, borderRadius: 10, overflow: 'hidden', flexShrink: 0}}><Art kind={item.art} accent={c} size={96} /></div>}
               <div>
                 <div style={{fontFamily: FONT, fontWeight: 800, fontSize: on ? 30 : 36, color: on ? '#fff' : 'rgba(255,255,255,0.75)'}}>{on && item ? item.name : s}</div>
-                {on && item && <div style={{fontFamily: FONT, fontWeight: 900, fontSize: 27, color: c}}>{vnd(item.price)} ✓</div>}
+                {on && item && <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(27), color: c}}>{vnd(item.price)} ✓</div>}
               </div>
               {!on && <div style={{position: 'absolute', right: 22, top: 20, opacity: 0.6}}><LockIcon /></div>}
               {isCur && unlocked && br < 18 && <div style={{position: 'absolute', right: 22 - br * 8, top: 20 - br * 10 + br * br * 1.2, transform: `rotate(${-br * 20}deg)`, opacity: 1 - br / 18}}><LockIcon open /></div>}
@@ -427,7 +427,7 @@ const Progress: React.FC<{ep: Ep}> = ({ep}) => {
         })}
       </div>
       <div style={{position: 'absolute', top: 1170, left: 90, right: 90, opacity: interpolate(f, [64, 70], [0, 1], clamp) * dim}}>
-        <div style={{display: 'flex', justifyContent: 'space-between', fontFamily: FONT, fontWeight: 900, fontSize: 40, color: '#fff', marginBottom: 14}}>
+        <div style={{display: 'flex', justifyContent: 'space-between', fontFamily: HF, fontWeight: 900, fontSize: hk(40), color: '#fff', marginBottom: 14}}>
           <span>NHIỆM VỤ: BUILD PC</span><span style={{color: t.highlight}}>{ownedCount + (quest > 0.99 ? 1 : 0)}/8</span>
         </div>
         <div style={{height: 34, borderRadius: 17, background: 'rgba(255,255,255,0.1)', display: 'flex', gap: 4, padding: 4}}>
@@ -452,9 +452,9 @@ const Progress: React.FC<{ep: Ep}> = ({ep}) => {
 const OutroTeaser: React.FC<{ep: Ep}> = ({ep}) => (
   <AbsoluteFill style={{justifyContent: 'center', alignItems: 'center'}}>
     <Pop at={122} from={3}>
-      <div style={{textAlign: 'center', fontFamily: FONT, fontWeight: 900, lineHeight: 1.05}}>
-        <div style={{fontSize: 80, color: '#fff'}}>TẬP {String(ep.tap + 1).padStart(2, '0')} SĂN</div>
-        <div style={{fontSize: 200}}><GradText>{ep.next}?</GradText></div>
+      <div style={{textAlign: 'center', fontFamily: HF, fontWeight: 900, lineHeight: 1.05}}>
+        <div style={{fontSize: hk(80), color: '#fff'}}>TẬP {String(ep.tap + 1).padStart(2, '0')} SĂN</div>
+        <div style={{fontSize: hk(200)}}><GradText>{ep.next}?</GradText></div>
       </div>
     </Pop>
   </AbsoluteFill>
@@ -466,15 +466,15 @@ const OutroPoll: React.FC<{ep: Ep}> = ({ep}) => {
   const {fps} = useVideoConfig();
   return (
     <AbsoluteFill style={{justifyContent: 'center', alignItems: 'center'}}>
-      <Pop at={120} from={2}><div style={{fontFamily: FONT, fontWeight: 900, fontSize: 84, color: '#fff', textAlign: 'center'}}>TẬP SAU SĂN GÌ?</div></Pop>
+      <Pop at={120} from={2}><div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(84), color: '#fff', textAlign: 'center'}}>TẬP SAU SĂN GÌ?</div></Pop>
       <div style={{display: 'flex', gap: 40, marginTop: 50}}>
         {ep.poll.map((p, i) => {
           const s = spring({frame: f - 124 - i * 4, fps, config: {damping: 12}});
           const c = i ? t.secondary : t.primary;
           return (
             <div key={p} style={{width: 380, padding: '30px 0', borderRadius: 26, border: `5px solid ${c}`, background: rgba(c, 0.15), textAlign: 'center', boxShadow: `0 0 ${30 + 20 * Math.sin(f / 5 + i * 3)}px ${rgba(c, 0.6)}`, transform: `translateY(${(1 - s) * 500}px)`}}>
-              <div style={{fontFamily: FONT, fontWeight: 900, fontSize: 60, color: c}}>{i + 1}</div>
-              <div style={{fontFamily: FONT, fontWeight: 900, fontSize: 90, color: '#fff'}}>{p}</div>
+              <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(60), color: c}}>{i + 1}</div>
+              <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(90), color: '#fff'}}>{p}</div>
             </div>
           );
         })}
@@ -496,7 +496,7 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
   const sfx = (file: string, at: number, vol = 1) => <Sequence from={at} key={`${file}${at}`}><Audio src={staticFile(file)} volume={vol} /></Sequence>;
   return (
     <T.Provider value={theme}><FX.Provider value={fx}>
-      <AbsoluteFill>
+      <AbsoluteFill style={headVars(theme.font)}>
         <Background />
         <AbsoluteFill style={{transform: `translate(${s.x}px, ${s.y}px) scale(${zoom})`, filter: fx.chroma ? chroma(f, IMPACTS) : 'none'}}>
           <Sequence from={0} durationInFrames={77}>{V.hook === 'slam' ? <HookSlam ep={ep} /> : V.hook === 'slide' ? <HookSlide ep={ep} /> : V.hook === 'scramble' ? <HookScramble ep={ep} t={theme} fx={fx} /> : <HookDepth ep={ep} t={theme} fx={fx} />}</Sequence>
