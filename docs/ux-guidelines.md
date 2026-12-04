@@ -2057,6 +2057,9 @@ dimmed (40%) with a padlock, the part this episode hunts has an accent border th
 has a green border, its deal price and a SALE flag. The palette of the orange theme is `accent` #FF7A1A, `positive` #2BF5A0 (the
 deal), `warn` #FFC93C, `muted` #8A8F98 and `card` #121318. `red-hud` keeps its own colours.
 
+The big texts of the orange theme (prices, titles, the model, the brand watermark) are set in Bungee at weight 400; labels, chips
+and tile names stay in Be Vietnam Pro. A Build PC scene draws no second on-screen text over its own graphic.
+
 The product scene stands the product on a hologram base (two rings, the outer dashed, turning against each other at 20° a
 second, tipped flat to a 520×90 ellipse under it), floats it 6 px every 3.5 seconds, sways it 2.5° and puts the brand name
 behind it, 260 px at 6%, drifting sideways. A product photo that is a transparent PNG also gets a rim light (40 px, accent at 35%).

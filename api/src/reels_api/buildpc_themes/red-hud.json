@@ -28,5 +28,8 @@
       "blur": 24,
       "opacity": 0.6
     }
+  },
+  "fonts": {
+    "display": "Be Vietnam Pro"
   }
 }

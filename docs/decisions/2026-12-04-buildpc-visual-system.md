@@ -31,6 +31,13 @@ From the team's spec "Đặc tả bố cục, chuyển động, hình ảnh và 
   file was, so a pasted PNG never showed. A picture with real transparency also gives the product scene a rim light
   (`drop-shadow` of 40 px, accent at 35%); a photo with its own background does not, as it would only glow as a box.
 
+- **A Build PC video draws no scene text over its graphics** (`videos.drawn_text`, used by the render job): each scene already
+  draws its own words, so the scene's "text" (kept as the editor's note, and as the title/cover text) is not laid on the clip a
+  second time. `tier_warnings` has nothing to say about text that is not drawn. Existing episodes change on their next render.
+- **Bungee is the display font of the orange theme** (`theme.fonts.display`; `red-hud` keeps Be Vietnam Pro): the big texts (prices,
+  titles, the model, the brand watermark) are drawn in it at weight 400 (Bungee has one; 900 would only be smeared), and
+  `fit_size` measures in the font the text is drawn in, so a line never overflows. The motion page loads both fonts.
+
 ## Not done
 
 - The rest of the spec: short scenes (1.5–2.5 s), its name typed in letter by letter, word-timed events from the voice

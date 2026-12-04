@@ -11,9 +11,12 @@ length: only the hold stretches to the narration (`seconds`), so a long voice li
 This module holds the scenes built so far (`deal`, `features`); the others follow the same shape.
 """
 
+import contextvars
 import copy
+import functools
 import html as H
 import json
+from contextlib import contextmanager
 from functools import cache, lru_cache
 from pathlib import Path
 
@@ -94,6 +97,10 @@ def theme_css(theme: dict) -> str:
     glow, vignette, grain) that sit under every scene (docs/ux-guidelines.md, "Build PC")."""
     glow = theme["styles"]["glow"]
     variables = "".join(f"--{name}:{value};" for name, value in theme["colors"].items())
+    display = theme["fonts"]["display"]
+    stack = f'"{display}",' + ('"Be Vietnam Pro",' if display != "Be Vietnam Pro" else "") + "sans-serif"
+    # Bungee has one weight: asking it for 900 would only smear it, so its display text is drawn at 400.
+    variables += f"--display:{stack};--dw:{400 if display == 'Bungee' else 900};"
     line = "rgba(255,255,255,.06)"
     return (
         f".bp{{{variables}--glow:0 0 {glow['blur']}px rgba(148,241,196,{glow['opacity']});position:absolute;inset:0;"
@@ -154,17 +161,44 @@ def money(value: int) -> str:
     return f"{value:,}".replace(",", ".") + "đ"
 
 
+FONT_KEYS = {"Be Vietnam Pro": "be_vietnam", "Bungee": "bungee"}  # a theme's display font -> reels_render.textbox.FONTS
+_DISPLAY = contextvars.ContextVar("buildpc_display_font", default="be_vietnam")
+
+
 @lru_cache(maxsize=64)
-def _face(size: int):
-    from reels_render.textbox import FONT_PATH
+def _face(size: int, font: str = "be_vietnam"):
+    from reels_render.textbox import FONTS
 
-    return ImageFont.truetype(str(FONT_PATH), size)
+    return ImageFont.truetype(str(FONTS[font]), size)
 
 
-def fit_size(text: str, width: int, biggest: int, smallest: int = 28) -> int:
-    """The largest font size, from `biggest` down, at which `text` in the template's font fits `width` pixels."""
+@contextmanager
+def display_of(theme: dict):
+    """While scenes of `theme` are written, `fit_size` measures in the theme's display font (the one the big texts are drawn in)."""
+    token = _DISPLAY.set(FONT_KEYS.get(theme["fonts"]["display"], "be_vietnam"))
+    try:
+        yield
+    finally:
+        _DISPLAY.reset(token)
+
+
+def _with_display(function):
+    """The builder `function(data, theme, ...)` measures its text in its theme's display font."""
+
+    @functools.wraps(function)
+    def wrapper(data, theme, *args, **kwargs):
+        with display_of(theme):
+            return function(data, theme, *args, **kwargs)
+
+    return wrapper
+
+
+def fit_size(text: str, width: int, biggest: int, smallest: int = 28, font: str | None = None) -> int:
+    """The largest font size, from `biggest` down, at which `text` fits `width` pixels in `font` (a key of
+    reels_render.textbox.FONTS; by default the theme's display font, as `display_of` set it)."""
+    font = font or _DISPLAY.get()
     for size in range(biggest, smallest, -2):
-        if _face(size).getlength(text) <= width:
+        if _face(size, font).getlength(text) <= width:
             return size
     return smallest
 
@@ -202,6 +236,7 @@ def _n(value: float) -> str:
 # --- Scene 7: deal ---
 
 
+@_with_display
 def build_deal(data: dict, theme: dict, seconds: float) -> str:
     """The price scene: the reference price counts down to the deal price in green with a glow, then the saving, the
     tag chips and a small note. `data`: {"reference": int, "price": int, "saving_text", "tags": [..], "note"?}."""
@@ -220,7 +255,7 @@ def build_deal(data: dict, theme: dict, seconds: float) -> str:
     top = SAFE_TOP + 330
     save_y = top + round(size * 1.25)
     css = (
-        f"#bpdeal .price{{left:{SIDE_MARGIN}px;width:{width}px;top:{top}px;text-align:center;font-weight:900;"
+        f"#bpdeal .price{{left:{SIDE_MARGIN}px;width:{width}px;top:{top}px;text-align:center;font-family:var(--display);font-weight:var(--dw);"
         f"font-size:{size}px;line-height:1.1;color:var(--positive);text-shadow:var(--glow)}}"
         f"#bpdeal .save{{left:{SIDE_MARGIN}px;width:{width}px;top:{save_y}px;text-align:center;font-size:36px}}"
         f"#bpdeal .chips{{left:{SIDE_MARGIN}px;width:{width}px;top:{save_y + 110}px;display:flex;flex-wrap:wrap;"
@@ -298,6 +333,7 @@ def feature_starts(count: int, seconds: float, dur: float, cues: list[float] | N
     return starts
 
 
+@_with_display
 def build_features(data: dict, theme: dict, seconds: float, cues: list[float] | None = None) -> str:
     """The features scene: the product photo (assets/photo.jpg) in a box; each feature in turn zooms and pans to its
     area, lights it with red highlights (`mix-blend-mode: screen`, inside the zooming view so they follow the photo),
@@ -323,7 +359,7 @@ def build_features(data: dict, theme: dict, seconds: float, cues: list[float] | 
         "#bpfeatures .photo{left:0;top:0;width:100%;height:100%;background:url(assets/photo.jpg) center/cover}"
         "#bpfeatures .hl{background:var(--accent);mix-blend-mode:screen;opacity:0}"
         f"#bpfeatures .line{{left:0;top:0;width:{WIDTH}px;height:{HEIGHT}px;opacity:0}}"
-        f"#bpfeatures .ft{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y}px;text-align:center;font-weight:900;"
+        f"#bpfeatures .ft{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y}px;text-align:center;font-family:var(--display);font-weight:var(--dw);"
         "color:var(--text);opacity:0}"
         f"#bpfeatures .fs{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y + 130}px;text-align:center;font-size:30px;"
         "opacity:0}"

@@ -1,6 +1,8 @@
 """The ten scenes of the "Săn Sale Build PC" video (buildpc_scenes.py): each one's markup passes the app's check, is
 deterministic, shows the episode's data, and the template's sounds are real presets inside the scene."""
 
+import re
+
 import pytest
 from test_buildpc import EPISODE, SERIES
 
@@ -170,3 +172,45 @@ def test_only_a_cut_out_product_gets_the_rim_light():
     cut = buildpc_scenes.build("product", EP, 4.0, photo="photo.png", cutout=True)
     assert 'class="bp rim"' in cut and ".rim .ph{filter:drop-shadow(0 0 40px rgba(255,122,26,.35))}" in cut
     assert 'class="bp rim"' not in plain and "drop-shadow(0 0 40px" not in plain
+
+
+# --- The graphic draws its own words: no on-screen text over it; and the Bungee display font ---
+
+
+def test_a_build_pc_video_draws_no_scene_text_over_its_graphics_and_warns_about_none():
+    from types import SimpleNamespace
+
+    from reels_api import videos
+
+    scene = SimpleNamespace(text="GIÁ THAM KHẢO 3.118.000Đ", is_title=False)
+    assert videos.drawn_text(SimpleNamespace(buildpc={"scenes": []}), scene) == ""  # the scene's graphic says it
+    assert videos.drawn_text(SimpleNamespace(buildpc=None), scene) == scene.text  # any other video draws it
+    assert videos.tier_warnings(SimpleNamespace(buildpc={"scenes": []}), None, [scene, scene]) == []
+
+
+def test_the_motion_page_loads_bungee_next_to_be_vietnam_pro():
+    page = motion.composition("<div></div>", 3.0, None)
+    assert 'font-family: "Bungee"' in page and "Bungee-Regular.ttf" in page and 'font-family: "Be Vietnam Pro"' in page
+
+
+def test_the_orange_theme_sets_its_display_text_in_bungee_and_red_hud_keeps_the_old_look():
+    orange = buildpc.theme_css(buildpc.load_theme("orange-hud"))
+    red = buildpc.theme_css(buildpc.load_theme("red-hud"))
+    assert '--display:"Bungee","Be Vietnam Pro",sans-serif' in orange and "--dw:400" in orange  # Bungee has one weight
+    assert '--display:"Be Vietnam Pro",sans-serif' in red and "--dw:900" in red
+    big = buildpc_scenes.build("question", EP, 4.0)
+    assert "font-family:var(--display)" in big and "font-weight:var(--dw)" in big
+
+
+def test_the_size_of_a_display_text_is_measured_in_the_font_it_is_drawn_in():
+    text = "GIÁ THAM KHẢO"
+    bungee = buildpc.fit_size(text, 900, 200, font="bungee")
+    plain = buildpc.fit_size(text, 900, 200, font="be_vietnam")
+    assert bungee != plain  # the two fonts have different widths, so each needs its own measure
+    assert buildpc._face(bungee, "bungee").getlength(text) <= 900 < buildpc._face(bungee + 2, "bungee").getlength(text)
+    # a scene of the orange theme (Bungee) is sized by Bungee's width, a red-hud one by Be Vietnam Pro's
+    size = lambda m: int(re.search(r"font-size:(\d+)px;line-height:1.1", m).group(1))  # noqa: E731
+    wide = buildpc_scenes.WIDE
+    assert size(buildpc_scenes.build("question", EP, 4.0)) == buildpc.fit_size("MUA CẢ BỘ?", wide, 130, font="bungee")
+    red = buildpc_scenes.build("question", {**EP, "theme": "red-hud"}, 4.0)
+    assert size(red) == buildpc.fit_size("MUA CẢ BỘ?", wide, 130, font="be_vietnam")

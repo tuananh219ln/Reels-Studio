@@ -57,7 +57,7 @@ def _big(text: str, top: int, biggest: int, color: str = "var(--text)", cls: str
     shadow = "text-shadow:var(--glow);" if glow else ""
     return (
         f'<div class="abs big {cls}" style="left:{SIDE_MARGIN}px;width:{WIDE}px;top:{top}px;text-align:center;'
-        f'font-weight:900;font-size:{size}px;line-height:1.1;color:{color};{shadow}">{H.escape(text)}</div>'
+        f'font-family:var(--display);font-weight:var(--dw);font-size:{size}px;line-height:1.1;color:{color};{shadow}">{H.escape(text)}</div>'
     )
 
 
@@ -300,7 +300,7 @@ HOLO_CSS = (
     "§ .holo i{position:absolute;border-radius:50%;border:2px solid var(--accent)}"
     "§ .holo .r1{left:0;top:0;right:0;bottom:0;border-style:dashed}"
     "§ .holo .r2{left:90px;top:90px;right:90px;bottom:90px;opacity:.6}"
-    "§ .wm{left:0;width:1080px;text-align:center;font-weight:900;color:var(--text);opacity:.06;white-space:nowrap}"
+    "§ .wm{left:0;width:1080px;text-align:center;font-family:var(--display);font-weight:var(--dw);color:var(--text);opacity:.06;white-space:nowrap}"
 )
 FLOAT = 6  # px the product floats up and down, every 3.5 seconds
 TILT = 2.5  # degrees it sways, every 6 seconds
@@ -612,11 +612,12 @@ def build(
     if scene_id not in BUILDERS:
         raise buildpc.invalid(f"Không có cảnh “{scene_id}”")
     theme = theme or buildpc.load_theme(episode["theme"])
-    markup = (
-        BUILDERS[scene_id](episode, theme, seconds, cues)
-        if scene_id in CUED
-        else BUILDERS[scene_id](episode, theme, seconds)
-    )
+    with buildpc.display_of(theme):
+        markup = (
+            BUILDERS[scene_id](episode, theme, seconds, cues)
+            if scene_id in CUED
+            else BUILDERS[scene_id](episode, theme, seconds)
+        )
     markup = markup.replace("url(assets/photo.jpg)", f"url(assets/{photo})")
     if cutout and scene_id == "product":
         rim = f"#bp{scene_id}.rim .ph{{filter:drop-shadow(0 0 40px {_rgba(theme['colors']['accent'], 0.35)})}}"

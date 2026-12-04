@@ -11,5 +11,8 @@
     "text": "#FFFFFF",
     "card": "#121318",
     "cardBorder": "rgba(255,255,255,.08)"
+  },
+  "fonts": {
+    "display": "Bungee"
   }
 }

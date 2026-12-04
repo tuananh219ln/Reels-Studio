@@ -1093,9 +1093,18 @@ def logo_warnings(video: Video, scenes: list[Scene]) -> list[Issue]:
     return warnings
 
 
+def drawn_text(video: Video, scene: Scene) -> str:
+    """The text the render lays over the scene: its own, except in a "Săn Sale Build PC" video, whose scenes draw their words
+    in the graphic (buildpc_scenes), so a second copy over it would only repeat them."""
+    return "" if video.buildpc else scene.text
+
+
 def tier_warnings(video: Video, title: Scene | None, scenes: list[Scene]) -> list[Issue]:
     """Yellow warnings for PC Shopee's compact text: a title line over 14 characters, a scene's main line over 16 or its
-    sub line over 4 words. The text still renders, shrunk to fit; the warning says which line to shorten."""
+    sub line over 4 words. The text still renders, shrunk to fit; the warning says which line to shorten. A Build PC video
+    draws no scene text, so it has none."""
+    if video.buildpc:
+        return []
     values = effective(video)
     warnings: list[Issue] = []
     try:
