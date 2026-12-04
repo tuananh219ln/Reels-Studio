@@ -11,14 +11,25 @@
     "textDim": "rgba(245,243,244,.55)",
     "card": "#111111",
     "cardBorder": "rgba(255,255,255,.12)",
-    "brand": "#F2B705"
+    "brand": "#F2B705",
+    "warn": "#FFC93C",
+    "muted": "#8A8F98"
   },
   "motion": {
-    "in": { "ease": "power3.out", "dur": 0.5 },
+    "in": {
+      "ease": "power3.out",
+      "dur": 0.5
+    },
     "stagger": 0.12,
     "countDur": 0.5
   },
   "styles": {
-    "glow": { "blur": 24, "opacity": 0.6 }
+    "glow": {
+      "blur": 24,
+      "opacity": 0.6
+    }
+  },
+  "fonts": {
+    "display": "Be Vietnam Pro"
   }
 }

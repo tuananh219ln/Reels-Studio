@@ -13,7 +13,7 @@ import json
 from reels_render.sounds import SOUNDS
 
 from . import buildpc
-from .buildpc import SAFE_TOP, SIDE_MARGIN, WIDTH, fit_size, money, theme_css
+from .buildpc import SAFE_TOP, SIDE_MARGIN, WIDTH, fit_size, money, stage_anim, stage_layers, theme_css
 
 WIDE = WIDTH - 2 * SIDE_MARGIN
 PARTS = ("MAINBOARD", "CPU", "GPU", "RAM", "SSD", "PSU", "COOLER", "CASE")
@@ -21,13 +21,16 @@ MODES = ("SĂN SALE", "TÍCH GÓP", "TỰ RÁP")
 NEEDS_PHOTO = ("product", "features", "fitfor")  # the scenes that show the product photo (assets/photo.jpg)
 
 
-def _shell(sid: str, theme: dict, css: str, body: str, anim: list[str]) -> str:
-    """One scene's markup: its CSS (scoped to #bp<sid>), its elements and its GSAP calls on the timeline `tl`."""
+def _shell(sid: str, theme: dict, css: str, body: str, anim: list[str], seconds: float) -> str:
+    """One scene's markup: its CSS (scoped to #bp<sid>), the background layers, its elements inside the camera that slowly
+    pushes in, and its GSAP calls on the timeline `tl` (the scene's own, then the motion that never stops)."""
     scoped = css.replace("§", f"#bp{sid}")
     return (
         f"<style>{theme_css(theme)}{scoped}</style>"
-        f'<div class="bp" id="bp{sid}">{body}</div>\n<script>\n'
+        f'<div class="bp" id="bp{sid}">{stage_layers(sid)}<div class="cam">{body}</div></div>\n<script>\n'
         + "\n".join(anim).replace("§", f"#bp{sid}")
+        + "\n"
+        + "\n".join(stage_anim(sid, seconds))
         + "\n</script>"
     )
 
@@ -54,7 +57,7 @@ def _big(text: str, top: int, biggest: int, color: str = "var(--text)", cls: str
     shadow = "text-shadow:var(--glow);" if glow else ""
     return (
         f'<div class="abs big {cls}" style="left:{SIDE_MARGIN}px;width:{WIDE}px;top:{top}px;text-align:center;'
-        f'font-weight:900;font-size:{size}px;line-height:1.1;color:{color};{shadow}">{H.escape(text)}</div>'
+        f'font-family:var(--display);font-weight:var(--dw);font-size:{size}px;line-height:1.1;color:{color};{shadow}">{H.escape(text)}</div>'
     )
 
 
@@ -100,7 +103,7 @@ def intro(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .t1",{{y:50,opacity:0,duration:{dur},ease:"{ease}"}},0.5);',
         f'tl.from("§ .t2",{{y:50,opacity:0,duration:{dur},ease:"{ease}"}},0.5+{stagger * 2});',
     ]
-    return _shell("intro", theme, "§ .case{transform-origin:50% 50%}", body, anim)
+    return _shell("intro", theme, "§ .case{transform-origin:50% 50%}", body, anim, seconds)
 
 
 # --- 2: question ---
@@ -127,7 +130,69 @@ def question(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .q",{{y:40,opacity:0,duration:{dur},ease:"{ease}"}},.5);',
         'tl.fromTo("§ .strike",{scaleX:0},{scaleX:1,duration:.3,ease:"power2.out"},1.0);',
     ]
-    return _shell("question", theme, "", body, anim)
+    return _shell("question", theme, "", body, anim, seconds)
+
+
+# --- The board's tiles: parts as line icons, locked until hunted ---
+
+ICONS = {  # 24x24 line icons of the eight parts, drawn in the text colour
+    "MAINBOARD": '<rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7" y="7" width="5" height="5"/><path d="M15 7h3M15 11h3M7 16h10"/>',
+    "CPU": '<rect x="6" y="6" width="12" height="12" rx="1"/><rect x="9.5" y="9.5" width="5" height="5"/>'
+    '<path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
+    "GPU": '<rect x="2" y="7" width="20" height="10" rx="1.5"/><circle cx="9" cy="12" r="2.8"/><circle cx="16" cy="12" r="2.8"/><path d="M5 17v2"/>',
+    "RAM": '<rect x="2" y="8" width="20" height="8" rx="1"/><path d="M5 11v2M9 11v2M13 11v2M17 11v2M5 16v2M19 16v2"/>',
+    "SSD": '<rect x="3" y="8" width="18" height="8" rx="1.5"/><circle cx="7" cy="12" r="1"/><path d="M11 12h7"/>',
+    "PSU": '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="4"/><path d="M12 10v4M10 12h4"/>',
+    "COOLER": '<circle cx="12" cy="12" r="9"/><path d="M12 12c0-4 1-6 3-7M12 12c3 3 3 5 2 7M12 12c-4 0-6-1-7-3"/><circle cx="12" cy="12" r="1.4"/>',
+    "CASE": '<rect x="6" y="2.5" width="12" height="19" rx="1.5"/><circle cx="12" cy="8" r="2"/><path d="M9 14h6M9 17h6"/>',
+}
+ICON_OF = {"VGA": "GPU", "NGUỒN": "PSU", "TẢN NHIỆT": "COOLER"}  # the board's names for the scene's
+GENERIC_ICON = '<rect x="4" y="4" width="16" height="16" rx="3"/>'
+LOCK = '<svg class="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
+PULSE_REPEATS = 9  # the lit tile's border blinks every 1.2 s: 9 half-cycles of .6 s and back
+
+
+def _tile(
+    cls: str,
+    label: str,
+    sub: str = "",
+    *,
+    dim: bool = False,
+    locked: bool = False,
+    sale: bool = False,
+    lit: bool = False,
+) -> str:
+    """One part of the board: its icon, name and an optional line under it; a padlock while it is not hunted, a SALE flag once it
+    is, a blinking border on the part this episode hunts; `dim` fades a part that is not hunted yet. `cls` is the tile's whole
+    class attribute."""
+    name = label.upper()
+    paths = ICONS.get(ICON_OF.get(name, name), GENERIC_ICON)
+    icon = f'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">{paths}</svg>'
+    return (
+        f'<div class="{cls}"{' style="opacity:.4"' if dim else ""}>{icon}<span class="tx"><span class="nm">{H.escape(label)}</span>{sub}</span>'
+        + (LOCK if locked else "")
+        + ('<b class="sale">SALE</b>' if sale else "")
+        + ('<i class="pulse"></i>' if lit else "")
+        + "</div>"
+    )
+
+
+TILE_CSS = (
+    "§ .cell,§ .card{height:130px;display:flex;align-items:center;gap:20px;padding:0 26px;position:relative;box-sizing:border-box;"
+    "background:var(--card);color:var(--text);border:2px solid var(--cardBorder);border-radius:20px}"
+    "§ .tx{display:flex;flex-direction:column;gap:6px;min-width:0}"
+    "§ .nm{font-weight:900;font-size:32px}§ .cp{font-weight:600;font-size:24px;color:var(--textDim)}"
+    "§ .ic{width:48px;height:48px;flex:none}"
+    "§ .lock{position:absolute;right:16px;top:14px;width:24px;height:24px;fill:none;stroke:var(--textDim);stroke-width:2}"
+    "§ .sale{position:absolute;right:14px;top:-14px;padding:2px 14px;border-radius:6px;background:var(--accent);color:var(--bg);"
+    "font-weight:900;font-size:22px;letter-spacing:.08em}"
+    "§ .pulse{position:absolute;left:-2px;top:-2px;right:-2px;bottom:-2px;border:2px solid var(--accent);border-radius:20px}"
+    "§ .cell.now,§ .card.now{border-color:var(--accent);color:var(--accent)}"
+)
+
+
+def _pulse(sel: str) -> str:
+    return f'tl.fromTo("§ {sel} .pulse",{{opacity:1}},{{opacity:.25,duration:.6,ease:"sine.inOut",repeat:{PULSE_REPEATS},yoyo:true}},.6);'
 
 
 # --- 3: parts (a series) ---
@@ -143,13 +208,22 @@ def parts(ep: dict, theme: dict, seconds: float) -> str:
     else:
         names = [PARTS[i] if i < len(PARTS) else f"LINH KIỆN {i + 1}" for i in range(total)]
         now = names.index(ep["part"]) if ep["part"] in names else -1
-    cards = "".join(f'<div class="card{" now" if i == now else ""}">{H.escape(n)}</div>' for i, n in enumerate(names))
+    hunted = [bool(cell["price"]) for cell in series["items"]] if "items" in series else [False] * total
+    board = "items" in series  # only a board knows which parts are hunted: without one nothing is dimmed or locked
+    cards = "".join(
+        _tile(
+            "card now" if i == now else "card",
+            n,
+            dim=board and not hunted[i] and i != now,
+            locked=board and not hunted[i] and i != now,
+            sale=hunted[i],
+            lit=i == now,
+        )
+        for i, n in enumerate(names)
+    )
     css = (
         f"§ .grid{{left:{SIDE_MARGIN}px;width:{WIDE}px;top:{SAFE_TOP + 120}px;display:grid;grid-template-columns:1fr 1fr;"
-        "gap:24px}"
-        "§ .card{height:130px;display:flex;align-items:center;justify-content:center;background:var(--card);"
-        "border:2px solid var(--cardBorder);border-radius:10px;font-weight:900;font-size:36px}"
-        "§ .card.now{border-color:var(--accent);color:var(--accent)}" + CHIP_CSS
+        "gap:24px}" + TILE_CSS + CHIP_CSS
     )
     body = (
         _label("DANH SÁCH LINH KIỆN", SAFE_TOP)
@@ -163,7 +237,9 @@ def parts(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .card",{{scale:.9,opacity:0,stagger:{stagger},duration:{dur},ease:"{ease}"}},.3);',
         f'tl.from("§ .chip",{{y:30,opacity:0,stagger:{stagger * 2},duration:{dur},ease:"{ease}"}},{after});',
     ]
-    return _shell("parts", theme, css, body, anim)
+    if now >= 0:
+        anim.append(_pulse(".card.now"))
+    return _shell("parts", theme, css, body, anim, seconds)
 
 
 # --- 4: title ---
@@ -204,7 +280,7 @@ def title(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .t2",{{x:120,opacity:0,duration:{dur},ease:"{ease}"}},{0.3 + stagger * 2});',
         f'tl.from("§ .lbl",{{opacity:0,duration:{dur}}},.8);',
     ]
-    return _shell("title", theme, css, body, anim)
+    return _shell("title", theme, css, body, anim, seconds)
 
 
 # --- 5: product ---
@@ -214,49 +290,96 @@ def _photo_css(top: int, w: int, h: int) -> str:
     return (
         f"§ .ph{{left:{(WIDTH - w) // 2}px;top:{top}px;width:{w}px;height:{h}px;"
         "background:url(assets/photo.jpg) center/contain no-repeat}"
-        f"§ .ring{{left:{(WIDTH - w) // 2 + 60}px;width:{w - 120}px;top:{top + h - 30}px;height:50px;border-radius:50%;"
-        "border:2px solid var(--line);filter:blur(6px)}"
     )
+
+
+HOLO = 520  # the hologram base under the product: two rings in a 520 px square, tipped flat to a 520x90 ellipse
+HOLO_CSS = (
+    f"§ .holo{{left:{(WIDTH - HOLO) // 2}px;width:{HOLO}px;height:{HOLO}px;"
+    "transform:perspective(900px) rotateX(80deg);filter:drop-shadow(0 0 14px var(--accent))}"
+    "§ .holo i{position:absolute;border-radius:50%;border:2px solid var(--accent)}"
+    "§ .holo .r1{left:0;top:0;right:0;bottom:0;border-style:dashed}"
+    "§ .holo .r2{left:90px;top:90px;right:90px;bottom:90px;opacity:.6}"
+    "§ .wm{left:0;width:1080px;text-align:center;font-family:var(--display);font-weight:var(--dw);color:var(--text);opacity:.06;white-space:nowrap}"
+)
+FLOAT = 6  # px the product floats up and down, every 3.5 seconds
+TILT = 2.5  # degrees it sways, every 6 seconds
+
+
+def _loop(seconds: float, start: float, half: float) -> int:
+    """The repeats of a back-and-forth tween of `half` seconds each way that starts at `start`, so it ends with the scene."""
+    return max(0, int((seconds - start) / half) - 1)
 
 
 def product(ep: dict, theme: dict, seconds: float) -> str:
     ease, dur, stagger = _in(theme)
     p = ep["product"]
+    top, height = SAFE_TOP + 60, 600
+    brand = p["brand"].upper()
     body = (
-        '<div class="abs ph"></div><div class="abs ring"></div>'
+        f'<div class="abs wm" style="top:{SAFE_TOP + 120}px;font-size:{fit_size(brand, 1000, 260)}px;line-height:1">{H.escape(brand)}</div>'
+        f'<div class="abs holo" style="top:{top + height - 40 - HOLO // 2}px"><i class="r1"></i><i class="r2"></i></div>'
+        '<div class="abs ph"></div>'
         + _label(f"{p['brand']}", SAFE_TOP + 700, 44)
         + _big(p["name"], SAFE_TOP + 780, 110, cls="nm")
         + (_label(p["variant"], SAFE_TOP + 930, 44) if p["variant"] else "")
     )
     anim = [
         f'tl.from("§ .ph",{{scale:.4,opacity:0,duration:{dur},ease:"back.out(1.4)",transformOrigin:"50% 50%"}},0);',
-        f'tl.from("§ .ring",{{scaleX:0,opacity:0,duration:{dur}}},.2);',
+        f'tl.from("§ .holo i",{{scale:0,opacity:0,duration:{dur}}},.2);',  # the tilt stays on .holo, which no tween touches
         f'tl.from("§ .lbl,§ .nm",{{y:30,opacity:0,stagger:{stagger},duration:{dur},ease:"{ease}"}},.4);',
+        # Always on: the rings turn against each other, the product floats and sways, the brand drifts behind it.
+        f'tl.to("§ .holo .r1",{{rotation:{round(20 * seconds)},duration:{seconds:g},ease:"none"}},0);',
+        f'tl.to("§ .holo .r2",{{rotation:-{round(20 * seconds)},duration:{seconds:g},ease:"none"}},0);',
+        f'tl.to("§ .ph",{{y:-{FLOAT},duration:1.75,ease:"sine.inOut",repeat:{_loop(seconds, dur, 1.75)},yoyo:true}},{dur});',
+        f'tl.to("§ .ph",{{rotation:{TILT},duration:1.5,ease:"sine.inOut"}},{dur});',
+        f'tl.to("§ .ph",{{rotation:-{TILT},duration:3,ease:"sine.inOut",repeat:{_loop(seconds, dur + 1.5, 3)},yoyo:true}},{dur + 1.5});',
+        f'tl.fromTo("§ .wm",{{x:-40}},{{x:40,duration:{seconds:g},ease:"none"}},0);',
     ]
-    return _shell("product", theme, _photo_css(SAFE_TOP + 60, 640, 600), body, anim)
+    return _shell("product", theme, _photo_css(top, 640, height) + HOLO_CSS, body, anim, seconds)
 
 
 # --- 6: refprice ---
 
 
+PRICE_STEP = 190  # px between the reference-price cards
+
+
 def refprice(ep: dict, theme: dict, seconds: float) -> str:
+    """The reference prices stacked as cards that slide up one after another, then struck through by one accent line
+    (the deal scene that follows counts the price down from them)."""
     ease, dur, stagger = _in(theme)
     prices = sorted(ep["reference_prices"])
     low, high = prices[0], prices[-1]
-    rows = "".join(_big(money(v), SAFE_TOP + 200 + i * 190, 120, cls="pr") for i, v in enumerate(prices))
+    first = SAFE_TOP + 200
+    cards = "".join(
+        f'<div class="abs pcard" style="top:{first + i * PRICE_STEP - 18}px"></div>' for i in range(len(prices))
+    )
+    rows = "".join(_big(money(v), first + i * PRICE_STEP, 120, cls="pr") for i, v in enumerate(prices))
     span = money(low) if low == high else f"{money(low)} – {money(high)}"
+    middle = first + (len(prices) * PRICE_STEP - 40) // 2 + 20  # the line crosses the middle of the stack
+    css = (
+        f"§ .pcard{{left:{SIDE_MARGIN + 20}px;width:{WIDE - 40}px;height:150px;background:var(--card);"
+        "border:2px solid var(--cardBorder);border-radius:20px}"
+        f"§ .strike{{left:{SIDE_MARGIN}px;width:{WIDE}px;top:{middle}px;height:8px;border-radius:4px;background:var(--accent);"
+        "transform-origin:0 50%;transform:rotate(-3deg);box-shadow:0 0 24px var(--accent)}"
+    )
     body = (
         _label("TỪNG THAM KHẢO Ở SÀN KHÁC", SAFE_TOP + 60)
+        + cards
         + rows
-        + _big(span, SAFE_TOP + 200 + len(prices) * 190 + 60, 64, "var(--textDim)", "rng")
-        + _label("GIÁ THAM KHẢO", SAFE_TOP + 200 + len(prices) * 190 + 20, 26)
+        + '<div class="abs strike"></div>'
+        + _big(span, first + len(prices) * PRICE_STEP + 60, 64, "var(--textDim)", "rng")
+        + _label("GIÁ THAM KHẢO", first + len(prices) * PRICE_STEP + 20, 26)
     )
+    arrived = round(0.3 + len(prices) * stagger * 3 + dur, 2)
     anim = [
         f'tl.from("§ .lbl",{{opacity:0,duration:{dur}}},0);',
-        f'tl.from("§ .pr",{{x:-80,opacity:0,stagger:{stagger * 3},duration:{dur},ease:"{ease}"}},.3);',
-        f'tl.from("§ .rng",{{y:30,opacity:0,duration:{dur},ease:"{ease}"}},{round(0.3 + len(prices) * stagger * 3 + dur, 2)});',
+        f'tl.from("§ .pcard,§ .pr",{{y:70,opacity:0,stagger:{stagger * 3},duration:{dur},ease:"{ease}"}},.3);',
+        f'tl.fromTo("§ .strike",{{scaleX:0}},{{scaleX:1,duration:.3,ease:"power2.out"}},{arrived});',
+        f'tl.from("§ .rng",{{y:30,opacity:0,duration:{dur},ease:"{ease}"}},{round(arrived + 0.3, 2)});',
     ]
-    return _shell("refprice", theme, "", body, anim)
+    return _shell("refprice", theme, css, body, anim, seconds)
 
 
 # --- 9: fitfor ---
@@ -295,36 +418,38 @@ def fitfor(ep: dict, theme: dict, seconds: float) -> str:
             f'tl.to(w,{{n:{n},duration:{round(n / 24, 2)},ease:"none",onUpdate(){{'
             'document.querySelector("§ .warn").textContent=text.slice(0,Math.round(w.n))}},1.4);',
         ]
-    return _shell("fitfor", theme, css, body, anim)
+    return _shell("fitfor", theme, css, body, anim, seconds)
 
 
 # --- 10: progress and what is next (a series) ---
 
 
 def _cells(s: dict, now: int) -> str:
-    """The board: one cell per part, green with its deal price once hunted, "CHƯA SĂN" before, the one of this
-    episode in the accent colour."""
+    """The board: one tile per part, green with its deal price and a SALE flag once hunted, dimmed and locked with
+    "CHƯA SĂN" before, the one of this episode in the accent colour with a blinking border."""
     out = []
     for i, cell in enumerate(s["items"]):
-        state = "on" if cell["price"] else ("now" if i == now else "")
-        price = money(cell["price"]) if cell["price"] else "CHƯA SĂN"
+        hunted = bool(cell["price"])
+        lit = not hunted and i == now
+        price = money(cell["price"]) if hunted else "CHƯA SĂN"
         out.append(
-            f'<div class="cell {state}"><span class="cn">{H.escape(cell["label"])}</span>'
-            f'<span class="cp">{H.escape(price)}</span></div>'
+            _tile(
+                "cell on" if hunted else ("cell now" if lit else "cell"),
+                cell["label"],
+                f'<span class="cp">{H.escape(price)}</span>',
+                dim=not hunted and not lit,
+                locked=not hunted and not lit,
+                sale=hunted,
+                lit=lit,
+            )
         )
     return "".join(out)
 
 
-CELL_CSS = (
-    "§ .cell{height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;"
-    "background:var(--card);border:2px solid var(--cardBorder);border-radius:10px}"
-    "§ .cell .cn{font-weight:900;font-size:30px}§ .cell .cp{font-weight:600;font-size:24px;color:var(--textDim)}"
-    "§ .cell.on{border-color:var(--positive)}§ .cell.on .cp{color:var(--positive);font-weight:900}"
-    "§ .cell.now{border-color:var(--accent);color:var(--accent)}"
-)
+TILE_STATES = "§ .cell.on{border-color:var(--positive)}§ .cell.on .cp{color:var(--positive);font-weight:900}"
 
 
-def _board_progress(ep: dict, theme: dict) -> str:
+def _board_progress(ep: dict, theme: dict, seconds: float) -> str:
     """The progress scene of a series that has a board (handbook section 5): the 2x4 board of parts that unlock, the
     money spent against the budget, what is left, and what comes next."""
     ease, dur, stagger = _in(theme)
@@ -334,7 +459,7 @@ def _board_progress(ep: dict, theme: dict) -> str:
     share = round(min(spent / budget, 1) * 100) if budget else round(done / total * 100)
     css = (
         f"§ .grid{{left:{SIDE_MARGIN}px;width:{WIDE}px;top:{SAFE_TOP + 70}px;display:grid;grid-template-columns:1fr 1fr;"
-        "gap:20px}" + CELL_CSS + CHIP_CSS
+        "gap:20px}" + TILE_CSS + TILE_STATES + CHIP_CSS
     )
     if budget and budget >= spent:
         left = f"CÒN LẠI {money(budget - spent)}"
@@ -363,12 +488,14 @@ def _board_progress(ep: dict, theme: dict) -> str:
         f'tl.from("§ .nx",{{y:40,opacity:0,duration:{dur},ease:"{ease}"}},1.6);',
         f'tl.from("§ .chip",{{y:30,opacity:0,stagger:{stagger},duration:{dur},ease:"{ease}"}},1.9);',
     ]
-    return _shell("progress", theme, css, body, anim)
+    if not s["items"][s["done"]]["price"]:  # the part this episode hunts has no price yet: its tile blinks
+        anim.append(_pulse(".cell.now"))
+    return _shell("progress", theme, css, body, anim, seconds)
 
 
 def progress(ep: dict, theme: dict, seconds: float) -> str:
     if "items" in ep["series"]:
-        return _board_progress(ep, theme)
+        return _board_progress(ep, theme, seconds)
     ease, dur, stagger = _in(theme)
     s = ep["series"]
     done, total = s["done"] + 1, s["total"]
@@ -400,7 +527,7 @@ def progress(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .nx",{{y:40,opacity:0,duration:{dur},ease:"{ease}"}},1.6);',
         f'tl.from("§ .chip",{{y:30,opacity:0,stagger:{stagger},duration:{dur},ease:"{ease}"}},1.9);',
     ]
-    return _shell("progress", theme, css, body, anim)
+    return _shell("progress", theme, css, body, anim, seconds)
 
 
 # --- 11: wrapup (the last part of a series that has a board) ---
@@ -440,7 +567,7 @@ def wrapup(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .save",{{y:30,opacity:0,duration:{dur},ease:"{ease}"}},{round(after + 0.9, 2)});',
         f'tl.from("§ .nx",{{y:40,opacity:0,duration:{dur},ease:"{ease}"}},{round(after + 1.5, 2)});',
     ]
-    return _shell("wrapup", theme, css, body, anim)
+    return _shell("wrapup", theme, css, body, anim, seconds)
 
 
 # --- The door ---
@@ -483,17 +610,40 @@ BUILDERS = {
 CUED = ("features",)  # the scenes whose hits follow the narration's phrases (audio_cues) when they are known
 
 
+def _rgba(color: str, alpha: float) -> str:
+    """ "#FF7A1A" -> "rgba(255,122,26,.35)"."""
+    r, g, b = (int(color[i : i + 2], 16) for i in (1, 3, 5))
+    return f"rgba({r},{g},{b},{alpha:g})".replace("0.", ".")
+
+
 def build(
-    scene_id: str, episode: dict, seconds: float, theme: dict | None = None, cues: list[float] | None = None
+    scene_id: str,
+    episode: dict,
+    seconds: float,
+    theme: dict | None = None,
+    cues: list[float] | None = None,
+    photo: str = "photo.jpg",
+    cutout: bool = False,
 ) -> str:
     """The markup of scene `scene_id` of the checked `episode` lasting `seconds`. `cues`: the second each phrase of the
-    scene's narration starts, for the scenes in `CUED`."""
+    scene's narration starts, for the scenes in `CUED`. `photo`: the file name the render gives the scene's photo
+    (assets/photo.<its own extension>, so a pasted PNG is photo.png). `cutout`: the photo is a transparent cut-out, so the
+    product gets a rim light in the accent colour (a photo with its own background would only glow as a box)."""
     if scene_id not in BUILDERS:
         raise buildpc.invalid(f"Không có cảnh “{scene_id}”")
     theme = theme or buildpc.load_theme(episode["theme"])
-    if scene_id in CUED:
-        return BUILDERS[scene_id](episode, theme, seconds, cues)
-    return BUILDERS[scene_id](episode, theme, seconds)
+    with buildpc.display_of(theme):
+        markup = (
+            BUILDERS[scene_id](episode, theme, seconds, cues)
+            if scene_id in CUED
+            else BUILDERS[scene_id](episode, theme, seconds)
+        )
+    markup = markup.replace("url(assets/photo.jpg)", f"url(assets/{photo})")
+    if cutout and scene_id == "product":
+        rim = f"#bp{scene_id}.rim .ph{{filter:drop-shadow(0 0 40px {_rgba(theme['colors']['accent'], 0.35)})}}"
+        markup = markup.replace(f'class="bp" id="bp{scene_id}"', f'class="bp rim" id="bp{scene_id}"', 1)
+        markup = markup.replace("</style>", rim + "</style>", 1)
+    return markup
 
 
 # --- The template's sounds (the sound effects are FFmpeg's own presets, so nothing is licensed) ---

@@ -1093,9 +1093,18 @@ def logo_warnings(video: Video, scenes: list[Scene]) -> list[Issue]:
     return warnings
 
 
+def drawn_text(video: Video, scene: Scene) -> str:
+    """The text the render lays over the scene: its own, except in a "Săn Sale Build PC" video, whose scenes draw their words
+    in the graphic (buildpc_scenes), so a second copy over it would only repeat them."""
+    return "" if video.buildpc else scene.text
+
+
 def tier_warnings(video: Video, title: Scene | None, scenes: list[Scene]) -> list[Issue]:
     """Yellow warnings for PC Shopee's compact text: a title line over 14 characters, a scene's main line over 16 or its
-    sub line over 4 words. The text still renders, shrunk to fit; the warning says which line to shorten."""
+    sub line over 4 words. The text still renders, shrunk to fit; the warning says which line to shorten. A Build PC video
+    draws no scene text, so it has none."""
+    if video.buildpc:
+        return []
     values = effective(video)
     warnings: list[Issue] = []
     try:
@@ -1870,9 +1879,13 @@ def buildpc_state(video: Video) -> dict | None:
     whether its scenes are being made, how many are left, and the reason one stopped the chain; None for any other video."""
     if video.mode != EPISODE_MODE or not video.buildpc:
         return None
+    from .buildpc_scenes import NEEDS_PHOTO
+
     build = video.buildpc.get("build")
     error = build.get("error") if build else None
     return {
+        # The scenes that show the product's photo; the others are graphics with no picture to find.
+        "photo_scene_ids": [s["scene_id"] for s in video.buildpc.get("scenes") or [] if s["id"] in NEEDS_PHOTO],
         "episode": video.buildpc.get("episode"),
         "part": video.buildpc.get("part"),
         "building": build is not None and not error,

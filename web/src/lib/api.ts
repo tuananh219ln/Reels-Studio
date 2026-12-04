@@ -710,7 +710,15 @@ export type VideoDetail = VideoRow & {
   layout: VideoLayout;
   has_script: boolean;
   /** "Săn Sale Build PC": whether its scenes are being made, how many are left, why the chain stopped; null for any other video. */
-  buildpc: { episode: number; part: string; building: boolean; left: number; error: string | null } | null;
+  buildpc: {
+    episode: number;
+    part: string;
+    building: boolean;
+    left: number;
+    error: string | null;
+    /** The scenes that show the product's photo: the other scenes are graphics and need none. */
+    photo_scene_ids: number[];
+  } | null;
   /** "Tự viết": a member wrote the script; no AI wrote it or reviewed its safety. */
   hand_written: boolean;
   /** Where a "Tự viết" script came from (the imported file's name, a source video's link); "" when unsaid. */

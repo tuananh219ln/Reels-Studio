@@ -11,9 +11,12 @@ length: only the hold stretches to the narration (`seconds`), so a long voice li
 This module holds the scenes built so far (`deal`, `features`); the others follow the same shape.
 """
 
+import contextvars
 import copy
+import functools
 import html as H
 import json
+from contextlib import contextmanager
 from functools import cache, lru_cache
 from pathlib import Path
 
@@ -67,15 +70,87 @@ def load_theme(name: str = DEFAULT_THEME) -> dict:
     return copy.deepcopy(_load(name))
 
 
+GRID_PX = 72  # the background grid's cell (spec: 72 px lines, 1 px, white at 6%)
+GRID_DRIFT = 15  # px per second the grid slides down
+GLOW_LOW, GLOW_HIGH, GLOW_HALF = 0.28, 0.40, 1.5  # the floor glow breathes between these every 3 seconds
+ZOOM = 0.06  # the camera slowly pushes in by this much over a scene (Ken Burns)
+DUST = 24  # glowing specks rising through the scene
+
+
+@cache
+def _grain() -> str:
+    """A small tile of film grain as a data: URI (the same bytes every time, so a scene renders the same frames)."""
+    import base64
+    import io
+    import random
+
+    from PIL import Image
+
+    tile = Image.frombytes("L", (64, 64), random.Random(7).randbytes(64 * 64))
+    out = io.BytesIO()
+    tile.save(out, "PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
+
+
 def theme_css(theme: dict) -> str:
-    """The theme's colours as CSS variables, and the classes every scene shares."""
+    """The theme's colours as CSS variables, the classes every scene shares, and the four background layers (grid, floor
+    glow, vignette, grain) that sit under every scene (docs/ux-guidelines.md, "Build PC")."""
     glow = theme["styles"]["glow"]
     variables = "".join(f"--{name}:{value};" for name, value in theme["colors"].items())
+    display = theme["fonts"]["display"]
+    stack = f'"{display}",' + ('"Be Vietnam Pro",' if display != "Be Vietnam Pro" else "") + "sans-serif"
+    # Bungee has one weight: asking it for 900 would only smear it, so its display text is drawn at 400.
+    variables += f"--display:{stack};--dw:{400 if display == 'Bungee' else 900};"
+    line = "rgba(255,255,255,.06)"
     return (
-        f".bp{{{variables}--glow:0 0 {glow['blur']}px rgba(148,241,196,{glow['opacity']});position:absolute;inset:0}}"
+        f".bp{{{variables}--glow:0 0 {glow['blur']}px rgba(148,241,196,{glow['opacity']});position:absolute;inset:0;"
+        "background:var(--bg);overflow:hidden}"
         ".bp .abs{position:absolute}"
         ".bp .lbl{font-weight:600;letter-spacing:.2em;color:var(--textDim)}"
+        ".bp .cam{position:absolute;inset:0}"
+        f".bp .layer{{position:absolute;left:0;width:{WIDTH}px;pointer-events:none}}"
+        f".bp .l-grid{{top:-{GRID_PX}px;height:{HEIGHT + GRID_PX}px;background-size:{GRID_PX}px {GRID_PX}px;"
+        f"background-image:linear-gradient({line} 1px,transparent 1px),linear-gradient(90deg,{line} 1px,transparent 1px)}}"
+        f".bp .l-glow{{top:0;height:{HEIGHT}px;opacity:{GLOW_LOW};"
+        f"background:radial-gradient(circle 1100px at {WIDTH // 2}px {HEIGHT + 80}px,var(--accent),transparent)}}"
+        f".bp .l-shade{{top:0;height:{HEIGHT}px;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.4) 100%)}}"
+        f'.bp .l-grain{{top:0;height:{HEIGHT}px;opacity:.04;background-image:url("{_grain()}")}}'
+        ".bp .dust{position:absolute;border-radius:50%;background:var(--text)}"
     )
+
+
+def stage_layers(sid: str) -> str:
+    """The background layers and the rising specks of scene `sid` (the specks' places are fixed by a seeded generator)."""
+    import random
+
+    rng = random.Random(f"dust-{sid}")
+    specks = "".join(
+        f'<i class="dust" style="left:{rng.randint(20, WIDTH - 20)}px;top:{rng.randint(200, HEIGHT - 120)}px;'
+        f'width:{(size := rng.randint(3, 7))}px;height:{size}px;opacity:{rng.randint(10, 30) / 100}"></i>'
+        for _ in range(DUST)
+    )
+    layers = "".join(f'<div class="layer l-{name}"></div>' for name in ("grid", "glow", "shade", "grain"))
+    return layers + specks
+
+
+def stage_anim(sid: str, seconds: float) -> list[str]:
+    """The motion that never stops while the scene is on: the grid drifts down, the floor glow breathes, the specks
+    rise, the camera pushes in. They run for `seconds`, so a scene ends mid-motion, never on a still frame."""
+    import random
+
+    rng = random.Random(f"rise-{sid}")
+    rise = [round(rng.randint(20, 40) * seconds) for _ in range(DUST)]  # 20-40 px per second
+    repeats = max(0, int(seconds / GLOW_HALF) - 1)
+    root = f"#bp{sid}"
+    return [
+        f'tl.fromTo("{root} .l-grid",{{backgroundPositionY:"0px"}},'
+        f'{{backgroundPositionY:"{round(GRID_DRIFT * seconds)}px",duration:{seconds:g},ease:"none"}},0);',
+        f'tl.fromTo("{root} .l-glow",{{opacity:{GLOW_LOW}}},{{opacity:{GLOW_HIGH},duration:{GLOW_HALF},ease:"sine.inOut",'
+        f"repeat:{repeats},yoyo:true}},0);",
+        f'tl.to("{root} .dust",{{y:(i)=>-{json.dumps(rise)}[i],duration:{seconds:g},ease:"none"}},0);',
+        f'tl.fromTo("{root} .cam",{{scale:1}},{{scale:{1 + ZOOM},duration:{seconds:g},ease:"none",'
+        'transformOrigin:"50% 50%"},0);',
+    ]
 
 
 # --- Small helpers ---
@@ -86,17 +161,44 @@ def money(value: int) -> str:
     return f"{value:,}".replace(",", ".") + "đ"
 
 
+FONT_KEYS = {"Be Vietnam Pro": "be_vietnam", "Bungee": "bungee"}  # a theme's display font -> reels_render.textbox.FONTS
+_DISPLAY = contextvars.ContextVar("buildpc_display_font", default="be_vietnam")
+
+
 @lru_cache(maxsize=64)
-def _face(size: int):
-    from reels_render.textbox import FONT_PATH
+def _face(size: int, font: str = "be_vietnam"):
+    from reels_render.textbox import FONTS
 
-    return ImageFont.truetype(str(FONT_PATH), size)
+    return ImageFont.truetype(str(FONTS[font]), size)
 
 
-def fit_size(text: str, width: int, biggest: int, smallest: int = 28) -> int:
-    """The largest font size, from `biggest` down, at which `text` in the template's font fits `width` pixels."""
+@contextmanager
+def display_of(theme: dict):
+    """While scenes of `theme` are written, `fit_size` measures in the theme's display font (the one the big texts are drawn in)."""
+    token = _DISPLAY.set(FONT_KEYS.get(theme["fonts"]["display"], "be_vietnam"))
+    try:
+        yield
+    finally:
+        _DISPLAY.reset(token)
+
+
+def _with_display(function):
+    """The builder `function(data, theme, ...)` measures its text in its theme's display font."""
+
+    @functools.wraps(function)
+    def wrapper(data, theme, *args, **kwargs):
+        with display_of(theme):
+            return function(data, theme, *args, **kwargs)
+
+    return wrapper
+
+
+def fit_size(text: str, width: int, biggest: int, smallest: int = 28, font: str | None = None) -> int:
+    """The largest font size, from `biggest` down, at which `text` fits `width` pixels in `font` (a key of
+    reels_render.textbox.FONTS; by default the theme's display font, as `display_of` set it)."""
+    font = font or _DISPLAY.get()
     for size in range(biggest, smallest, -2):
-        if _face(size).getlength(text) <= width:
+        if _face(size, font).getlength(text) <= width:
             return size
     return smallest
 
@@ -134,6 +236,7 @@ def _n(value: float) -> str:
 # --- Scene 7: deal ---
 
 
+@_with_display
 def build_deal(data: dict, theme: dict, seconds: float) -> str:
     """The price scene: the reference price counts down to the deal price in green with a glow, then the saving, the
     tag chips and a small note. `data`: {"reference": int, "price": int, "saving_text", "tags": [..], "note"?}."""
@@ -152,7 +255,7 @@ def build_deal(data: dict, theme: dict, seconds: float) -> str:
     top = SAFE_TOP + 330
     save_y = top + round(size * 1.25)
     css = (
-        f"#bpdeal .price{{left:{SIDE_MARGIN}px;width:{width}px;top:{top}px;text-align:center;font-weight:900;"
+        f"#bpdeal .price{{left:{SIDE_MARGIN}px;width:{width}px;top:{top}px;text-align:center;font-family:var(--display);font-weight:var(--dw);"
         f"font-size:{size}px;line-height:1.1;color:var(--positive);text-shadow:var(--glow)}}"
         f"#bpdeal .save{{left:{SIDE_MARGIN}px;width:{width}px;top:{save_y}px;text-align:center;font-size:36px}}"
         f"#bpdeal .chips{{left:{SIDE_MARGIN}px;width:{width}px;top:{save_y + 110}px;display:flex;flex-wrap:wrap;"
@@ -181,12 +284,12 @@ def build_deal(data: dict, theme: dict, seconds: float) -> str:
         anim.append(f'tl.from("#bpdeal .note",{{opacity:0,duration:{dur}}},{counted});')
     return (
         f"<style>{theme_css(theme)}{css}</style>"
-        f'<div class="bp" id="bpdeal"><div class="abs price">{money(start)}</div>'
+        f'<div class="bp" id="bpdeal">{stage_layers("deal")}<div class="cam"><div class="abs price">{money(start)}</div>'
         f'<div class="abs save lbl">TIẾT KIỆM {H.escape(saving)}</div>'
         f'<div class="abs chips">{"".join(f"<span class=chip>{H.escape(t)}</span>" for t in tags)}</div>'
         + (f'<div class="abs note lbl">{H.escape(note)}</div>' if note else "")
-        + "</div>\n<script>\n"
-        + "\n".join(anim)
+        + "</div></div>\n<script>\n"
+        + "\n".join(anim + stage_anim("deal", seconds))
         + "\n</script>"
     )
 
@@ -230,6 +333,7 @@ def feature_starts(count: int, seconds: float, dur: float, cues: list[float] | N
     return starts
 
 
+@_with_display
 def build_features(data: dict, theme: dict, seconds: float, cues: list[float] | None = None) -> str:
     """The features scene: the product photo (assets/photo.jpg) in a box; each feature in turn zooms and pans to its
     area, lights it with red highlights (`mix-blend-mode: screen`, inside the zooming view so they follow the photo),
@@ -255,7 +359,7 @@ def build_features(data: dict, theme: dict, seconds: float, cues: list[float] | 
         "#bpfeatures .photo{left:0;top:0;width:100%;height:100%;background:url(assets/photo.jpg) center/cover}"
         "#bpfeatures .hl{background:var(--accent);mix-blend-mode:screen;opacity:0}"
         f"#bpfeatures .line{{left:0;top:0;width:{WIDTH}px;height:{HEIGHT}px;opacity:0}}"
-        f"#bpfeatures .ft{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y}px;text-align:center;font-weight:900;"
+        f"#bpfeatures .ft{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y}px;text-align:center;font-family:var(--display);font-weight:var(--dw);"
         "color:var(--text);opacity:0}"
         f"#bpfeatures .fs{{left:{SIDE_MARGIN}px;width:{width}px;top:{title_y + 130}px;text-align:center;font-size:30px;"
         "opacity:0}"
@@ -307,12 +411,13 @@ def build_features(data: dict, theme: dict, seconds: float, cues: list[float] | 
             )
     return (
         f"<style>{theme_css(theme)}{css}</style>"
-        '<div class="bp" id="bpfeatures"><div class="abs box"><div class="abs view"><div class="abs photo"></div>'
+        f'<div class="bp" id="bpfeatures">{stage_layers("features")}<div class="cam">'
+        '<div class="abs box"><div class="abs view"><div class="abs photo"></div>'
         + "".join(inside)
         + "</div></div>"
         + "".join(outside)
-        + "</div>\n<script>\n"
-        + "\n".join(anim)
+        + "</div></div>\n<script>\n"
+        + "\n".join(anim + stage_anim("features", seconds))
         + "\n</script>"
     )
 

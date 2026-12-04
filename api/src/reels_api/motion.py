@@ -195,7 +195,7 @@ def find_tools() -> tuple[str, Path]:
 def composition(markup: str, seconds: float, photo: str | None) -> str:
     """The HyperFrames project's index.html: a 1080×1920 root of `seconds`, a paused GSAP timeline `tl` the markup
     adds its motion to, the template's font, and the markup inside the root."""
-    from reels_render.textbox import FONT_PATH
+    from reels_render.textbox import FONT_PATH, FONTS
 
     photo_note = f"<!-- Ảnh của cảnh: assets/{photo} -->" if photo else ""
     return f"""<!doctype html>
@@ -206,6 +206,7 @@ def composition(markup: str, seconds: float, photo: str | None) -> str:
     <script src="assets/gsap.min.js"></script>
     <style>
       @font-face {{ font-family: "Be Vietnam Pro"; src: url("assets/{FONT_PATH.name}"); font-weight: 100 900; }}
+      @font-face {{ font-family: "Bungee"; src: url("assets/{FONTS["bungee"].name}"); font-weight: 400; }}
       * {{ margin: 0; padding: 0; box-sizing: border-box; }}
       html, body {{ margin: 0; width: {WIDTH}px; height: {HEIGHT}px; overflow: hidden; background: #000; }}
       #root {{ position: relative; width: {WIDTH}px; height: {HEIGHT}px; overflow: hidden;
@@ -238,7 +239,7 @@ def _env() -> dict:
 
 def render_clip(folder: Path, markup: str, seconds: float, photo: Path | None) -> Path:
     """Write the project in `folder` and render it to folder/motion.mp4."""
-    from reels_render.textbox import FONT_PATH
+    from reels_render.textbox import FONT_PATH, FONTS
 
     cli, gsap = find_tools()
     project = folder / "project"
@@ -246,6 +247,7 @@ def render_clip(folder: Path, markup: str, seconds: float, photo: Path | None) -
     assets.mkdir(parents=True)
     shutil.copyfile(gsap, assets / "gsap.min.js")
     shutil.copyfile(FONT_PATH, assets / FONT_PATH.name)
+    shutil.copyfile(FONTS["bungee"], assets / FONTS["bungee"].name)
     name = None
     if photo is not None:
         name = "photo" + photo.suffix.lower()

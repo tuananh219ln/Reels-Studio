@@ -29,8 +29,10 @@ export default function GooglePhotosButton({ video, disabled }: { video: VideoDe
   if (!present) {
     return null;
   }
+  // A Build PC video's graphics need no picture: only the scenes that show the product's photo are searched.
+  const needsPhoto = (scene: SceneData) => !video.buildpc || video.buildpc.photo_scene_ids.includes(scene.id);
   const missing = [video.title_scene, ...video.scenes].filter(
-    (scene): scene is SceneData => scene !== null && !scene.has_image && !scene.video,
+    (scene): scene is SceneData => scene !== null && !scene.has_image && !scene.video && needsPhoto(scene),
   );
 
   async function run() {

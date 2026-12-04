@@ -108,6 +108,7 @@ from .videos import (
     auto_seconds,
     blur_of,
     drawn_layers,
+    drawn_text,
     drop_original,
     half_layer,
     inset_fields,
@@ -909,14 +910,14 @@ def run_render_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
             # No "keywords": every photo or clip is already chosen, the renderer must never search stock itself.
             if is_backdrop(video) and not scene.is_title:
                 # "Video xuyên suốt": the renderer lays the title scene's photo or clip under this scene.
-                data = {"text": scene.text, "seconds": scene.seconds}
+                data = {"text": drawn_text(video, scene), "seconds": scene.seconds}
             elif scene.video_key:
                 if not storage.exists(scene.video_key):
                     raise JobFailure(f"{label} chưa có video trong storage, hãy tải video lên lại rồi render")
                 extension = scene.video_key.rsplit(".", 1)[-1]
                 clip = storage.copy_to(scene.video_key, folder / f"clip-{index:02d}.{extension}")
                 data = {
-                    "text": scene.text,
+                    "text": drawn_text(video, scene),
                     "seconds": scene.seconds,
                     "video": clip.name,
                     "video_start": scene.video_start,
@@ -936,7 +937,7 @@ def run_render_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
                 image = storage.copy_to(
                     scene.image_key, folder / f"image-{index:02d}.{scene.image_key.rsplit('.', 1)[-1]}"
                 )
-                data = {"text": scene.text, "seconds": scene.seconds, "image": image.name}
+                data = {"text": drawn_text(video, scene), "seconds": scene.seconds, "image": image.name}
                 # "Khung ảnh" (reels_render.framing): a content scene's photo on a slide video; "cover" is the default.
                 if (fit := photo_fit(video, scene)) != "cover":
                     data["image_fit"] = fit

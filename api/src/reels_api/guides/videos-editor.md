@@ -5,8 +5,11 @@ Trang một video (`/videos/<số>`) tự cập nhật khi có job chạy và kh
 
 ## Video “Săn Sale Build PC”: Dựng cảnh
 Video tạo bằng **Tạo tập Build PC** có nút **Dựng cảnh** ở đầu trang. Trước khi bấm:
+- Chỉ ba cảnh **sản phẩm**, **tính năng** và **hợp với** cần ảnh; các cảnh còn lại (giá, bảng linh kiện, tiến độ…) là đồ họa thuần, không cần tìm ảnh. Thanh trạng thái “Ảnh” và nút “Lấy ảnh Google” chỉ tính ba cảnh đó.
 - Gắn **ảnh sản phẩm** cho các cảnh **sản phẩm**, **tính năng** và **hợp với** (ảnh nền trong càng đẹp); cảnh thiếu ảnh vẫn dựng nhưng khung ảnh để trống.
+- Ảnh **PNG tách nền** (nền trong suốt) tìm trên Google rồi dán vào cảnh sẽ được dùng đúng như vậy: ở cảnh **sản phẩm** nó đứng trên bệ hologram và có viền sáng màu nhấn quanh hình. Ảnh có nền (JPG) vẫn dùng được nhưng không có viền sáng.
 - Sửa lời đọc nếu cần. Lời đọc được điền sẵn từ dữ liệu của tập.
+- Ô **Chữ trên màn hình** của cảnh Build PC chỉ để bạn nhận ra cảnh: video **không vẽ** chữ đó lên hình vì mỗi cảnh đã có chữ đồ họa riêng (giá, tên model, tính năng…). Muốn đổi chữ trong cảnh thì sửa dữ liệu của tập.
 
 Bấm **Dựng cảnh**: app tạo giọng đọc trước (nếu còn thiếu, tốn tiền giọng một lần cho mỗi đoạn), rồi dựng từng cảnh thành cảnh động, lần lượt cảnh này sau cảnh kia. Nút ghi “Đang dựng, còn N cảnh”; trong lúc đó video có một việc đang chạy nên chưa lưu được chỗ khác. Mỗi cảnh dài theo lời đọc của nó, và âm thanh hiệu ứng của mẫu được đặt sẵn lên cảnh (âm thanh bạn tự thêm vẫn giữ).
 
