@@ -21,9 +21,13 @@ From the team's spec "Đặc tả bố cục, chuyển động, hình ảnh và 
   once hunted, a blinking border on the part of this episode. Both the "danh sách linh kiện" and "tiến độ" scenes use it. The
   class names (`card`, `card now`, `cell on`, `cell now`) are unchanged.
 
+- **The product scene stands on a hologram base** (`HOLO_CSS`): two rings tipped flat by CSS on a wrapper no tween touches (a
+  tween would rewrite the transform and lose the tilt), the product floats 6 px and sways 2.5°, the brand is a faint
+  watermark behind it. The photos are not cut out yet, so the base is partly hidden behind a photo's own background.
+
 ## Not done
 
-- The rest of the spec: short scenes (1.5–2.5 s), hologram base and rim light, `rembg` cut-outs, word-timed events from the voice
+- The rest of the spec: short scenes (1.5–2.5 s), the product's rim light (it needs a cut-out), its name typed in letter by letter, `rembg` cut-outs, word-timed events from the voice
   (Whisper, dropped by the 2026-12-03 decision), CRF 18, scene transitions with sounds. Each needs its own decision.
 - A person has to watch a rendered episode against [ux-guidelines](../ux-guidelines.md). Only still frames of the board scenes
   were looked at here (headless Chrome, no GSAP), never the motion or a rendered MP4.
