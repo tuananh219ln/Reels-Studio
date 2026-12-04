@@ -54,6 +54,18 @@ def test_the_background_follows_the_scene_length_and_the_specks_stay_put():
     assert buildpc._grain() == buildpc._grain() and buildpc._grain().startswith("data:image/png;base64,")
 
 
+def test_the_product_scene_stands_on_a_hologram_base_floats_and_has_the_brand_behind_it():
+    markup = buildpc_scenes.build("product", EP, 6.0)
+    assert 'class="abs holo"' in markup and '<i class="r1"></i><i class="r2"></i>' in markup
+    assert "perspective(900px) rotateX(80deg)" in markup and ".ring" not in markup
+    # The tilt is CSS on the wrapper that no tween touches (GSAP would rewrite it); the rings turn against each other at 20 degrees a second.
+    assert 'tl.from("#bpproduct .holo i"' in markup and 'tl.from("#bpproduct .holo"' not in markup
+    assert 'tl.to("#bpproduct .holo .r1",{rotation:120' in markup and 'tl.to("#bpproduct .holo .r2",{rotation:-120' in markup
+    assert 'class="abs wm"' in markup and ">ASUS<" in markup  # the brand of the episode, big and faint behind the product
+    assert "y:-6" in markup and "rotation:2.5" in markup and "rotation:-2.5" in markup  # floats 6 px, sways 2.5 degrees
+    assert markup == buildpc_scenes.build("product", EP, 6.0)
+
+
 def test_the_scenes_show_the_episode_data():
     shown = {i: buildpc_scenes.build(i, EP, 4.0) for i in IDS}
     assert "B760M-PLUS" in shown["product"] and "WIFI D4" in shown["product"]

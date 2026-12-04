@@ -290,26 +290,53 @@ def _photo_css(top: int, w: int, h: int) -> str:
     return (
         f"§ .ph{{left:{(WIDTH - w) // 2}px;top:{top}px;width:{w}px;height:{h}px;"
         "background:url(assets/photo.jpg) center/contain no-repeat}"
-        f"§ .ring{{left:{(WIDTH - w) // 2 + 60}px;width:{w - 120}px;top:{top + h - 30}px;height:50px;border-radius:50%;"
-        "border:2px solid var(--line);filter:blur(6px)}"
     )
+
+
+HOLO = 520  # the hologram base under the product: two rings in a 520 px square, tipped flat to a 520x90 ellipse
+HOLO_CSS = (
+    f"§ .holo{{left:{(WIDTH - HOLO) // 2}px;width:{HOLO}px;height:{HOLO}px;"
+    "transform:perspective(900px) rotateX(80deg);filter:drop-shadow(0 0 14px var(--accent))}"
+    "§ .holo i{position:absolute;border-radius:50%;border:2px solid var(--accent)}"
+    "§ .holo .r1{left:0;top:0;right:0;bottom:0;border-style:dashed}"
+    "§ .holo .r2{left:90px;top:90px;right:90px;bottom:90px;opacity:.6}"
+    "§ .wm{left:0;width:1080px;text-align:center;font-weight:900;color:var(--text);opacity:.06;white-space:nowrap}"
+)
+FLOAT = 6  # px the product floats up and down, every 3.5 seconds
+TILT = 2.5  # degrees it sways, every 6 seconds
+
+
+def _loop(seconds: float, start: float, half: float) -> int:
+    """The repeats of a back-and-forth tween of `half` seconds each way that starts at `start`, so it ends with the scene."""
+    return max(0, int((seconds - start) / half) - 1)
 
 
 def product(ep: dict, theme: dict, seconds: float) -> str:
     ease, dur, stagger = _in(theme)
     p = ep["product"]
+    top, height = SAFE_TOP + 60, 600
+    brand = p["brand"].upper()
     body = (
-        '<div class="abs ph"></div><div class="abs ring"></div>'
+        f'<div class="abs wm" style="top:{SAFE_TOP + 120}px;font-size:{fit_size(brand, 1000, 260)}px;line-height:1">{H.escape(brand)}</div>'
+        f'<div class="abs holo" style="top:{top + height - 40 - HOLO // 2}px"><i class="r1"></i><i class="r2"></i></div>'
+        '<div class="abs ph"></div>'
         + _label(f"{p['brand']}", SAFE_TOP + 700, 44)
         + _big(p["name"], SAFE_TOP + 780, 110, cls="nm")
         + (_label(p["variant"], SAFE_TOP + 930, 44) if p["variant"] else "")
     )
     anim = [
         f'tl.from("§ .ph",{{scale:.4,opacity:0,duration:{dur},ease:"back.out(1.4)",transformOrigin:"50% 50%"}},0);',
-        f'tl.from("§ .ring",{{scaleX:0,opacity:0,duration:{dur}}},.2);',
+        f'tl.from("§ .holo i",{{scale:0,opacity:0,duration:{dur}}},.2);',  # the tilt stays on .holo, which no tween touches
         f'tl.from("§ .lbl,§ .nm",{{y:30,opacity:0,stagger:{stagger},duration:{dur},ease:"{ease}"}},.4);',
+        # Always on: the rings turn against each other, the product floats and sways, the brand drifts behind it.
+        f'tl.to("§ .holo .r1",{{rotation:{round(20 * seconds)},duration:{seconds:g},ease:"none"}},0);',
+        f'tl.to("§ .holo .r2",{{rotation:-{round(20 * seconds)},duration:{seconds:g},ease:"none"}},0);',
+        f'tl.to("§ .ph",{{y:-{FLOAT},duration:1.75,ease:"sine.inOut",repeat:{_loop(seconds, dur, 1.75)},yoyo:true}},{dur});',
+        f'tl.to("§ .ph",{{rotation:{TILT},duration:1.5,ease:"sine.inOut"}},{dur});',
+        f'tl.to("§ .ph",{{rotation:-{TILT},duration:3,ease:"sine.inOut",repeat:{_loop(seconds, dur + 1.5, 3)},yoyo:true}},{dur + 1.5});',
+        f'tl.fromTo("§ .wm",{{x:-40}},{{x:40,duration:{seconds:g},ease:"none"}},0);',
     ]
-    return _shell("product", theme, _photo_css(SAFE_TOP + 60, 640, 600), body, anim, seconds)
+    return _shell("product", theme, _photo_css(top, 640, height) + HOLO_CSS, body, anim, seconds)
 
 
 # --- 6: refprice ---
