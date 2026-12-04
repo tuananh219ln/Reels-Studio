@@ -65,7 +65,7 @@ def test_an_unknown_theme_is_refused_and_a_path_cannot_escape():
 
 def test_the_default_theme_colours_become_css_variables():
     css = buildpc.theme_css(buildpc.load_theme())
-    assert "--accent:#FF7A1A" in css and "--positive:#2BE38A" in css  # the default is the orange theme
+    assert "--accent:#FF7A1A" in css and "--positive:#2BF5A0" in css  # the default is the orange theme
     assert "--accent:#FF243E" in buildpc.theme_css(buildpc.load_theme("red-hud"))
 
 
@@ -94,7 +94,17 @@ def test_the_deal_markup_counts_to_the_exact_price_and_passes_the_app_check():
 def test_the_deal_entrance_does_not_slow_down_with_the_scene():
     short = buildpc.build_deal(DEAL, buildpc.load_theme(), 3.0)
     long = buildpc.build_deal(DEAL, buildpc.load_theme(), 9.0)
-    assert short == long  # only the hold stretches, and a hold needs no tween
+    # Only the hold stretches, and a hold needs no tween. The always-on layers (grid, glow, specks, camera) are the one
+    # thing that follows the scene's length: they run for all of it, so a scene never stands still.
+    assert _without_stage(short) == _without_stage(long)
+    assert short != long and "backgroundPositionY" in short
+
+
+def _without_stage(markup: str) -> str:
+    kept = [
+        line for line in markup.split("\n") if not any(part in line for part in (".l-grid", ".l-glow", ".dust", ".cam"))
+    ]
+    return "\n".join(kept)
 
 
 def test_deal_text_is_escaped():
@@ -292,4 +302,4 @@ def test_a_new_episode_uses_the_orange_theme_and_the_red_one_stays_available():
     assert buildpc.check_episode({**EPISODE, "theme": "red-hud"})["theme"] == "red-hud"
     orange, red = buildpc.load_theme("orange-hud"), buildpc.load_theme("red-hud")
     assert orange["colors"]["accent"] != red["colors"]["accent"]
-    assert orange["colors"]["bg"] == red["colors"]["bg"]  # only the accents change, the black stays
+    assert orange["colors"]["bg"] == "#07070A" and red["colors"]["bg"] == "#000000"  # red-hud is untouched

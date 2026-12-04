@@ -4,6 +4,12 @@
   "colors": {
     "accent": "#FF7A1A",
     "line": "#F0701A",
-    "brand": "#FFD23F"
+    "brand": "#FFD23F",
+    "bg": "#07070A",
+    "positive": "#2BF5A0",
+    "positiveGlow": "#8CF9CC",
+    "text": "#FFFFFF",
+    "card": "#121318",
+    "cardBorder": "rgba(255,255,255,.08)"
   }
 }

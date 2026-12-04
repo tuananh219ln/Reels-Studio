@@ -67,15 +67,83 @@ def load_theme(name: str = DEFAULT_THEME) -> dict:
     return copy.deepcopy(_load(name))
 
 
+GRID_PX = 72  # the background grid's cell (spec: 72 px lines, 1 px, white at 6%)
+GRID_DRIFT = 15  # px per second the grid slides down
+GLOW_LOW, GLOW_HIGH, GLOW_HALF = 0.28, 0.40, 1.5  # the floor glow breathes between these every 3 seconds
+ZOOM = 0.06  # the camera slowly pushes in by this much over a scene (Ken Burns)
+DUST = 24  # glowing specks rising through the scene
+
+
+@cache
+def _grain() -> str:
+    """A small tile of film grain as a data: URI (the same bytes every time, so a scene renders the same frames)."""
+    import base64
+    import io
+    import random
+
+    from PIL import Image
+
+    tile = Image.frombytes("L", (64, 64), random.Random(7).randbytes(64 * 64))
+    out = io.BytesIO()
+    tile.save(out, "PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
+
+
 def theme_css(theme: dict) -> str:
-    """The theme's colours as CSS variables, and the classes every scene shares."""
+    """The theme's colours as CSS variables, the classes every scene shares, and the four background layers (grid, floor
+    glow, vignette, grain) that sit under every scene (docs/ux-guidelines.md, "Build PC")."""
     glow = theme["styles"]["glow"]
     variables = "".join(f"--{name}:{value};" for name, value in theme["colors"].items())
+    line = "rgba(255,255,255,.06)"
     return (
-        f".bp{{{variables}--glow:0 0 {glow['blur']}px rgba(148,241,196,{glow['opacity']});position:absolute;inset:0}}"
+        f".bp{{{variables}--glow:0 0 {glow['blur']}px rgba(148,241,196,{glow['opacity']});position:absolute;inset:0;"
+        "background:var(--bg);overflow:hidden}"
         ".bp .abs{position:absolute}"
         ".bp .lbl{font-weight:600;letter-spacing:.2em;color:var(--textDim)}"
+        ".bp .cam{position:absolute;inset:0}"
+        f".bp .layer{{position:absolute;left:0;width:{WIDTH}px;pointer-events:none}}"
+        f".bp .l-grid{{top:-{GRID_PX}px;height:{HEIGHT + GRID_PX}px;background-size:{GRID_PX}px {GRID_PX}px;"
+        f"background-image:linear-gradient({line} 1px,transparent 1px),linear-gradient(90deg,{line} 1px,transparent 1px)}}"
+        f".bp .l-glow{{top:0;height:{HEIGHT}px;opacity:{GLOW_LOW};"
+        f"background:radial-gradient(circle 1100px at {WIDTH // 2}px {HEIGHT + 80}px,var(--accent),transparent)}}"
+        f".bp .l-shade{{top:0;height:{HEIGHT}px;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.4) 100%)}}"
+        f'.bp .l-grain{{top:0;height:{HEIGHT}px;opacity:.04;background-image:url("{_grain()}")}}'
+        ".bp .dust{position:absolute;border-radius:50%;background:var(--text)}"
     )
+
+
+def stage_layers(sid: str) -> str:
+    """The background layers and the rising specks of scene `sid` (the specks' places are fixed by a seeded generator)."""
+    import random
+
+    rng = random.Random(f"dust-{sid}")
+    specks = "".join(
+        f'<i class="dust" style="left:{rng.randint(20, WIDTH - 20)}px;top:{rng.randint(200, HEIGHT - 120)}px;'
+        f'width:{(size := rng.randint(3, 7))}px;height:{size}px;opacity:{rng.randint(10, 30) / 100}"></i>'
+        for _ in range(DUST)
+    )
+    layers = "".join(f'<div class="layer l-{name}"></div>' for name in ("grid", "glow", "shade", "grain"))
+    return layers + specks
+
+
+def stage_anim(sid: str, seconds: float) -> list[str]:
+    """The motion that never stops while the scene is on: the grid drifts down, the floor glow breathes, the specks
+    rise, the camera pushes in. They run for `seconds`, so a scene ends mid-motion, never on a still frame."""
+    import random
+
+    rng = random.Random(f"rise-{sid}")
+    rise = [round(rng.randint(20, 40) * seconds) for _ in range(DUST)]  # 20-40 px per second
+    repeats = max(0, int(seconds / GLOW_HALF) - 1)
+    root = f"#bp{sid}"
+    return [
+        f'tl.fromTo("{root} .l-grid",{{backgroundPositionY:"0px"}},'
+        f'{{backgroundPositionY:"{round(GRID_DRIFT * seconds)}px",duration:{seconds:g},ease:"none"}},0);',
+        f'tl.fromTo("{root} .l-glow",{{opacity:{GLOW_LOW}}},{{opacity:{GLOW_HIGH},duration:{GLOW_HALF},ease:"sine.inOut",'
+        f"repeat:{repeats},yoyo:true}},0);",
+        f'tl.to("{root} .dust",{{y:(i)=>-{json.dumps(rise)}[i],duration:{seconds:g},ease:"none"}},0);',
+        f'tl.fromTo("{root} .cam",{{scale:1}},{{scale:{1 + ZOOM},duration:{seconds:g},ease:"none",'
+        'transformOrigin:"50% 50%"},0);',
+    ]
 
 
 # --- Small helpers ---
@@ -181,12 +249,12 @@ def build_deal(data: dict, theme: dict, seconds: float) -> str:
         anim.append(f'tl.from("#bpdeal .note",{{opacity:0,duration:{dur}}},{counted});')
     return (
         f"<style>{theme_css(theme)}{css}</style>"
-        f'<div class="bp" id="bpdeal"><div class="abs price">{money(start)}</div>'
+        f'<div class="bp" id="bpdeal">{stage_layers("deal")}<div class="cam"><div class="abs price">{money(start)}</div>'
         f'<div class="abs save lbl">TIẾT KIỆM {H.escape(saving)}</div>'
         f'<div class="abs chips">{"".join(f"<span class=chip>{H.escape(t)}</span>" for t in tags)}</div>'
         + (f'<div class="abs note lbl">{H.escape(note)}</div>' if note else "")
-        + "</div>\n<script>\n"
-        + "\n".join(anim)
+        + "</div></div>\n<script>\n"
+        + "\n".join(anim + stage_anim("deal", seconds))
         + "\n</script>"
     )
 
@@ -307,12 +375,13 @@ def build_features(data: dict, theme: dict, seconds: float, cues: list[float] | 
             )
     return (
         f"<style>{theme_css(theme)}{css}</style>"
-        '<div class="bp" id="bpfeatures"><div class="abs box"><div class="abs view"><div class="abs photo"></div>'
+        f'<div class="bp" id="bpfeatures">{stage_layers("features")}<div class="cam">'
+        '<div class="abs box"><div class="abs view"><div class="abs photo"></div>'
         + "".join(inside)
         + "</div></div>"
         + "".join(outside)
-        + "</div>\n<script>\n"
-        + "\n".join(anim)
+        + "</div></div>\n<script>\n"
+        + "\n".join(anim + stage_anim("features", seconds))
         + "\n</script>"
     )
 

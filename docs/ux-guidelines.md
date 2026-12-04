@@ -2042,3 +2042,21 @@ a switch at the top picks it (Affiliate has "màn Affiliate" and "gắn link aff
 read like a document of Kho kiến thức: a text column of at most 760 px and, with three or more headings, a sticky "Trên
 trang này" outline. Affiliate (two guides), Kho kiến thức (one) and Video (two: creating and finding videos, and editing, rendering and posting one) have it.
 
+
+## "Săn Sale Build PC" video: the look of the scenes
+
+Every scene of this style (`buildpc.py`, `buildpc_scenes.py`) stands on the same four background layers, from the spec "Đặc tả bố cục,
+chuyển động, hình ảnh và giao diện" ([decision](decisions/2026-12-04-buildpc-visual-system.md)): the theme's `bg` (the default
+orange theme: #07070A, not pure black), a 72 px grid of 1 px white lines at 6%, a floor glow in the accent colour (a radial
+gradient centred below the frame, 28%–40%), and a vignette with 4% film grain. The layers never stop: the grid slides down
+15 px per second, the glow breathes every 3 seconds, 24 specks rise 20–40 px per second and the camera pushes in from 1.00 to 1.06
+over the scene, so no scene stands still. The same seeds give the same frames.
+
+The eight parts of the board (scenes "danh sách linh kiện" and "tiến độ") are tiles with a line icon: a part not hunted yet is
+dimmed (40%) with a padlock, the part this episode hunts has an accent border that blinks every 1.2 seconds, and a hunted part
+has a green border, its deal price and a SALE flag. The palette of the orange theme is `accent` #FF7A1A, `positive` #2BF5A0 (the
+deal), `warn` #FFC93C, `muted` #8A8F98 and `card` #121318. `red-hud` keeps its own colours.
+
+Not done yet (the rest of the spec): scenes of 1.5–2.5 seconds, the product on a hologram base with a rim light, cut-out photos,
+chart-style scene transitions with sounds, word-timed events from the voice, CRF 18. A person has to watch a rendered sample
+against this page before the look counts as done.

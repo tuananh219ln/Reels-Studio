@@ -13,7 +13,7 @@ import json
 from reels_render.sounds import SOUNDS
 
 from . import buildpc
-from .buildpc import SAFE_TOP, SIDE_MARGIN, WIDTH, fit_size, money, theme_css
+from .buildpc import SAFE_TOP, SIDE_MARGIN, WIDTH, fit_size, money, stage_anim, stage_layers, theme_css
 
 WIDE = WIDTH - 2 * SIDE_MARGIN
 PARTS = ("MAINBOARD", "CPU", "GPU", "RAM", "SSD", "PSU", "COOLER", "CASE")
@@ -21,13 +21,16 @@ MODES = ("SĂN SALE", "TÍCH GÓP", "TỰ RÁP")
 NEEDS_PHOTO = ("product", "features", "fitfor")  # the scenes that show the product photo (assets/photo.jpg)
 
 
-def _shell(sid: str, theme: dict, css: str, body: str, anim: list[str]) -> str:
-    """One scene's markup: its CSS (scoped to #bp<sid>), its elements and its GSAP calls on the timeline `tl`."""
+def _shell(sid: str, theme: dict, css: str, body: str, anim: list[str], seconds: float) -> str:
+    """One scene's markup: its CSS (scoped to #bp<sid>), the background layers, its elements inside the camera that slowly
+    pushes in, and its GSAP calls on the timeline `tl` (the scene's own, then the motion that never stops)."""
     scoped = css.replace("§", f"#bp{sid}")
     return (
         f"<style>{theme_css(theme)}{scoped}</style>"
-        f'<div class="bp" id="bp{sid}">{body}</div>\n<script>\n'
+        f'<div class="bp" id="bp{sid}">{stage_layers(sid)}<div class="cam">{body}</div></div>\n<script>\n'
         + "\n".join(anim).replace("§", f"#bp{sid}")
+        + "\n"
+        + "\n".join(stage_anim(sid, seconds))
         + "\n</script>"
     )
 
@@ -100,7 +103,7 @@ def intro(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .t1",{{y:50,opacity:0,duration:{dur},ease:"{ease}"}},0.5);',
         f'tl.from("§ .t2",{{y:50,opacity:0,duration:{dur},ease:"{ease}"}},0.5+{stagger * 2});',
     ]
-    return _shell("intro", theme, "§ .case{transform-origin:50% 50%}", body, anim)
+    return _shell("intro", theme, "§ .case{transform-origin:50% 50%}", body, anim, seconds)
 
 
 # --- 2: question ---
@@ -127,7 +130,69 @@ def question(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .q",{{y:40,opacity:0,duration:{dur},ease:"{ease}"}},.5);',
         'tl.fromTo("§ .strike",{scaleX:0},{scaleX:1,duration:.3,ease:"power2.out"},1.0);',
     ]
-    return _shell("question", theme, "", body, anim)
+    return _shell("question", theme, "", body, anim, seconds)
+
+
+# --- The board's tiles: parts as line icons, locked until hunted ---
+
+ICONS = {  # 24x24 line icons of the eight parts, drawn in the text colour
+    "MAINBOARD": '<rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7" y="7" width="5" height="5"/><path d="M15 7h3M15 11h3M7 16h10"/>',
+    "CPU": '<rect x="6" y="6" width="12" height="12" rx="1"/><rect x="9.5" y="9.5" width="5" height="5"/>'
+    '<path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
+    "GPU": '<rect x="2" y="7" width="20" height="10" rx="1.5"/><circle cx="9" cy="12" r="2.8"/><circle cx="16" cy="12" r="2.8"/><path d="M5 17v2"/>',
+    "RAM": '<rect x="2" y="8" width="20" height="8" rx="1"/><path d="M5 11v2M9 11v2M13 11v2M17 11v2M5 16v2M19 16v2"/>',
+    "SSD": '<rect x="3" y="8" width="18" height="8" rx="1.5"/><circle cx="7" cy="12" r="1"/><path d="M11 12h7"/>',
+    "PSU": '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="4"/><path d="M12 10v4M10 12h4"/>',
+    "COOLER": '<circle cx="12" cy="12" r="9"/><path d="M12 12c0-4 1-6 3-7M12 12c3 3 3 5 2 7M12 12c-4 0-6-1-7-3"/><circle cx="12" cy="12" r="1.4"/>',
+    "CASE": '<rect x="6" y="2.5" width="12" height="19" rx="1.5"/><circle cx="12" cy="8" r="2"/><path d="M9 14h6M9 17h6"/>',
+}
+ICON_OF = {"VGA": "GPU", "NGUỒN": "PSU", "TẢN NHIỆT": "COOLER"}  # the board's names for the scene's
+GENERIC_ICON = '<rect x="4" y="4" width="16" height="16" rx="3"/>'
+LOCK = '<svg class="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
+PULSE_REPEATS = 9  # the lit tile's border blinks every 1.2 s: 9 half-cycles of .6 s and back
+
+
+def _tile(
+    cls: str,
+    label: str,
+    sub: str = "",
+    *,
+    dim: bool = False,
+    locked: bool = False,
+    sale: bool = False,
+    lit: bool = False,
+) -> str:
+    """One part of the board: its icon, name and an optional line under it; a padlock while it is not hunted, a SALE flag once it
+    is, a blinking border on the part this episode hunts; `dim` fades a part that is not hunted yet. `cls` is the tile's whole
+    class attribute."""
+    name = label.upper()
+    paths = ICONS.get(ICON_OF.get(name, name), GENERIC_ICON)
+    icon = f'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">{paths}</svg>'
+    return (
+        f'<div class="{cls}"{' style="opacity:.4"' if dim else ""}>{icon}<span class="tx"><span class="nm">{H.escape(label)}</span>{sub}</span>'
+        + (LOCK if locked else "")
+        + ('<b class="sale">SALE</b>' if sale else "")
+        + ('<i class="pulse"></i>' if lit else "")
+        + "</div>"
+    )
+
+
+TILE_CSS = (
+    "§ .cell,§ .card{height:130px;display:flex;align-items:center;gap:20px;padding:0 26px;position:relative;box-sizing:border-box;"
+    "background:var(--card);color:var(--text);border:2px solid var(--cardBorder);border-radius:20px}"
+    "§ .tx{display:flex;flex-direction:column;gap:6px;min-width:0}"
+    "§ .nm{font-weight:900;font-size:32px}§ .cp{font-weight:600;font-size:24px;color:var(--textDim)}"
+    "§ .ic{width:48px;height:48px;flex:none}"
+    "§ .lock{position:absolute;right:16px;top:14px;width:24px;height:24px;fill:none;stroke:var(--textDim);stroke-width:2}"
+    "§ .sale{position:absolute;right:14px;top:-14px;padding:2px 14px;border-radius:6px;background:var(--accent);color:var(--bg);"
+    "font-weight:900;font-size:22px;letter-spacing:.08em}"
+    "§ .pulse{position:absolute;left:-2px;top:-2px;right:-2px;bottom:-2px;border:2px solid var(--accent);border-radius:20px}"
+    "§ .cell.now,§ .card.now{border-color:var(--accent);color:var(--accent)}"
+)
+
+
+def _pulse(sel: str) -> str:
+    return f'tl.fromTo("§ {sel} .pulse",{{opacity:1}},{{opacity:.25,duration:.6,ease:"sine.inOut",repeat:{PULSE_REPEATS},yoyo:true}},.6);'
 
 
 # --- 3: parts (a series) ---
@@ -143,13 +208,22 @@ def parts(ep: dict, theme: dict, seconds: float) -> str:
     else:
         names = [PARTS[i] if i < len(PARTS) else f"LINH KIỆN {i + 1}" for i in range(total)]
         now = names.index(ep["part"]) if ep["part"] in names else -1
-    cards = "".join(f'<div class="card{" now" if i == now else ""}">{H.escape(n)}</div>' for i, n in enumerate(names))
+    hunted = [bool(cell["price"]) for cell in series["items"]] if "items" in series else [False] * total
+    board = "items" in series  # only a board knows which parts are hunted: without one nothing is dimmed or locked
+    cards = "".join(
+        _tile(
+            "card now" if i == now else "card",
+            n,
+            dim=board and not hunted[i] and i != now,
+            locked=board and not hunted[i] and i != now,
+            sale=hunted[i],
+            lit=i == now,
+        )
+        for i, n in enumerate(names)
+    )
     css = (
         f"§ .grid{{left:{SIDE_MARGIN}px;width:{WIDE}px;top:{SAFE_TOP + 120}px;display:grid;grid-template-columns:1fr 1fr;"
-        "gap:24px}"
-        "§ .card{height:130px;display:flex;align-items:center;justify-content:center;background:var(--card);"
-        "border:2px solid var(--cardBorder);border-radius:10px;font-weight:900;font-size:36px}"
-        "§ .card.now{border-color:var(--accent);color:var(--accent)}" + CHIP_CSS
+        "gap:24px}" + TILE_CSS + CHIP_CSS
     )
     body = (
         _label("DANH SÁCH LINH KIỆN", SAFE_TOP)
@@ -163,7 +237,9 @@ def parts(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .card",{{scale:.9,opacity:0,stagger:{stagger},duration:{dur},ease:"{ease}"}},.3);',
         f'tl.from("§ .chip",{{y:30,opacity:0,stagger:{stagger * 2},duration:{dur},ease:"{ease}"}},{after});',
     ]
-    return _shell("parts", theme, css, body, anim)
+    if now >= 0:
+        anim.append(_pulse(".card.now"))
+    return _shell("parts", theme, css, body, anim, seconds)
 
 
 # --- 4: title ---
@@ -204,7 +280,7 @@ def title(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .t2",{{x:120,opacity:0,duration:{dur},ease:"{ease}"}},{0.3 + stagger * 2});',
         f'tl.from("§ .lbl",{{opacity:0,duration:{dur}}},.8);',
     ]
-    return _shell("title", theme, css, body, anim)
+    return _shell("title", theme, css, body, anim, seconds)
 
 
 # --- 5: product ---
@@ -233,7 +309,7 @@ def product(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .ring",{{scaleX:0,opacity:0,duration:{dur}}},.2);',
         f'tl.from("§ .lbl,§ .nm",{{y:30,opacity:0,stagger:{stagger},duration:{dur},ease:"{ease}"}},.4);',
     ]
-    return _shell("product", theme, _photo_css(SAFE_TOP + 60, 640, 600), body, anim)
+    return _shell("product", theme, _photo_css(SAFE_TOP + 60, 640, 600), body, anim, seconds)
 
 
 # --- 6: refprice ---
@@ -256,7 +332,7 @@ def refprice(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .pr",{{x:-80,opacity:0,stagger:{stagger * 3},duration:{dur},ease:"{ease}"}},.3);',
         f'tl.from("§ .rng",{{y:30,opacity:0,duration:{dur},ease:"{ease}"}},{round(0.3 + len(prices) * stagger * 3 + dur, 2)});',
     ]
-    return _shell("refprice", theme, "", body, anim)
+    return _shell("refprice", theme, "", body, anim, seconds)
 
 
 # --- 9: fitfor ---
@@ -295,36 +371,38 @@ def fitfor(ep: dict, theme: dict, seconds: float) -> str:
             f'tl.to(w,{{n:{n},duration:{round(n / 24, 2)},ease:"none",onUpdate(){{'
             'document.querySelector("§ .warn").textContent=text.slice(0,Math.round(w.n))}},1.4);',
         ]
-    return _shell("fitfor", theme, css, body, anim)
+    return _shell("fitfor", theme, css, body, anim, seconds)
 
 
 # --- 10: progress and what is next (a series) ---
 
 
 def _cells(s: dict, now: int) -> str:
-    """The board: one cell per part, green with its deal price once hunted, "CHƯA SĂN" before, the one of this
-    episode in the accent colour."""
+    """The board: one tile per part, green with its deal price and a SALE flag once hunted, dimmed and locked with
+    "CHƯA SĂN" before, the one of this episode in the accent colour with a blinking border."""
     out = []
     for i, cell in enumerate(s["items"]):
-        state = "on" if cell["price"] else ("now" if i == now else "")
-        price = money(cell["price"]) if cell["price"] else "CHƯA SĂN"
+        hunted = bool(cell["price"])
+        lit = not hunted and i == now
+        price = money(cell["price"]) if hunted else "CHƯA SĂN"
         out.append(
-            f'<div class="cell {state}"><span class="cn">{H.escape(cell["label"])}</span>'
-            f'<span class="cp">{H.escape(price)}</span></div>'
+            _tile(
+                "cell on" if hunted else ("cell now" if lit else "cell"),
+                cell["label"],
+                f'<span class="cp">{H.escape(price)}</span>',
+                dim=not hunted and not lit,
+                locked=not hunted and not lit,
+                sale=hunted,
+                lit=lit,
+            )
         )
     return "".join(out)
 
 
-CELL_CSS = (
-    "§ .cell{height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;"
-    "background:var(--card);border:2px solid var(--cardBorder);border-radius:10px}"
-    "§ .cell .cn{font-weight:900;font-size:30px}§ .cell .cp{font-weight:600;font-size:24px;color:var(--textDim)}"
-    "§ .cell.on{border-color:var(--positive)}§ .cell.on .cp{color:var(--positive);font-weight:900}"
-    "§ .cell.now{border-color:var(--accent);color:var(--accent)}"
-)
+TILE_STATES = "§ .cell.on{border-color:var(--positive)}§ .cell.on .cp{color:var(--positive);font-weight:900}"
 
 
-def _board_progress(ep: dict, theme: dict) -> str:
+def _board_progress(ep: dict, theme: dict, seconds: float) -> str:
     """The progress scene of a series that has a board (handbook section 5): the 2x4 board of parts that unlock, the
     money spent against the budget, what is left, and what comes next."""
     ease, dur, stagger = _in(theme)
@@ -334,7 +412,7 @@ def _board_progress(ep: dict, theme: dict) -> str:
     share = round(min(spent / budget, 1) * 100) if budget else round(done / total * 100)
     css = (
         f"§ .grid{{left:{SIDE_MARGIN}px;width:{WIDE}px;top:{SAFE_TOP + 70}px;display:grid;grid-template-columns:1fr 1fr;"
-        "gap:20px}" + CELL_CSS + CHIP_CSS
+        "gap:20px}" + TILE_CSS + TILE_STATES + CHIP_CSS
     )
     if budget and budget >= spent:
         left = f"CÒN LẠI {money(budget - spent)}"
@@ -363,12 +441,14 @@ def _board_progress(ep: dict, theme: dict) -> str:
         f'tl.from("§ .nx",{{y:40,opacity:0,duration:{dur},ease:"{ease}"}},1.6);',
         f'tl.from("§ .chip",{{y:30,opacity:0,stagger:{stagger},duration:{dur},ease:"{ease}"}},1.9);',
     ]
-    return _shell("progress", theme, css, body, anim)
+    if not s["items"][s["done"]]["price"]:  # the part this episode hunts has no price yet: its tile blinks
+        anim.append(_pulse(".cell.now"))
+    return _shell("progress", theme, css, body, anim, seconds)
 
 
 def progress(ep: dict, theme: dict, seconds: float) -> str:
     if "items" in ep["series"]:
-        return _board_progress(ep, theme)
+        return _board_progress(ep, theme, seconds)
     ease, dur, stagger = _in(theme)
     s = ep["series"]
     done, total = s["done"] + 1, s["total"]
@@ -400,7 +480,7 @@ def progress(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .nx",{{y:40,opacity:0,duration:{dur},ease:"{ease}"}},1.6);',
         f'tl.from("§ .chip",{{y:30,opacity:0,stagger:{stagger},duration:{dur},ease:"{ease}"}},1.9);',
     ]
-    return _shell("progress", theme, css, body, anim)
+    return _shell("progress", theme, css, body, anim, seconds)
 
 
 # --- 11: wrapup (the last part of a series that has a board) ---
@@ -440,7 +520,7 @@ def wrapup(ep: dict, theme: dict, seconds: float) -> str:
         f'tl.from("§ .save",{{y:30,opacity:0,duration:{dur},ease:"{ease}"}},{round(after + 0.9, 2)});',
         f'tl.from("§ .nx",{{y:40,opacity:0,duration:{dur},ease:"{ease}"}},{round(after + 1.5, 2)});',
     ]
-    return _shell("wrapup", theme, css, body, anim)
+    return _shell("wrapup", theme, css, body, anim, seconds)
 
 
 # --- The door ---

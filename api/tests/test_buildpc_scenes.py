@@ -32,6 +32,28 @@ def test_a_scene_entrance_does_not_slow_down_with_the_scene(scene_id):
     assert len(entrance(short)) > 100 and entrance(short).count("tl.") == entrance(long).count("tl.")
 
 
+@pytest.mark.parametrize("scene_id", IDS)
+def test_every_scene_has_the_four_background_layers_and_the_motion_that_never_stops(scene_id):
+    markup = buildpc_scenes.build(scene_id, EP, 4.0)
+    for layer in ("l-grid", "l-glow", "l-shade", "l-grain"):
+        assert f'class="layer {layer}"' in markup
+    assert markup.count('class="dust"') == buildpc.DUST and markup.count('<i class="dust"') == buildpc.DUST
+    assert "--bg:#07070A" in markup and "background:var(--bg)" in markup
+    # grid drift 15 px/s, the floor glow breathing 28% to 40%, specks rising, the camera pushing in 1.00 to 1.06, all for the 4 s
+    assert f'backgroundPositionY:"{15 * 4}px",duration:4' in markup
+    assert "opacity:0.28" in markup and "opacity:0.4" in markup
+    assert f"#bp{scene_id} .dust" in markup and 'scale:1.06,duration:4,ease:"none"' in markup
+    assert len(markup) < motion.MAX_MARKUP
+
+
+def test_the_background_follows_the_scene_length_and_the_specks_stay_put():
+    short, long = buildpc_scenes.build("intro", EP, 2.0), buildpc_scenes.build("intro", EP, 6.0)
+    assert 'backgroundPositionY:"30px",duration:2' in short and 'backgroundPositionY:"90px",duration:6' in long
+    assert buildpc.stage_layers("intro") == buildpc.stage_layers("intro")  # a seeded generator, never Math.random
+    assert buildpc.stage_layers("intro") != buildpc.stage_layers("title")
+    assert buildpc._grain() == buildpc._grain() and buildpc._grain().startswith("data:image/png;base64,")
+
+
 def test_the_scenes_show_the_episode_data():
     shown = {i: buildpc_scenes.build(i, EP, 4.0) for i in IDS}
     assert "B760M-PLUS" in shown["product"] and "WIFI D4" in shown["product"]

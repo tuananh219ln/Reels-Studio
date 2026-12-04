@@ -1,6 +1,8 @@
 """The board of a Cấu hình in the video (docs/decisions/2026-12-04-buildpc-board.md): the progress scene draws the parts
 that unlock and the money spent against the budget, and the last part ends with the whole PC summed up."""
 
+import re
+
 import pytest
 from conftest import login, make_user
 from sqlalchemy import select
@@ -74,7 +76,27 @@ def test_the_parts_scene_lights_the_part_of_this_episode_by_its_place():
     ep = episode(5, {})  # the sixth part, VGA: the board's name for it is not the scene's "GPU"
     html = buildpc_scenes.build("parts", ep, 4.0)
     assert html.count('class="card"') == 7 and html.count('class="card now"') == 1
-    assert 'class="card now">VGA<' in html
+    lit = re.search(r'class="card now"[^>]*>.*?<span class="nm">(.*?)</span>', html)
+    assert lit and lit.group(1) == "VGA"  # the lit tile is the board's VGA
+
+
+def test_the_board_tiles_show_an_icon_a_padlock_until_hunted_and_a_sale_flag_once_hunted():
+    html = buildpc_scenes.build("progress", episode(2, {0: 3_000_000, 1: 4_800_000}), 6.0)
+    assert html.count('<svg class="ic"') == 8  # every part has its line icon
+    assert (
+        html.count('<b class="sale">SALE</b>') == 2 and html.count('class="lock"') == 5
+    )  # two hunted, one lit, five locked
+    assert html.count('style="opacity:.4"') == 5  # the five parts not hunted yet are dimmed
+    assert html.count('<i class="pulse">') == 1 and 'class="cell now"' in html  # the part of this episode blinks
+    parts = buildpc_scenes.build("parts", episode(1, {0: 3_000_000}), 4.0)
+    assert parts.count('<b class="sale">SALE</b>') == 1 and parts.count('class="lock"') == 6
+    assert parts.count('<svg class="ic"') == 8
+
+
+def test_a_part_the_board_names_by_its_own_word_gets_the_icon_of_the_scene_word():
+    for name, same in (("VGA", "GPU"), ("NGUỒN", "PSU"), ("TẢN NHIỆT", "COOLER")):
+        assert buildpc_scenes.ICON_OF[name] == same and same in buildpc_scenes.ICONS
+    assert set(buildpc_scenes.ICONS) == set(buildpc_scenes.PARTS)
 
 
 def test_the_narration_of_the_progress_says_what_was_spent_and_what_is_left():
