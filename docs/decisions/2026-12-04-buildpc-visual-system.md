@@ -40,6 +40,8 @@ From the team's spec "Đặc tả bố cục, chuyển động, hình ảnh và 
 
 - **Only the scenes that show the product's photo count as needing one** (`buildpc_scenes.NEEDS_PHOTO`: product, features, fitfor): `buildpc_state.photo_scene_ids` tells the page, whose "Ảnh" step and "Lấy ảnh Google" button then ignore the graphic-only scenes.
 
+- **The reference prices are stacked cards, struck through once** (`refprice`): the cards slide up in turn, then one accent line crosses the stack. The price count-down to the deal stays in the deal scene.
+
 ## Not done
 
 - The rest of the spec: short scenes (1.5–2.5 s), its name typed in letter by letter, word-timed events from the voice

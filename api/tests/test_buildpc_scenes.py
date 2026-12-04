@@ -227,3 +227,12 @@ def test_the_page_is_told_which_scenes_of_a_build_pc_video_need_a_photo():
     needing = {s["id"] for s in scenes if s["scene_id"] in state["photo_scene_ids"]}
     assert needing == set(buildpc_scenes.NEEDS_PHOTO)  # the graphic-only scenes (price, board, intro...) need no photo
     assert videos.buildpc_state(SimpleNamespace(mode="slides", buildpc=None)) is None
+
+
+def test_the_reference_prices_are_cards_that_stack_up_and_are_then_struck_through():
+    markup = buildpc_scenes.build("refprice", EP, 4.0)
+    cards = len(EP["reference_prices"])
+    assert markup.count('class="abs pcard"') == cards and markup.count('class="abs big pr"') == cards
+    assert markup.count('class="abs strike"') == 1  # one line across the stack, drawn once the cards are in
+    assert 'tl.from("#bprefprice .pcard,#bprefprice .pr"' in markup and 'tl.fromTo("#bprefprice .strike"' in markup
+    assert motion.check_markup(markup) == markup.strip() and markup == buildpc_scenes.build("refprice", EP, 4.0)

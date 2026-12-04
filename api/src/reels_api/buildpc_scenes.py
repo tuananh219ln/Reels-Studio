@@ -342,24 +342,44 @@ def product(ep: dict, theme: dict, seconds: float) -> str:
 # --- 6: refprice ---
 
 
+PRICE_STEP = 190  # px between the reference-price cards
+
+
 def refprice(ep: dict, theme: dict, seconds: float) -> str:
+    """The reference prices stacked as cards that slide up one after another, then struck through by one accent line
+    (the deal scene that follows counts the price down from them)."""
     ease, dur, stagger = _in(theme)
     prices = sorted(ep["reference_prices"])
     low, high = prices[0], prices[-1]
-    rows = "".join(_big(money(v), SAFE_TOP + 200 + i * 190, 120, cls="pr") for i, v in enumerate(prices))
+    first = SAFE_TOP + 200
+    cards = "".join(
+        f'<div class="abs pcard" style="top:{first + i * PRICE_STEP - 18}px"></div>' for i in range(len(prices))
+    )
+    rows = "".join(_big(money(v), first + i * PRICE_STEP, 120, cls="pr") for i, v in enumerate(prices))
     span = money(low) if low == high else f"{money(low)} – {money(high)}"
+    middle = first + (len(prices) * PRICE_STEP - 40) // 2 + 20  # the line crosses the middle of the stack
+    css = (
+        f"§ .pcard{{left:{SIDE_MARGIN + 20}px;width:{WIDE - 40}px;height:150px;background:var(--card);"
+        "border:2px solid var(--cardBorder);border-radius:20px}"
+        f"§ .strike{{left:{SIDE_MARGIN}px;width:{WIDE}px;top:{middle}px;height:8px;border-radius:4px;background:var(--accent);"
+        "transform-origin:0 50%;transform:rotate(-3deg);box-shadow:0 0 24px var(--accent)}"
+    )
     body = (
         _label("TỪNG THAM KHẢO Ở SÀN KHÁC", SAFE_TOP + 60)
+        + cards
         + rows
-        + _big(span, SAFE_TOP + 200 + len(prices) * 190 + 60, 64, "var(--textDim)", "rng")
-        + _label("GIÁ THAM KHẢO", SAFE_TOP + 200 + len(prices) * 190 + 20, 26)
+        + '<div class="abs strike"></div>'
+        + _big(span, first + len(prices) * PRICE_STEP + 60, 64, "var(--textDim)", "rng")
+        + _label("GIÁ THAM KHẢO", first + len(prices) * PRICE_STEP + 20, 26)
     )
+    arrived = round(0.3 + len(prices) * stagger * 3 + dur, 2)
     anim = [
         f'tl.from("§ .lbl",{{opacity:0,duration:{dur}}},0);',
-        f'tl.from("§ .pr",{{x:-80,opacity:0,stagger:{stagger * 3},duration:{dur},ease:"{ease}"}},.3);',
-        f'tl.from("§ .rng",{{y:30,opacity:0,duration:{dur},ease:"{ease}"}},{round(0.3 + len(prices) * stagger * 3 + dur, 2)});',
+        f'tl.from("§ .pcard,§ .pr",{{y:70,opacity:0,stagger:{stagger * 3},duration:{dur},ease:"{ease}"}},.3);',
+        f'tl.fromTo("§ .strike",{{scaleX:0}},{{scaleX:1,duration:.3,ease:"power2.out"}},{arrived});',
+        f'tl.from("§ .rng",{{y:30,opacity:0,duration:{dur},ease:"{ease}"}},{round(arrived + 0.3, 2)});',
     ]
-    return _shell("refprice", theme, "", body, anim, seconds)
+    return _shell("refprice", theme, css, body, anim, seconds)
 
 
 # --- 9: fitfor ---

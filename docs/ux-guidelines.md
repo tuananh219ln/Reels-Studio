@@ -2060,6 +2060,9 @@ deal), `warn` #FFC93C, `muted` #8A8F98 and `card` #121318. `red-hud` keeps its o
 The big texts of the orange theme (prices, titles, the model, the brand watermark) are set in Bungee at weight 400; labels, chips
 and tile names stay in Be Vietnam Pro. A Build PC scene draws no second on-screen text over its own graphic.
 
+The reference-price scene stacks the prices as cards that slide up one after another and then strikes through the stack with
+one accent line (the deal scene after it counts the price down from them).
+
 The product scene stands the product on a hologram base (two rings, the outer dashed, turning against each other at 20° a
 second, tipped flat to a 520×90 ellipse under it), floats it 6 px every 3.5 seconds, sways it 2.5° and puts the brand name
 behind it, 260 px at 6%, drifting sideways. A product photo that is a transparent PNG also gets a rim light (40 px, accent at 35%).
