@@ -199,6 +199,7 @@ jobs:
             docker build -q -t reels-worker:main -f /tmp/Dockerfile.worker.main .
             echo "| main | $(mb reels-worker:main) MB |" >> "$GITHUB_STEP_SUMMARY"
           fi
+          cat "$GITHUB_STEP_SUMMARY"  # also in the step's log
 
   worker:
     needs: passed
