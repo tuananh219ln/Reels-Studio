@@ -77,9 +77,9 @@ def test_every_sample_episode_of_the_template_is_accepted_and_kept_whole():
         assert kept["variants"] == sample["variants"] and kept["hook"] == sample["hook"]
 
 
-# A review stored by the api has no part (slot, art, owned, next, poll) and keeps `cta` and `fitFor` inside `review`; the
+# A review stored by the api has no part (tap, slot, art, owned, next, poll) and keeps `cta` and `fitFor` inside `review`; the
 # template reads `series`, `review.fit` and a top-level `cta`. The worker maps one to the other (a later PR).
-REVIEW_NOT_STORED = {"slot", "art", "shortName", "callout", "owned", "next", "poll", "dims"}
+REVIEW_NOT_STORED = {"tap", "slot", "art", "shortName", "callout", "owned", "next", "poll", "dims"}
 
 
 def review_as_stored(sample: dict) -> dict:
