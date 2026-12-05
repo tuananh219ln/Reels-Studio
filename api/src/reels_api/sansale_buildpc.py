@@ -47,7 +47,16 @@ def _dong(value: int) -> str:
     return f"{value:,}".replace(",", ".") + "Đ"
 
 
-def episode_for_slot(db: DbSession, slot: BuildpcSlot, look_number: int | None = None) -> dict:
+LONG_NAME = 40  # a product name longer than this, or with a "|", is not shown as it is: the member words it
+
+
+def needs_display_name(name: str) -> bool:
+    return "|" in name or len(name) > LONG_NAME
+
+
+def episode_for_slot(
+    db: DbSession, slot: BuildpcSlot, look_number: int | None = None, display_name: str | None = None
+) -> dict:
     """The episode data of a part, or an ApiError saying what the part lacks. `look_number` (1…10) is the member's own
     pick of a look; without it the look is one that differs from the episode before."""
     product = slot.product
@@ -78,7 +87,14 @@ def episode_for_slot(db: DbSession, slot: BuildpcSlot, look_number: int | None =
     previous = ((before.sansale or {}).get("episode") if before is not None else None) or None
     theme, variants, transition = sansale.look(look_number or sansale.pick_look(previous, slot.position))
     later = [part_label.upper() for _, part_label, _ in PARTS[slot.position :]]
-    short = _short(product.name)
+    shown = " ".join((display_name or "").split())
+    if needs_display_name(product.name) and not shown:
+        raise sansale.invalid(
+            "Tên sản phẩm có dấu | hoặc dài quá 40 ký tự, hãy nhập “Tên hiển thị trong video” "
+            "(ghi rõ phiên bản ứng với giá deal)"
+        )
+    shown = shown or product.name
+    short = _short(shown)
     return {
         "tap": slot.position,
         "theme": theme,
@@ -88,7 +104,7 @@ def episode_for_slot(db: DbSession, slot: BuildpcSlot, look_number: int | None =
         "art": ARTS.get(slot.part, NO_ART),
         "photo": product.id if product.image_key else None,
         "hook": [_cut(label.upper(), 14), "GIẢM", f"{saved // 1000}K?!" if saved >= 1000 else "RẺ HƠN?!"],
-        "brand": _brand(product.name),
+        "brand": _brand(shown),
         "shortName": short,
         "callout": {
             "label": _cut(label.upper(), 24),
@@ -103,7 +119,7 @@ def episode_for_slot(db: DbSession, slot: BuildpcSlot, look_number: int | None =
         "poll": [*later, LAST_NEXT, LAST_NEXT][:2],
         "captions": [
             f"{label} mà giảm tận {saved // 1000} nghìn?" if saved >= 1000 else f"{label} giá tốt đây!",
-            _cut(product.name, 120),
+            _cut(shown, 120),
             f"Sàn khác {spoken_price(old)}, deal này chỉ {spoken_price(deal)}",
             f"Mở khoá món thứ {slot.position}. Tập sau săn {later[0].title()}!"
             if later

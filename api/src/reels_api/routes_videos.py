@@ -220,6 +220,8 @@ class NewVideoBody(BaseModel):
     # "sansale-buildpc" from a part of a Cấu hình (`slot_id`): the episode is filled in from the part (sansale_buildpc), `episode`
     # is not needed; `look` (1…10) is the member's pick of a look, else one that differs from the episode before.
     look: int | None = None
+    # "sansale-buildpc" from a part: how the product is named in the video (required for a long name or one with "|").
+    display_name: str | None = None
     # "buildpc" only: a product of the team's stock the episode is about (buildpc_product); its link goes in the comment
     # and its picture on the scenes that show one.
     product_id: int | None = None
@@ -444,7 +446,9 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
             raise invalid("Chỉ tập Build PC được tạo từ một ô của cấu hình")
         slot = buildpc_config.slot_for_episode(db, body.slot_id)
         body = body.model_copy(update={"knowledge_topic_id": slot.config.knowledge_topic_id})
-        episode = sansale.check_episode(sansale_buildpc.episode_for_slot(db, slot, body.look), body.kind)
+        episode = sansale.check_episode(
+            sansale_buildpc.episode_for_slot(db, slot, body.look, body.display_name), body.kind
+        )
     else:
         episode = sansale.check_episode(body.episode, body.kind)
     group = db.get(KnowledgeTopic, body.knowledge_topic_id) if body.knowledge_topic_id else None

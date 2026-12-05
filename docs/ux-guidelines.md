@@ -1688,8 +1688,9 @@ job runs
 
 Header "Cấu hình Build PC" with "Hướng dẫn" and "+ Tạo cấu hình". A labelled select "Cấu hình" (`<platform or name> · <purpose> · 30
 triệu — x/8 món`), "Sửa" and "⋯" (Xoá cấu hình, confirmed). Four tiles in a grid (`auto-fit, minmax(220px, 1fr)`): Ngân sách (with
-"Dự kiến 8 món"), Đã chi (the deal prices of the parts that have a product; "Còn lại"), Tiết kiệm so với giá tham khảo (parts
-with both prices), Tiến độ ("x / 8 món" over an eight-segment bar, orange when done). "Món tiếp theo · Tập n · <part>" is
+"Dự kiến 8 món"), Đã chi (the deal prices of the parts whose episode was made, i.e. that have a video; "Còn lại"; a product only chosen
+in "Món tiếp theo" is not counted), Tiết kiệm so với giá tham khảo (made parts with both prices; the same rule, so both
+tiles always agree with Tiến độ), Tiến độ ("x / 8 món" over an eight-segment bar, orange when done). "Món tiếp theo · Tập n · <part>" is
 the part with the lowest number and no video, in a frame with a 2 px orange border: the stock select (names that say the
 part first, "Hiện cả kho"), "Giá deal (tự điền)" read-only, "Giá tham khảo sàn khác", "Mẫu video" ("Tự chọn, khác tập
 trước" or a picked look, "Chọn mẫu khác") and the one orange button "Tạo tập n", locked with its reason written beside it

@@ -49,8 +49,12 @@ function isOfPart(product: AffiliateProduct, part: string): boolean {
 }
 
 /** Why "Tạo tập" is locked, or null when the episode can be made. */
-function lockReason(slot: BuildpcSlot): string | null {
+/** A product name with "|" or over 40 characters is not shown as it is in the video: the member words it. */
+const needsDisplayName = (name: string) => name.includes("|") || name.length > 40;
+
+function lockReason(slot: BuildpcSlot, displayName: string): string | null {
   if (!slot.product) return "Chưa chọn sản phẩm đã duyệt trong kho.";
+  if (needsDisplayName(slot.product.name) && !displayName.trim()) return "Chưa nhập tên hiển thị trong video.";
   if (!slot.reference_price) return "Chưa nhập giá tham khảo sàn khác.";
   if (slot.product.price >= slot.reference_price) return "Giá deal phải thấp hơn giá tham khảo.";
   return null;
@@ -101,6 +105,7 @@ export default function BuildpcPage() {
   const [stock, setStock] = useState<AffiliateProduct[]>([]);
   const [showAll, setShowAll] = useState(false);
   const [look, setLook] = useState<number | null>(null);
+  const [displayName, setDisplayName] = useState("");
   const [picking, setPicking] = useState(false);
   const [making, setMaking] = useState(false);
 
@@ -143,6 +148,7 @@ export default function BuildpcPage() {
     if (!config) return;
     try {
       setConfig(await api<BuildpcConfig>(`/buildpc-configs/${config.id}/slots/${slot.position}`, "PUT", fields));
+      if (fields.product_id !== undefined) setDisplayName(""); // another product: its own name for the video
       await loadList();
     } catch (err) {
       message.error(errorMessage(err));
@@ -193,6 +199,7 @@ export default function BuildpcPage() {
         kind: "sansale-buildpc",
         slot_id: slot.id,
         ...(look !== null ? { look } : {}),
+        ...(displayName.trim() ? { display_name: displayName.trim() } : {}),
       });
       router.push(`/videos/${video.id}`);
     } catch (err) {
@@ -205,12 +212,15 @@ export default function BuildpcPage() {
   const next = slots.find((slot) => !slot.video_id) ?? null;
   const done = slots.filter((slot) => slot.video_id).length;
   const planned = slots.reduce((sum, slot) => sum + slot.planned, 0);
-  const spent = slots.reduce((sum, slot) => sum + (slot.product?.price ?? 0), 0);
-  const saving = slots.reduce(
+  // Money and saving count only the parts whose episode was made (a video): a product chosen in "Món tiếp theo" is saved
+  // to its part at once but is not bought yet. The same rule as "Tiến độ x / 8".
+  const made = slots.filter((slot) => slot.video_id);
+  const spent = made.reduce((sum, slot) => sum + (slot.product?.price ?? 0), 0);
+  const saving = made.reduce(
     (sum, slot) => sum + (slot.product && slot.reference_price ? slot.reference_price - slot.product.price : 0),
     0,
   );
-  const reason = next ? lockReason(next) : null;
+  const reason = next ? lockReason(next, displayName) : null;
   const usedElsewhere = new Set(slots.filter((slot) => slot !== next && slot.product).map((slot) => slot.product!.id));
   const ofPart = next ? stock.filter((product) => isOfPart(product, next.part)) : [];
   const offered = (showAll || ofPart.length === 0 ? stock : ofPart).filter((product) => !usedElsewhere.has(product.id));
@@ -291,7 +301,7 @@ export default function BuildpcPage() {
                 <Tile
                   title="Tiết kiệm so với giá tham khảo"
                   value={money(saving)}
-                  note="Cộng dồn từ các món đã chọn đủ hai giá"
+                  note="Cộng dồn từ các món đã tạo tập"
                 />
                 <Tile title="Tiến độ" value={`${done} / 8 món`}>
                   <Flex gap={4} style={{ marginTop: 8 }} aria-hidden>
@@ -364,6 +374,35 @@ export default function BuildpcPage() {
                         </Button>
                       )}
                     </Flex>
+                    {next.product && (
+                      <Flex vertical gap={4}>
+                        <label htmlFor="buildpc-next-display" style={{ fontSize: 13 }}>
+                          Tên hiển thị trong video
+                          {needsDisplayName(next.product.name) ? " (bắt buộc)" : " (không bắt buộc)"}
+                        </label>
+                        <Input
+                          id="buildpc-next-display"
+                          maxLength={60}
+                          value={displayName}
+                          disabled={!config.can_edit}
+                          status={needsDisplayName(next.product.name) && !displayName.trim() ? "error" : undefined}
+                          placeholder={
+                            needsDisplayName(next.product.name)
+                              ? "Ghi rõ phiên bản ứng với giá deal"
+                              : "Để trống thì dùng tên sản phẩm"
+                          }
+                          onChange={(event) => setDisplayName(event.target.value)}
+                          style={{ minHeight: 44 }}
+                          data-testid="buildpc-next-display"
+                        />
+                        {needsDisplayName(next.product.name) && (
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            Tên sản phẩm có dấu | hoặc dài quá 40 ký tự nên không đưa nguyên vào video. Ghi rõ phiên bản
+                            ứng với giá deal.
+                          </Typography.Text>
+                        )}
+                      </Flex>
+                    )}
                     <Flex wrap gap={12}>
                       <Flex vertical gap={4} style={{ flex: "1 1 200px" }}>
                         <label htmlFor="buildpc-next-deal" style={{ fontSize: 13 }}>
