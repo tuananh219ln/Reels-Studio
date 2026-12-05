@@ -237,6 +237,7 @@ Luôn bật (không cần cờ):
 ### 9.1 Lưu ý kỹ thuật (đã gặp lỗi thật)
 
 - **Chữ gradient** (`background-clip: text`): KHÔNG đặt `filter`, `transform` hay `blur` trên cùng phần tử có `background-clip: text`. Khi render video, Chrome sẽ vẽ thành **khối màu đặc** (ảnh tĩnh `remotion still` thì vẫn đúng nên khó phát hiện). Luôn dùng 2 lớp: lớp ngoài giữ glow/transform, lớp trong chỉ có gradient + `WebkitTextFillColor: transparent` (xem `GradText` trong `Episode.tsx` và `G` trong `Variants.tsx`).
+- **Không dùng ký tự ngoài bảng chữ của font** (★ ✓ ▌ emoji…): image worker không có font chứa chúng nên Chrome vẽ ô vuông. Ký hiệu nào cũng vẽ bằng SVG/CSS (`src/Glyphs.tsx`: `Star`, `Tick`, `Caret`). `api/tests/test_sansale_glyphs.py` quét `src/*.tsx` và báo lỗi nếu có ký tự ngoài Latin, Latin mở rộng, tiếng Việt và dấu câu thông thường.
 - Kiểm tra hiệu ứng bằng `remotion render --frames=a-b` (render đoạn ngắn), đừng chỉ dùng `remotion still`.
 
 ## 10. Âm thanh

@@ -3,6 +3,7 @@ import {
   AbsoluteFill, Sequence, Img, Audio, staticFile, useCurrentFrame,
   useVideoConfig, interpolate, spring, random, Easing,
 } from 'remotion';
+import {Star, Tick, Caret} from './Glyphs';
 import {FONT} from './font';
 
 const RED = '#ff2a3d';
@@ -183,7 +184,7 @@ const Product: React.FC = () => {
           if (i < arr.length - 1) acc.push(<span key={`t${i}`} style={{color: GOLD}}>TUF</span>);
           return acc;
         }, [])}
-        <span style={{opacity: f % 10 < 5 ? 1 : 0, color: RED}}>▌</span>
+        <Caret color={RED} on={f % 10 < 5} />
       </div>
     </AbsoluteFill>
   );
@@ -259,7 +260,7 @@ const Price: React.FC = () => {
       {/* rarity stamp */}
       <div style={{position: 'absolute', top: 1170, width: '100%', display: 'flex', justifyContent: 'center'}}>
         <Pop at={272 - g} from={3}>
-          <div style={{transform: 'rotate(-8deg)', border: `6px solid ${GOLD}`, color: GOLD, padding: '12px 36px', borderRadius: 14, fontFamily: FONT, fontWeight: 900, fontSize: 62, letterSpacing: 6, boxShadow: `0 0 30px rgba(255,182,39,0.6), inset 0 0 20px rgba(255,182,39,0.3)`}}>★ DEAL HIẾM ★</div>
+          <div style={{transform: 'rotate(-8deg)', border: `6px solid ${GOLD}`, color: GOLD, padding: '12px 36px', borderRadius: 14, fontFamily: FONT, fontWeight: 900, fontSize: 62, letterSpacing: 6, boxShadow: `0 0 30px rgba(255,182,39,0.6), inset 0 0 20px rgba(255,182,39,0.3)`}}><span style={{display: 'inline-flex', alignItems: 'center', gap: 18}}><Star size={44} color={GOLD} />DEAL HIẾM<Star size={44} color={GOLD} /></span></div>
         </Pop>
       </div>
     </AbsoluteFill>
@@ -307,7 +308,7 @@ const Progress: React.FC = () => {
               {glow && <Img src={staticFile('main.png')} style={{width: 100, height: 100, borderRadius: 10}} />}
               <div>
                 <div style={{fontFamily: FONT, fontWeight: 800, fontSize: glow ? 32 : 36, color: glow ? '#fff' : 'rgba(255,255,255,0.75)'}}>{glow ? 'TUF B760M' : s}</div>
-                {glow && <div style={{fontFamily: FONT, fontWeight: 900, fontSize: 30, color: GREEN}}>2.700.000đ ✓</div>}
+                {glow && <div style={{fontFamily: FONT, fontWeight: 900, fontSize: 30, color: GREEN}}>2.700.000đ<Tick size={26} color={GREEN} /></div>}
               </div>
               {isMain ? (G < 355 ? <Lock /> : <Lock broken={G - 355} />) : <Lock />}
             </div>

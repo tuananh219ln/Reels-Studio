@@ -168,18 +168,21 @@ jobs:
             bash -o pipefail -c "ffmpeg -version | head -1 && pip install -q pytest httpx psutil &&
               python -m pytest -q -rs -p no:cacheprovider tests/test_render_parity.py | tee /tmp/parity.log &&
               ! grep -q SKIPPED /tmp/parity.log"
-      # "Săn Sale" videos: the template's sample episode Mau01 through Remotion and postfx.sh in the built image (the build
-      # itself renders nothing, so deploys stay fast). A failed render fails the job; the MP4 is kept 7 days for a person.
+      # "Săn Sale" videos: sample episodes of the template (Mau01; Mau03, the price-tag look) through Remotion and postfx.sh in
+      # the built image (the build itself renders nothing, so deploys stay fast). A failed render fails the job; the MP4s are
+      # kept 7 days for a person to watch.
       - name: Sansale render in the worker image
         run: |
           mkdir -m 777 sansale-out
-          docker run --rm -e HOME=/tmp -v "$PWD/sansale-out:/out" reels-worker:ci python -m reels_api.sansale_render /out
-          ls -l sansale-out/video.mp4
-      - name: Keep the sample MP4
+          for sample in Mau01 Mau03; do
+            docker run --rm -e HOME=/tmp -v "$PWD/sansale-out:/out" reels-worker:ci python -m reels_api.sansale_render /out "$sample"
+          done
+          ls -l sansale-out
+      - name: Keep the sample MP4s
         uses: actions/upload-artifact@v4
         with:
-          name: sansale-mau01
-          path: sansale-out/video.mp4
+          name: sansale-samples
+          path: sansale-out/*.mp4
           retention-days: 7
           if-no-files-found: error
       # The worker image's size (uncompressed, as docker reports it) in the job summary; on a PR, with the size of the image
