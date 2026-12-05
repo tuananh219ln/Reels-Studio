@@ -93,7 +93,9 @@ def set_slot(db: DbSession, config: BuildpcConfig, slot: BuildpcSlot, fields: di
     if "product_id" in fields:
         product_id = fields["product_id"]
         if product_id is None:
-            slot.product_id = None
+            # The relationship too, not only the id: sessions here do not expire on commit, so a product already loaded
+            # (or loaded as none) would be read stale until the session is dropped.
+            slot.product, slot.product_id = None, None
         else:
             product = db.get(AffiliateProduct, product_id)
             if product is None:
@@ -106,7 +108,7 @@ def set_slot(db: DbSession, config: BuildpcConfig, slot: BuildpcSlot, fields: di
                 )
             if any(other.product_id == product.id and other.id != slot.id for other in config.slots):
                 raise ApiError(409, "product_in_config", "Sản phẩm này đã nằm ở một ô khác của cấu hình")
-            slot.product_id = product.id
+            slot.product, slot.product_id = product, product.id
     if "reference_price" in fields:
         price = fields["reference_price"]
         slot.reference_price = None if price is None else _money(price, "giá tham khảo", 1000, MAX_PRICE)
