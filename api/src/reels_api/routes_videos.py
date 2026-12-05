@@ -58,6 +58,7 @@ from . import (
     remote_media,
     review,
     sansale,
+    sansale_buildpc,
     script_split,
     script_text,
     slot_comments,
@@ -94,6 +95,7 @@ from .models import (
     TopicPlanItem,
     User,
     Video,
+    VideoAffiliateProduct,
     VideoNote,
 )
 from .openverse import Openverse, OpenverseError
@@ -215,6 +217,9 @@ class NewVideoBody(BaseModel):
     # The video's kind (sansale.KINDS). "chia-canh" is the video made of scenes every other field here describes; a
     # "sansale-*" kind is made from `episode` alone (sansale.check_episode): no scenes, no script, no job.
     kind: Literal["chia-canh", "sansale-buildpc", "sansale-review"] = "chia-canh"
+    # "sansale-buildpc" from a part of a Cấu hình (`slot_id`): the episode is filled in from the part (sansale_buildpc), `episode`
+    # is not needed; `look` (1…10) is the member's pick of a look, else one that differs from the episode before.
+    look: int | None = None
     # "buildpc" only: a product of the team's stock the episode is about (buildpc_product); its link goes in the comment
     # and its picture on the scenes that show one.
     product_id: int | None = None
@@ -428,7 +433,15 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
     (`has_script` stays false), so nothing that needs them can start; its MP4 will come from the template's render."""
     if body.mode == "manual":
         raise invalid("Video “Săn Sale” không viết tay, hãy nhập dữ liệu của tập")
-    episode = sansale.check_episode(body.episode, body.kind)
+    slot = None
+    if body.slot_id is not None:
+        if body.kind != "sansale-buildpc":
+            raise invalid("Chỉ tập Build PC được tạo từ một ô của cấu hình")
+        slot = buildpc_config.slot_for_episode(db, body.slot_id)
+        body = body.model_copy(update={"knowledge_topic_id": slot.config.knowledge_topic_id})
+        episode = sansale.check_episode(sansale_buildpc.episode_for_slot(db, slot, body.look), body.kind)
+    else:
+        episode = sansale.check_episode(body.episode, body.kind)
     group = db.get(KnowledgeTopic, body.knowledge_topic_id) if body.knowledge_topic_id else None
     if group is None:
         raise invalid("Hãy chọn nhóm chủ đề")
@@ -448,6 +461,10 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
     video_options.apply_defaults(db, video, me.user_id)
     db.add(video)
     db.flush()
+    if slot is not None:
+        # The part keeps the video, and its product goes on the video as on any video (its link is in the comment).
+        db.add(VideoAffiliateProduct(video_id=video.id, product_id=slot.product_id))
+        slot.video_id = video.id
     return video
 
 

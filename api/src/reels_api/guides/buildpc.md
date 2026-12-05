@@ -12,17 +12,19 @@ Bấm **Tạo cấu hình** rồi nhập:
 
 Tám món xếp theo thứ tự tập: mainboard, CPU, RAM, SSD, case, VGA, nguồn, tản nhiệt.
 
-## Chọn sản phẩm cho từng món
-Ở mỗi dòng, ô **Sản phẩm trong kho** liệt kê sản phẩm Shopee **đã duyệt** của nhóm. Mỗi sản phẩm chỉ nằm ở một món trong cùng một cấu hình. Nhập thêm **giá tham khảo** (giá ở sàn khác), vì kho chỉ có một giá. Sản phẩm còn là bản nháp hoặc chưa đạt tiêu chí thì chưa hiện, hãy duyệt nó ở màn **Affiliate** trước.
+## Món tiếp theo
+Dưới bốn ô tổng quan (**Ngân sách**, **Đã chi**, **Tiết kiệm so với giá tham khảo**, **Tiến độ**) là khung viền cam **Món tiếp theo**: món có số thứ tự nhỏ nhất chưa có video.
+1. **Sản phẩm đã duyệt trong kho**: chọn sản phẩm Shopee đã duyệt của nhóm. Ô này ưu tiên sản phẩm có tên đúng loại linh kiện (mainboard, CPU, RAM…); kho chưa có thì hiện cả kho, hoặc bấm **Hiện cả kho**. Mỗi sản phẩm chỉ nằm ở một món trong cùng một cấu hình. Sản phẩm còn là bản nháp hoặc chưa đạt tiêu chí thì chưa hiện, hãy duyệt nó ở màn **Affiliate** trước.
+2. **Giá deal (tự điền)** lấy từ kho, không sửa ở đây.
+3. **Giá tham khảo sàn khác**: nhập tay, vì kho chỉ có một giá. Phải cao hơn giá deal.
+4. **Mẫu video**: mặc định **Tự chọn, khác tập trước** (bộ màu và kiểu chuyển động khác tập liền trước). Bấm **Chọn mẫu khác** để chọn một trong 10 mẫu.
 
-Mọi người đều xem được cấu hình, chỉ người tạo mới sửa hoặc xoá được.
+Mọi người đều xem được cấu hình, chỉ người tạo mới sửa, chọn sản phẩm hoặc tạo tập.
 
 ## Tạo tập
-Bấm **Tạo tập N** ở dòng đã chọn sản phẩm. Hộp thoại đã có sẵn số tập, linh kiện, sản phẩm, giá deal (giá trong kho) và giá tham khảo; vị trí trong series (N/8) tự tính. Bạn nhập dòng tiết kiệm, tính năng nổi bật và mục “Hợp với”. Xong thì app tạo video “Săn Sale Build PC”, đặt ảnh sản phẩm vào các cảnh có ảnh và gắn link affiliate vào bình luận. Dòng đó đổi thành **Mở video**.
+Bấm **Tạo tập N**. Nút bị khoá khi chưa chọn sản phẩm, chưa nhập giá tham khảo hoặc giá deal chưa thấp hơn giá tham khảo; lý do ghi ngay bên cạnh nút. App tạo video kiểu “Săn Sale” với dữ liệu điền sẵn: số tập, linh kiện, tên sản phẩm, hai giá, các món đã săn ở những tập trước, mẫu video. **Hook, thông số và phụ đề chỉ là bản nháp ghép từ tên và giá sản phẩm**; bạn đọc lại và sửa ở trang video. Tạo xong app chuyển thẳng sang trang video. Link affiliate của sản phẩm được gắn vào video. Dòng trong danh sách **Cả bộ 8 món** đổi thành tên sản phẩm, giá, trạng thái và **Mở video**. Bản Render của khuôn mới chưa chạy (trang video ghi **Render · Sắp có**).
 
-Các cảnh **danh sách linh kiện** và **tiến độ** lấy dữ liệu từ cấu hình: bảng 8 ô mở khoá dần theo giá deal của các tập đã làm, thanh **đã chi / ngân sách** và số tiền **còn lại** tự tính, không phải nhập tay. Tập cuối (món thứ 8) kết bằng cảnh **tổng kết cả bộ**: giá từng món, tổng giá săn, tổng giá mua lẻ (cộng các giá tham khảo, nên hãy nhập giá tham khảo cho đủ 8 ô) và số tiền tiết kiệm.
-
-### Lời đọc do Claude viết
-Trong hộp thoại **Tạo tập**, công tắc **Để Claude viết lời đọc** mặc định bật. Sau khi tạo video, Claude viết lời đọc của các cảnh, caption và hashtag theo sổ tay series (8 nhịp, giá nói theo kiểu “hai củ bảy”, một điểm trừ thật). Claude chỉ dùng thông tin bạn đã nhập, nên hãy điền ba ô gợi ý để lời đọc có hồn hơn: **lý do chọn món này**, **một điểm kỹ thuật muốn giải thích**, **nhược điểm thật**. Ô nào để trống thì Claude bỏ ý đó, không bịa. Chữ trên màn hình, ảnh và thời gian các cảnh không đổi. Nếu Claude lỗi, lời đọc mẫu điền sẵn vẫn còn và bạn sửa tay ở trang video. Tắt công tắc nếu muốn dùng lời đọc mẫu và không tốn lượt AI.
+### Lời đọc do Claude viết (tập Build PC kiểu cũ)
+Trong hộp thoại **Tạo tập** của video “Săn Sale Build PC” kiểu cũ (từ **Tạo video**), công tắc **Để Claude viết lời đọc** mặc định bật. Sau khi tạo video, Claude viết lời đọc của các cảnh, caption và hashtag theo sổ tay series (8 nhịp, giá nói theo kiểu “hai củ bảy”, một điểm trừ thật). Claude chỉ dùng thông tin bạn đã nhập, nên hãy điền ba ô gợi ý để lời đọc có hồn hơn: **lý do chọn món này**, **một điểm kỹ thuật muốn giải thích**, **nhược điểm thật**. Ô nào để trống thì Claude bỏ ý đó, không bịa. Chữ trên màn hình, ảnh và thời gian các cảnh không đổi. Nếu Claude lỗi, lời đọc mẫu điền sẵn vẫn còn và bạn sửa tay ở trang video. Tắt công tắc nếu muốn dùng lời đọc mẫu và không tốn lượt AI.
 
 Mỗi món có một tập. Muốn làm lại, xoá video của nó rồi bấm **Tạo tập** lần nữa.

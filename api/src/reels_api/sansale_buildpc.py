@@ -1,0 +1,110 @@
+"""A "Săn Sale Build PC" episode filled in from a part of a Cấu hình (docs/decisions/2026-12-05-sansale-buildpc-page.md):
+its number, the part, the product's name and deal price, the reference price typed on the page, the parts hunted before
+(`owned`) and a look that differs from the episode before. The hook, the specs and the captions are first drafts made
+from the product's name and the two prices, for the member to edit on the video's page; an AI draft comes later."""
+
+import re
+
+from sqlalchemy.orm import Session as DbSession
+
+from . import sansale
+from .buildpc import spoken_price
+from .buildpc_config import PARTS, label_of
+from .errors import ApiError
+from .models import BuildpcSlot, Video
+
+# The template draws four pictures; a part without one uses the main board's until the template has its own.
+ARTS = {"MAINBOARD": "main", "CPU": "cpu", "RAM": "ram", "SSD": "ssd"}
+ALL_FX = {"rays": True, "sparks": True, "flare": True, "chroma": True}
+LAST_NEXT = "TỔNG KẾT"
+_MODEL = re.compile(r"[\w-]*\d[\w-]*")
+
+
+def _cut(text: str, longest: int) -> str:
+    """The text cut at a word, no longer than `longest`."""
+    text = " ".join(text.split())
+    if len(text) <= longest:
+        return text
+    return text[:longest].rsplit(" ", 1)[0] or text[:longest]
+
+
+def _short(name: str) -> str:
+    """The product's short name, shown in the progress board: its model (the first word with a digit), else its start."""
+    model = _MODEL.search(name)
+    return _cut(model.group(0) if model and len(model.group(0)) >= 3 else name, 24)
+
+
+def _brand(name: str) -> str:
+    """The product's name in capitals with its model starred (drawn in the second colour)."""
+    brand = _cut(name.upper(), 60)
+    return _MODEL.sub(
+        lambda match: f"*{match.group(0)}*" if len(match.group(0)) >= 3 else match.group(0), brand, count=1
+    )
+
+
+def _dong(value: int) -> str:
+    return f"{value:,}".replace(",", ".") + "Đ"
+
+
+def episode_for_slot(db: DbSession, slot: BuildpcSlot, look_number: int | None = None) -> dict:
+    """The episode data of a part, or an ApiError saying what the part lacks. `look_number` (1…10) is the member's own
+    pick of a look; without it the look is one that differs from the episode before."""
+    product = slot.product
+    if product is None:
+        raise ApiError(409, "slot_without_product", "Ô này chưa chọn sản phẩm")
+    old = slot.reference_price
+    if old is None:
+        raise ApiError(409, "slot_without_reference", "Ô này chưa nhập giá tham khảo")
+    deal = product.price
+    if deal >= old:
+        raise sansale.invalid("Giá deal phải thấp hơn giá tham khảo")
+    config = slot.config
+    label = label_of(slot.part)
+    saved = old - deal
+    made = [other for other in config.slots if other.position < slot.position and other.video_id is not None]
+    owned = [
+        {
+            "slot": other.part,
+            "name": _short(other.product.name) if other.product is not None else label_of(other.part),
+            "price": other.product.price,
+            "saved": max(0, (other.reference_price or other.product.price) - other.product.price),
+            "art": ARTS.get(other.part, "main"),
+        }
+        for other in made
+        if other.product is not None
+    ]
+    before = db.get(Video, made[-1].video_id) if made else None
+    previous = ((before.sansale or {}).get("episode") if before is not None else None) or None
+    theme, variants, transition = sansale.look(look_number or sansale.pick_look(previous, slot.position))
+    later = [part_label.upper() for _, part_label, _ in PARTS[slot.position :]]
+    short = _short(product.name)
+    return {
+        "tap": slot.position,
+        "theme": theme,
+        "variants": variants,
+        "fx": {"transition": transition, **ALL_FX},
+        "slot": slot.part,
+        "art": ARTS.get(slot.part, "main"),
+        "hook": [_cut(label.upper(), 14), "GIẢM", f"{saved // 1000}K?!" if saved >= 1000 else "RẺ HƠN?!"],
+        "brand": _brand(product.name),
+        "shortName": short,
+        "callout": {
+            "label": _cut(label.upper(), 24),
+            "sub": _cut((config.platform or f"TẬP {slot.position}").upper(), 40),
+        },
+        "specs": [_cut(f"{label.upper()} {short.upper()}", 26), f"DEAL {_dong(deal)}", f"SÀN KHÁC {_dong(old)}"],
+        "oldPrice": old,
+        "dealPrice": deal,
+        "stamp": "GIÁ SỐC",
+        "owned": owned,
+        "next": later[0] if later else LAST_NEXT,
+        "poll": [*later, LAST_NEXT, LAST_NEXT][:2],
+        "captions": [
+            f"{label} mà giảm tận {saved // 1000} nghìn?" if saved >= 1000 else f"{label} giá tốt đây!",
+            _cut(product.name, 120),
+            f"Sàn khác {spoken_price(old)}, deal này chỉ {spoken_price(deal)}",
+            f"Mở khoá món thứ {slot.position}. Tập sau săn {later[0].title()}!"
+            if later
+            else "Đủ bộ rồi, cảm ơn đã xem!",
+        ],
+    }

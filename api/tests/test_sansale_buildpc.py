@@ -1,0 +1,102 @@
+"""A "Săn Sale Build PC" episode made from a part of a Cấu hình (docs/decisions/2026-12-05-sansale-buildpc-page.md): the
+data is filled in from the part, the parts hunted before are `owned`, and the look differs from the episode before."""
+
+import pytest
+from conftest import first_topic, login, make_user
+from sqlalchemy import select
+from test_affiliate_accounts import product
+
+from reels_api import sansale
+from reels_api.models import BuildpcSlot, User, Video, VideoAffiliateProduct
+
+CONFIGS = "/api/buildpc-configs"
+
+
+@pytest.fixture
+def an(client, db):
+    make_user(db)
+    login(client)
+    return client
+
+
+def config(an, db) -> dict:
+    body = {"name": "Cấu hình 1", "knowledge_topic_id": first_topic(db).id, "platform": "Intel", "budget": 30_000_000}
+    return an.post(CONFIGS, json=body).json()
+
+
+def choose(an, db, made, position, name, price, reference):
+    """The part takes a product of the stock and a reference price."""
+    me = db.scalars(select(User)).first()
+    row = product(db, me, name=name, price=price)
+    fields = {"product_id": row.id, "reference_price": reference}
+    answer = an.put(f"{CONFIGS}/{made['id']}/slots/{position}", json=fields)
+    assert answer.status_code == 200, answer.text
+    return row
+
+
+def episode(an, made, position, **extra):
+    slot_id = next(s["id"] for s in made["slots"] if s["position"] == position)
+    body = {"topic": "", "knowledge_topic_id": 0, "kind": "sansale-buildpc", "slot_id": slot_id, **extra}
+    return an.post("/api/videos", json=body)
+
+
+def test_a_part_makes_an_episode_filled_in_from_it(an, db):
+    made = config(an, db)
+    row = choose(an, db, made, 1, "Main ASUS TUF B760M-PLUS WIFI", 2_700_000, 3_400_000)
+    response = episode(an, made, 1)
+    assert response.status_code == 201, response.text
+    body = response.json()
+    data = body["sansale"]["episode"]
+    assert data["tap"] == 1 and data["slot"] == "MAINBOARD" and data["art"] == "main" and data["owned"] == []
+    assert data["oldPrice"] == 3_400_000 and data["dealPrice"] == 2_700_000
+    assert data["hook"] == ["MAINBOARD", "GIẢM", "700K?!"] and data["next"] == "CPU" and data["poll"] == ["CPU", "RAM"]
+    assert "*B760M-PLUS*" in data["brand"] and data["callout"]["sub"] == "INTEL"
+    # The draft respects the template's limits: only the post's title is left to write.
+    assert {p["id"] for p in body["sansale"]["problems"]} == {"no_title"}
+    video = db.get(Video, body["id"])
+    slot = db.scalars(select(BuildpcSlot).where(BuildpcSlot.position == 1)).one()
+    assert slot.video_id == video.id and video.knowledge_topic_id == made["knowledge_topic_id"]
+    assert db.scalars(
+        select(VideoAffiliateProduct.product_id).where(VideoAffiliateProduct.video_id == video.id)
+    ).all() == [row.id]
+    assert an.get(f"{CONFIGS}/{made['id']}").json()["slots"][0]["video_state"] == "Chưa render"
+
+
+def test_the_next_episode_owns_the_parts_before_it_and_looks_different(an, db):
+    made = config(an, db)
+    choose(an, db, made, 1, "Main ASUS TUF B760M", 2_700_000, 3_400_000)
+    choose(an, db, made, 2, "CPU Intel Core i5-12400F", 2_350_000, 2_900_000)
+    first = episode(an, made, 1).json()["sansale"]["episode"]
+    second = episode(an, made, 2).json()["sansale"]["episode"]
+    assert second["owned"] == [
+        {"slot": "MAINBOARD", "name": "B760M", "price": 2_700_000, "saved": 700_000, "art": "main"}
+    ]
+    assert second["art"] == "cpu" and second["shortName"] == "i5-12400F"
+    assert second["theme"] != first["theme"] and second["variants"] != first["variants"]
+
+
+def test_the_member_can_pick_the_look(an, db):
+    made = config(an, db)
+    choose(an, db, made, 1, "Main ASUS TUF B760M", 2_700_000, 3_400_000)
+    data = episode(an, made, 1, look=3).json()["sansale"]["episode"]
+    theme, variants, transition = sansale.look(3)
+    assert (data["theme"], data["variants"], data["fx"]["transition"]) == (theme, variants, transition)
+    choose(an, db, made, 2, "CPU Intel Core i5-12400F", 2_350_000, 2_900_000)
+    assert episode(an, made, 2, look=11).status_code == 422  # there are ten looks
+
+
+def test_a_part_that_cannot_make_an_episode_says_why_and_nothing_is_made(an, db):
+    made = config(an, db)
+    assert episode(an, made, 1).json()["code"] == "slot_without_product"
+    me = db.scalars(select(User)).first()
+    row = product(db, me, name="Main", price=2_700_000)
+    an.put(f"{CONFIGS}/{made['id']}/slots/1", json={"product_id": row.id})
+    assert episode(an, made, 1).json()["code"] == "slot_without_reference"
+    an.put(f"{CONFIGS}/{made['id']}/slots/1", json={"reference_price": 2_700_000})
+    refused = episode(an, made, 1)
+    assert refused.status_code == 422 and "Giá deal phải thấp hơn" in refused.json()["message"]
+    assert db.scalar(select(Video.id)) is None
+    an.put(f"{CONFIGS}/{made['id']}/slots/1", json={"reference_price": 3_400_000})
+    assert episode(an, made, 1, kind="sansale-review").status_code == 422
+    assert episode(an, made, 1).status_code == 201
+    assert episode(an, made, 1).json()["code"] == "slot_has_episode"
