@@ -8,7 +8,16 @@ const SLOT_NAME: Record<string, string> = {MAINBOARD: 'MAINBOARD', CPU: 'CPU', R
 
 // Minh hoạ linh kiện vẽ bằng SVG (chung chung, không thương hiệu). Có ảnh PNG thật thì thay bằng <Img>.
 // 'none' (chưa có hình vẽ cho linh kiện này): khung trung tính ghi tên linh kiện (`slot`), không mượn hình của món khác.
-export const Art: React.FC<{kind: ArtKind; accent: string; size: number; slot?: string}> = ({kind, accent, size, slot}) => {
+// `photo` (tên file trong public/, ảnh thật của sản phẩm từ kho Shopee) được ưu tiên hơn hình vẽ: ảnh nằm gọn trong khung vuông,
+// không cắt, trên nền tối của khung.
+export const Art: React.FC<{kind: ArtKind; accent: string; size: number; slot?: string; photo?: string}> = ({kind, accent, size, slot, photo}) => {
+  if (photo) {
+    return (
+      <div style={{width: size, height: size, background: '#0c0d10', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
+        <Img src={staticFile(photo)} style={{width: '100%', height: '100%', objectFit: 'contain', display: 'block'}} />
+      </div>
+    );
+  }
   if (kind === 'none') {
     const name = SLOT_NAME[slot ?? ''] ?? (slot ?? '').toUpperCase();
     return (

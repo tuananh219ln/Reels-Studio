@@ -64,7 +64,7 @@ RESTARTED = "Worker khởi động lại giữa chừng"
 AFTER_RESTART = "after_restart"
 # Jobs a deploy cut off that are queued again once by themselves: an Instagram post (ig_publish.py never posts twice,
 # 2026-11-19), a render (narration already made is reused) and a Facebook check (a free read) (2026-11-28).
-RERUN_AFTER_RESTART = frozenset({"ig_publish", "render", "check"})
+RERUN_AFTER_RESTART = frozenset({"ig_publish", "render", "sansale_render", "check"})
 
 
 class Stop(Exception):

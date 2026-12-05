@@ -11,6 +11,7 @@ export type Episode = {
   fx?: {transition: 'glitch' | 'stripes' | 'iris' | 'blinds'; rays?: boolean; sparks?: boolean; flare?: boolean; chroma?: boolean};
   slot: string;            // ô linh kiện được mở trong tập này
   art: Art;
+  photo?: string;          // ảnh thật của sản phẩm (tên file trong public/); có thì dùng thay hình vẽ `art`. Worker điền khi render
   hook: [string, string, string];
   brand: string;           // dòng tên sản phẩm (từ được bọc *...* sẽ tô màu)
   shortName: string;       // tên ngắn hiện trong ô tiến độ

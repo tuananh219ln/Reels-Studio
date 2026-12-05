@@ -44,6 +44,7 @@ JOB_LABELS = {
     "image": "Tạo ảnh",
     "image_edit": "Sửa ảnh",
     "render": "Render",
+    "sansale_render": "Render",
     "publish": "Đăng Facebook",
     "ig_publish": "Đăng Instagram",
     "tiktok_publish": "Đăng TikTok",

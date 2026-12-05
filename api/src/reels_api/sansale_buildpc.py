@@ -102,6 +102,7 @@ def episode_for_slot(
         "fx": {"transition": transition, **ALL_FX},
         "slot": slot.part,
         "art": ARTS.get(slot.part, NO_ART),
+        "photo": product.id if product.image_key else None,
         "hook": [_cut(label.upper(), 14), "GIẢM", f"{saved // 1000}K?!" if saved >= 1000 else "RẺ HƠN?!"],
         "brand": _brand(shown),
         "shortName": short,

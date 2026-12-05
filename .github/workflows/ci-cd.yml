@@ -168,6 +168,38 @@ jobs:
             bash -o pipefail -c "ffmpeg -version | head -1 && pip install -q pytest httpx psutil &&
               python -m pytest -q -rs -p no:cacheprovider tests/test_render_parity.py | tee /tmp/parity.log &&
               ! grep -q SKIPPED /tmp/parity.log"
+      # "Săn Sale" videos: the template's sample episode Mau01 through Remotion and postfx.sh in the built image (the build
+      # itself renders nothing, so deploys stay fast). A failed render fails the job; the MP4 is kept 7 days for a person.
+      - name: Sansale render in the worker image
+        run: |
+          mkdir -m 777 sansale-out
+          docker run --rm -e HOME=/tmp -v "$PWD/sansale-out:/out" reels-worker:ci python -m reels_api.sansale_render /out
+          ls -l sansale-out/video.mp4
+      - name: Keep the sample MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: sansale-mau01
+          path: sansale-out/video.mp4
+          retention-days: 7
+          if-no-files-found: error
+      # The worker image's size (uncompressed, as docker reports it) in the job summary; on a PR, with the size of the image
+      # main's Dockerfile builds, to compare.
+      - name: Worker image size
+        run: |
+          mb() { echo $(( $(docker image inspect --format '{{.Size}}' "$1") / 1048576 )); }
+          {
+            echo "### Worker image size"
+            echo "| image | size |"
+            echo "| --- | --- |"
+            echo "| this commit | $(mb reels-worker:ci) MB |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git fetch --depth=1 origin main
+            git show origin/main:api/Dockerfile.worker > /tmp/Dockerfile.worker.main
+            docker build -q -t reels-worker:main -f /tmp/Dockerfile.worker.main .
+            echo "| main | $(mb reels-worker:main) MB |" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          cat "$GITHUB_STEP_SUMMARY"  # also in the step's log
 
   worker:
     needs: passed

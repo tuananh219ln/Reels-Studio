@@ -377,6 +377,7 @@ export type JobInfo = {
     | "clone"
     | "learn"
     | "render"
+    | "sansale_render"
     | "publish"
     | "unpublish"
     | "check"
@@ -700,6 +701,8 @@ export type SansaleEpisode = {
   variants: { hook: string; product: string; price: string; outro: string };
   fx?: { transition: string; rays?: boolean; sparks?: boolean; flare?: boolean; chroma?: boolean };
   slot?: string;
+  /** A stock product (AffiliateProduct) id: its picture replaces the drawing in the video. */
+  photo?: number | null;
   shortName?: string;
   hook: string[];
   brand: string;

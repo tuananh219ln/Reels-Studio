@@ -365,7 +365,12 @@ def _enqueue(
 
 def _ensure_renderable(db: DbSession, video: Video) -> None:
     if video.kind in sansale.SANSALE_KINDS:
-        raise ApiError(409, "sansale_render_soon", "Render video “Săn Sale” sắp có")
+        if video.kind != "sansale-buildpc":  # the review template is not made yet
+            raise ApiError(409, "sansale_render_soon", "Render video review “Săn Sale” sắp có")
+        blocking = sansale.blocking(video.sansale["episode"], video.kind)
+        if blocking:
+            raise ApiError(409, "sansale_blocked", f"Chưa render được: {blocking[0]['message']}")
+        return
     if video.mode == "upload":  # "Xuất video": its texts and music over the sent file
         upload_mp4.ensure_exportable(db, video)
         return
@@ -876,7 +881,7 @@ def render(video_id: int, me: Session = Depends(current_member), db: DbSession =
     video = lock_video(db, video_id)
     ensure_unlocked(db, video)
     _ensure_renderable(db, video)
-    _enqueue(db, video, "render", me)
+    _enqueue(db, video, "sansale_render" if video.kind in sansale.SANSALE_KINDS else "render", me)
     return _saved(db, video)
 
 
@@ -2458,7 +2463,7 @@ def retry_job(job_id: int, me: Session = Depends(current_member), db: DbSession 
     if job.status != "failed":
         raise ApiError(409, "job_not_failed", "Chỉ thử lại được job bị lỗi")
     ensure_unlocked(db, video)
-    if job.kind == "render":
+    if job.kind in ("render", "sansale_render"):
         _ensure_renderable(db, video)
     _enqueue(
         db,

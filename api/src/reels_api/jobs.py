@@ -57,6 +57,7 @@ from . import (
     review,
     revise,
     rework,
+    sansale_render,
     script_split,
     service_usage,
     slot_comments,
@@ -196,6 +197,11 @@ def run_job(
                 slot_comments.run_job(db, job, llm_call, count_call)
             elif job.kind == "render":
                 run_render_job(db, job, storage)
+            elif job.kind == sansale_render.JOB_KIND:
+                try:
+                    sansale_render.run(db, job, storage)
+                except sansale_render.SansaleRenderError as err:
+                    raise JobFailure(err.message, err.detail) from None
             elif job.kind == "image":
                 run_image_job(db, job, storage)
             elif job.kind == "article_image":
@@ -271,7 +277,7 @@ def run_job(
             return
         _finish(db, job_id, "done")
         log.info("Job %s done", job_id)
-        if job.kind == "render":
+        if job.kind in ("render", sansale_render.JOB_KIND):
             review.after_render(db, job.video_id)
             auto_approve.settle(db, job.video_id)
         # An episode's photos come from its product and its own scenes, never from a keyword search.
