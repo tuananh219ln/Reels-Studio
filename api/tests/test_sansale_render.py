@@ -60,8 +60,8 @@ def remotion(tmp_path, monkeypatch):
     return seen
 
 
-def queue(factory, storage, photo=None):
-    user = add_user(factory)
+def queue(factory, storage, photo=None, user=None):
+    user = user or add_user(factory)
     with factory() as db:
         episode = {**BUILD, "photo": photo} if photo else dict(BUILD)
         video = Video(
@@ -120,7 +120,7 @@ def test_the_product_photo_is_in_public_only_while_the_render_runs(committed, st
         product_id = row.id
     storage.save_bytes(product_images.key_of("products/1/abc", product_images.LARGE), b"RIFFfake")
     try:
-        video_id, job_id = queue(committed, storage, photo=product_id)
+        video_id, job_id = queue(committed, storage, photo=product_id, user=user)
         jobs.run_job(job_id, committed, storage)
         assert job_row(committed, job_id).status == "done", job_row(committed, job_id).error_detail
         assert remotion["public"] == [f"photo-job-{job_id}.webp"]
@@ -155,7 +155,7 @@ def test_a_product_without_its_picture_fails_the_job_saying_so(committed, storag
         db.commit()
         product_id = row.id
     try:
-        _, job_id = queue(committed, storage, photo=product_id)
+        _, job_id = queue(committed, storage, photo=product_id, user=user)
         jobs.run_job(job_id, committed, storage)
         assert job_row(committed, job_id).status == "failed"
         assert "ảnh" in job_row(committed, job_id).error

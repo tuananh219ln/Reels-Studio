@@ -67,7 +67,7 @@ def test_a_build_pc_episode_queues_the_sansale_render_job_and_a_review_cannot_ye
     assert response.status_code == 200, response.text
     job = db.scalar(select(Job).where(Job.video_id == video_id))
     assert (job.kind, job.status) == ("sansale_render", "queued")
-    assert response.json()["status"]["code"] == "queued"
+    assert response.json()["status"] == "queued"
     review = make(an, db, kind="sansale-review", episode=REVIEW).json()["id"]
     refused = an.post(f"/api/videos/{review}/render")
     assert refused.status_code == 409 and refused.json()["code"] == "sansale_render_soon"
