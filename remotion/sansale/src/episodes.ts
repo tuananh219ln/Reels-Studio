@@ -1,5 +1,5 @@
 // Mỗi tập chỉ cần điền 1 object ở đây. GIÁ DƯỚI ĐÂY LÀ DỮ LIỆU MẪU — thay bằng giá thật trước khi đăng.
-export type Art = 'main' | 'cpu' | 'ram' | 'ssd';
+export type Art = 'main' | 'cpu' | 'ram' | 'ssd' | 'none'; // 'none': linh kiện chưa có hình vẽ, khung trung tính ghi tên linh kiện
 export type Owned = {slot: string; name: string; price: number; saved: number; art: Art};
 
 export type Episode = {

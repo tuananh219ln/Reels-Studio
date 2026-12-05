@@ -38,7 +38,7 @@ VARIANTS = {
     "outro": ("teaser", "poll"),
 }
 TRANSITIONS = ("glitch", "stripes", "iris", "blinds")
-ARTS = ("main", "cpu", "ram", "ssd")
+ARTS = ("main", "cpu", "ram", "ssd", "none")  # "none": a part with no drawing yet, a neutral frame with its name
 SLOTS = ("MAINBOARD", "CPU", "GPU", "RAM", "SSD", "PSU", "COOLER", "CASE")
 
 HOOK_LINE_MAX = 14  # characters of a hook line in the template's wide font

@@ -75,6 +75,15 @@ def test_the_next_episode_owns_the_parts_before_it_and_looks_different(an, db):
     assert second["theme"] != first["theme"] and second["variants"] != first["variants"]
 
 
+def test_a_part_the_template_does_not_draw_gets_a_neutral_frame_not_the_main_boards_picture(an, db):
+    made = config(an, db)
+    choose(an, db, made, 6, "Card đồ họa RTX 4060 8GB", 9_000_000, 10_500_000)
+    choose(an, db, made, 4, "SSD NVMe 1TB", 1_450_000, 1_900_000)
+    gpu = episode(an, made, 6).json()["sansale"]["episode"]
+    assert gpu["slot"] == "GPU" and gpu["art"] == "none"
+    assert episode(an, made, 4).json()["sansale"]["episode"]["art"] == "ssd"
+
+
 def test_the_member_can_pick_the_look(an, db):
     made = config(an, db)
     choose(an, db, made, 1, "Main ASUS TUF B760M", 2_700_000, 3_400_000)

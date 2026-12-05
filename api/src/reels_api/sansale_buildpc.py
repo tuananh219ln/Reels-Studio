@@ -13,8 +13,9 @@ from .buildpc_config import PARTS, label_of
 from .errors import ApiError
 from .models import BuildpcSlot, Video
 
-# The template draws four pictures; a part without one uses the main board's until the template has its own.
+# The template draws four pictures; any other part gets "none": a neutral frame with the part's name, never another part's picture.
 ARTS = {"MAINBOARD": "main", "CPU": "cpu", "RAM": "ram", "SSD": "ssd"}
+NO_ART = "none"
 ALL_FX = {"rays": True, "sparks": True, "flare": True, "chroma": True}
 LAST_NEXT = "TỔNG KẾT"
 _MODEL = re.compile(r"[\w-]*\d[\w-]*")
@@ -68,7 +69,7 @@ def episode_for_slot(db: DbSession, slot: BuildpcSlot, look_number: int | None =
             "name": _short(other.product.name) if other.product is not None else label_of(other.part),
             "price": other.product.price,
             "saved": max(0, (other.reference_price or other.product.price) - other.product.price),
-            "art": ARTS.get(other.part, "main"),
+            "art": ARTS.get(other.part, NO_ART),
         }
         for other in made
         if other.product is not None
@@ -84,7 +85,7 @@ def episode_for_slot(db: DbSession, slot: BuildpcSlot, look_number: int | None =
         "variants": variants,
         "fx": {"transition": transition, **ALL_FX},
         "slot": slot.part,
-        "art": ARTS.get(slot.part, "main"),
+        "art": ARTS.get(slot.part, NO_ART),
         "hook": [_cut(label.upper(), 14), "GIẢM", f"{saved // 1000}K?!" if saved >= 1000 else "RẺ HƠN?!"],
         "brand": _brand(product.name),
         "shortName": short,
