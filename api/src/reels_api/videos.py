@@ -54,6 +54,7 @@ from . import (
     post_comments,
     qc,
     qc_config,
+    sansale,
     youtube_claims,
 )
 from .clips import ClipError, frame_at
@@ -1894,6 +1895,20 @@ def buildpc_state(video: Video) -> dict | None:
     }
 
 
+def sansale_state(video: Video) -> dict | None:
+    """What the page shows of a "Săn Sale" video: its episode and whether the data changed since the last render; None
+    for a video made of scenes."""
+    if video.kind not in sansale.SANSALE_KINDS or not video.sansale:
+        return None
+    episode = video.sansale["episode"]
+    rendered = video.sansale.get("rendered")
+    return {
+        "episode": episode,
+        "outdated": sansale.is_outdated(episode, video.kind, rendered),
+        "rendered": rendered is not None,
+    }
+
+
 def video_payload(db: DbSession, video: Video) -> dict:
     from . import review  # review.py reads this module's checks, so it cannot be imported at the top
 
@@ -1918,6 +1933,8 @@ def video_payload(db: DbSession, video: Video) -> dict:
         "has_script": video.has_script,
         "hand_written": video.hand_written,
         "buildpc": buildpc_state(video),
+        "kind": video.kind,
+        "sansale": sansale_state(video),
         # Where a "Tự viết" script came from (the imported file's name, a source video's link); "" when unsaid.
         "source_note": video.source_note,
         "title_options": video.title_options,
