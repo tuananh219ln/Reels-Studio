@@ -212,8 +212,11 @@ export default function BuildpcPage() {
   const next = slots.find((slot) => !slot.video_id) ?? null;
   const done = slots.filter((slot) => slot.video_id).length;
   const planned = slots.reduce((sum, slot) => sum + slot.planned, 0);
-  const spent = slots.reduce((sum, slot) => sum + (slot.product?.price ?? 0), 0);
-  const saving = slots.reduce(
+  // Money and saving count only the parts whose episode was made (a video): a product chosen in "Món tiếp theo" is saved
+  // to its part at once but is not bought yet. The same rule as "Tiến độ x / 8".
+  const made = slots.filter((slot) => slot.video_id);
+  const spent = made.reduce((sum, slot) => sum + (slot.product?.price ?? 0), 0);
+  const saving = made.reduce(
     (sum, slot) => sum + (slot.product && slot.reference_price ? slot.reference_price - slot.product.price : 0),
     0,
   );
@@ -298,7 +301,7 @@ export default function BuildpcPage() {
                 <Tile
                   title="Tiết kiệm so với giá tham khảo"
                   value={money(saving)}
-                  note="Cộng dồn từ các món đã chọn đủ hai giá"
+                  note="Cộng dồn từ các món đã tạo tập"
                 />
                 <Tile title="Tiến độ" value={`${done} / 8 món`}>
                   <Flex gap={4} style={{ marginTop: 8 }} aria-hidden>

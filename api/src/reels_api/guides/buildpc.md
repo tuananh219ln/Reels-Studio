@@ -13,7 +13,7 @@ Bấm **Tạo cấu hình** rồi nhập:
 Tám món xếp theo thứ tự tập: mainboard, CPU, RAM, SSD, case, VGA, nguồn, tản nhiệt.
 
 ## Món tiếp theo
-Dưới bốn ô tổng quan (**Ngân sách**, **Đã chi**, **Tiết kiệm so với giá tham khảo**, **Tiến độ**) là khung viền cam **Món tiếp theo**: món có số thứ tự nhỏ nhất chưa có video.
+Dưới bốn ô tổng quan (**Ngân sách**, **Đã chi**, **Tiết kiệm so với giá tham khảo**, **Tiến độ**) (**Đã chi** và **Tiết kiệm** chỉ cộng các món đã bấm **Tạo tập**, nên khớp với **Tiến độ**; sản phẩm mới chọn ở **Món tiếp theo** chưa tính) là khung viền cam **Món tiếp theo**: món có số thứ tự nhỏ nhất chưa có video.
 1. **Sản phẩm đã duyệt trong kho**: chọn sản phẩm Shopee đã duyệt của nhóm. Ô này ưu tiên sản phẩm có tên đúng loại linh kiện (mainboard, CPU, RAM…); kho chưa có thì hiện cả kho, hoặc bấm **Hiện cả kho**. Mỗi sản phẩm chỉ nằm ở một món trong cùng một cấu hình. Sản phẩm còn là bản nháp hoặc chưa đạt tiêu chí thì chưa hiện, hãy duyệt nó ở màn **Affiliate** trước.
 2. **Giá deal (tự điền)** lấy từ kho, không sửa ở đây.
 3. **Giá tham khảo sàn khác**: nhập tay, vì kho chỉ có một giá. Phải cao hơn giá deal.
