@@ -6,6 +6,7 @@ import {Theme, rgba} from './themes';
 import type {Episode as Ep} from './episodes';
 import {Art} from './Art';
 import {Rays, Sparks} from './Fx';
+import {Caret} from './Glyphs';
 
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 const vnd = (n: number) => n.toLocaleString('vi-VN').replace(/,/g, '.') + 'đ';
@@ -95,7 +96,7 @@ const Typed: React.FC<{ep: Ep; t: Theme; top: number}> = ({ep, t, top}) => {
         used += take;
         return <span key={i} style={{color: i % 2 ? t.secondary : '#fff'}}>{p.slice(0, take)}</span>;
       })}
-      <span style={{opacity: f % 10 < 5 ? 1 : 0, color: t.primary}}>▌</span>
+      <Caret color={t.primary} on={f % 10 < 5} />
     </div>
   );
 };
