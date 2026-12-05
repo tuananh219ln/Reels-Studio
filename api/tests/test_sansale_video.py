@@ -4,10 +4,11 @@ script and no job; edited a part at a time; and told when its data changed after
 import pytest
 from conftest import first_topic, login, make_user
 from sqlalchemy import func, select
+from test_affiliate_accounts import product
 from test_sansale import BUILD, REVIEW
 
 from reels_api import sansale
-from reels_api.models import Job, Scene, Video
+from reels_api.models import Job, Scene, User, Video, VideoAffiliateProduct
 
 
 @pytest.fixture
@@ -143,3 +144,70 @@ def test_only_a_sansale_video_has_an_episode_to_edit(an, db):
     response = patch(an, scenes.json()["id"], post_title="x")
     assert response.status_code == 409 and response.json()["code"] == "not_sansale"
     assert patch(an, 999_999, post_title="x").status_code == 404
+
+
+def review_of(an, db, name="Bàn phím cơ Aula AU75", price=1_119_000, reference=1_399_000, **extra):
+    me = db.scalars(select(User)).first()
+    row = product(db, me, name=name, price=price, image_key="products/1/abc")
+    body = {"topic": "", "kind": "sansale-review", "product_id": row.id, "reference_price": reference, **extra}
+    return row, an.post("/api/videos", json=body)
+
+
+def test_a_review_is_made_from_a_stock_product_with_its_photo_and_price(an, db):
+    row, response = review_of(an, db)
+    assert response.status_code == 201, response.text
+    data = response.json()["sansale"]["episode"]
+    assert (data["photo"], data["dealPrice"], data["oldPrice"], data["series"]) == (
+        row.id,
+        1_119_000,
+        1_399_000,
+        "review",
+    )
+    assert data["variants"]["outro"] == "cta" and data["cta"] == ["LINK DEAL", "Ở BÌNH LUẬN"]
+    video = db.get(Video, response.json()["id"])
+    assert video.kind == "sansale-review" and video.knowledge_topic_id == row.knowledge_topic_id
+    assert db.scalars(
+        select(VideoAffiliateProduct.product_id).where(VideoAffiliateProduct.video_id == video.id)
+    ).all() == [row.id]
+
+
+def test_a_review_made_from_a_product_waits_for_its_texts_before_rendering(an, db):
+    _, response = review_of(an, db)
+    found = {item["id"] for item in response.json()["sansale"]["problems"]}
+    assert {"empty", "no_title", "no_score"} <= found and "no_affiliate" not in found
+    assert response.json()["sansale"]["episode"]["review"]["score"] is None
+    refused = an.post(f"/api/videos/{response.json()['id']}/render")
+    assert refused.status_code == 409 and refused.json()["code"] == "sansale_blocked"
+
+
+def test_a_new_review_starts_on_aurora_then_differs_from_the_latest_review_and_keeps_the_cta_outro(an, db):
+    _, first = review_of(an, db)
+    one = first.json()["sansale"]["episode"]
+    assert one["theme"] == "aurora" and one["variants"]["outro"] == "cta"
+    _, second = review_of(an, db, name="Chuột Logitech G304")
+    two = second.json()["sansale"]["episode"]
+    styles = lambda e: {k: v for k, v in e["variants"].items() if k != "outro"}  # noqa: E731 - a test helper
+    assert two["theme"] != one["theme"] and styles(two) != styles(one) and two["variants"]["outro"] == "cta"
+    _, picked = review_of(an, db, name="Tai nghe Sony", look=9)
+    assert picked.json()["sansale"]["episode"]["theme"] == "aurora"
+
+
+def test_a_review_needs_a_display_name_for_a_long_name_or_one_with_a_bar(an, db):
+    long_name = "Bàn phím cơ Aula AU75 | Gasket, hot-swap | Bản 3 mode, bảo hành 12 tháng"
+    _, refused = review_of(an, db, name=long_name)
+    assert refused.status_code == 422 and "Tên hiển thị" in refused.json()["message"]
+    _, made = review_of(an, db, name=long_name, display_name="Aula AU75 3 mode")
+    assert made.status_code == 201 and "|" not in made.json()["sansale"]["episode"]["brand"]
+    assert "*AU75*" in made.json()["sansale"]["episode"]["brand"]
+
+
+def test_a_review_refuses_a_missing_reference_price_a_price_not_above_the_deal_and_an_unusable_product(an, db):
+    me = db.scalars(select(User)).first()
+    row = product(db, me, name="Chuột", price=500_000)
+    base = {"topic": "", "kind": "sansale-review", "product_id": row.id}
+    assert an.post("/api/videos", json=base).json()["code"] == "review_without_reference"
+    assert an.post("/api/videos", json={**base, "reference_price": 500_000}).status_code == 422
+    pending = product(db, me, name="Chờ duyệt", status="pending")
+    refused = an.post("/api/videos", json={**base, "product_id": pending.id, "reference_price": 900_000})
+    assert refused.status_code == 409 and refused.json()["code"] == "product_not_approved"
+    assert db.scalar(select(func.count()).select_from(Video)) == 0

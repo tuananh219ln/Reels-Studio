@@ -593,7 +593,7 @@ export default function SansaleReview({
                     min={0}
                     max={10}
                     step={0.5}
-                    onChange={(value) => typeof value === "number" && editReview({ score: value })}
+                    onChange={(value) => editReview({ score: typeof value === "number" ? value : null })}
                     style={{ width: "100%", ...TOUCH }}
                   />
                 </Field>
@@ -673,7 +673,9 @@ export default function SansaleReview({
         onPick={(number) => {
           const item = SANSALE_LOOKS[number - 1];
           setPicking(false);
-          edit({ theme: item.theme, variants: item.variants, fx: { ...episode.fx, transition: item.transition } });
+          // A review ends on its "cta" outro whatever the look: the looks' own outros (teaser, poll) need a next part.
+          const variants = buildPc ? item.variants : { ...item.variants, outro: "cta" };
+          edit({ theme: item.theme, variants, fx: { ...episode.fx, transition: item.transition } });
         }}
       />
     </div>

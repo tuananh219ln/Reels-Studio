@@ -158,6 +158,25 @@ def test_a_review_score_goes_by_halves_up_to_ten():
     )
 
 
+def test_a_review_without_a_score_is_a_draft_that_reports_and_blocks_no_score():
+    draft = sansale.check_episode({**REVIEW, "review": {**REVIEW["review"], "score": None}}, "sansale-review")
+    assert draft["review"]["score"] is None
+    found = sansale.problems(draft, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True)
+    assert [(i["id"], i["message"]) for i in found if i["id"] == "no_score"] == [("no_score", "Chưa có điểm.")]
+    assert [i["id"] for i in sansale.blocking(draft, "sansale-review")] == ["no_score"]
+
+
+def test_a_new_review_look_is_aurora_without_a_review_before_and_differs_from_the_latest_one():
+    assert sansale.pick_review_look(None) == 9
+    aurora = {"theme": "aurora", "variants": {**sansale.look(9)[1], "outro": "cta"}}
+    number = sansale.pick_review_look(aurora)
+    theme, variants, _ = sansale.look(number)
+    assert theme != "aurora"
+    assert {k: v for k, v in variants.items() if k != "outro"} != {
+        k: v for k, v in aurora["variants"].items() if k != "outro"
+    }
+
+
 def test_the_fingerprint_follows_only_what_the_render_reads():
     episode = sansale.check_episode(BUILD, "sansale-buildpc")
     first = sansale.signature(episode, "sansale-buildpc")
@@ -258,3 +277,15 @@ def test_a_photo_is_a_product_id_and_changes_the_fingerprint():
         assert "photo" not in sansale.check_episode({**deepcopy(BUILD), "photo": bad}, "sansale-buildpc")
     plain = sansale.check_episode(deepcopy(BUILD), "sansale-buildpc")
     assert sansale.signature(kept, "sansale-buildpc") != sansale.signature(plain, "sansale-buildpc")
+
+
+def test_a_review_draft_from_a_product_is_kept_and_only_its_texts_are_missing():
+    from reels_api.models import AffiliateProduct
+    from reels_api.sansale_review import episode_for_product
+
+    product = AffiliateProduct(id=7, name="Bàn phím cơ Aula AU75", price=1_119_000, image_key="x")
+    kept = sansale.check_episode(episode_for_product(product, 1_399_000), "sansale-review", draft=True)
+    assert (kept["photo"], kept["series"], kept["variants"]["outro"], kept["art"]) == (7, "review", "cta", "none")
+    assert kept["hook"][2] == "280K?!" and "*AU75*" in kept["brand"]
+    found = sansale.problems(kept, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True)
+    assert {item["id"] for item in found} == {"empty", "no_score"}
