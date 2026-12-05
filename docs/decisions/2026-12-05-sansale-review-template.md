@@ -18,7 +18,7 @@ yet").
   `none`, `shortName` to the plain brand and `callout` to the first two specs when the page sends none); `problems` does
   not count those empty fields. `art: 'keyboard'` and the outro `cta` are allowed values. The page's review block edits
   `review.fit` and `cta`.
-- **No migration**: the owner confirmed on 2026-12-05 that production has no review video yet, so the
+- **No migration**: counted on production by the owner (read-only, `default_transaction_read_only=on`) at 23:20 on 2026-12-05, Vietnam time: `SELECT count(*) FROM videos WHERE kind = 'sansale-review'` returned 0, so the
   old `fitFor` shape is not stored anywhere that matters. A review made from the first version, if one exists, would be
   refused on its next save for having no `fit`; nothing is converted.
 - **A review video still cannot be rendered from the app**: the endpoint keeps answering 409 `sansale_render_soon` for
