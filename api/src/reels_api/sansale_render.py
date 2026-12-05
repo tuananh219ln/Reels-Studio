@@ -4,8 +4,8 @@ then given its finish by postfx.sh (bloom, vignette, loudness), and kept as the 
 The worker image carries Node, the pinned Remotion packages and the Chrome Remotion needs (api/Dockerfile.worker);
 fonts and sounds are in the repo (remotion/sansale/public), so a render needs no network. The product's photo, when the
 episode names one (`photo`, a stock product id), is copied from the app's own storage into public/ for the render and
-removed after it. `python -m reels_api.sansale_render <folder>` renders the sample episode Mau01 into <folder>/video.mp4; CI
-runs it in the built worker image and keeps the MP4 as an artifact.
+removed after it. `python -m reels_api.sansale_render <folder>` renders a sample episode (Mau01, or the id given as a second
+argument) into <folder>/<id>.mp4; CI runs it in the built worker image and keeps the MP4s as an artifact.
 """
 
 import json
@@ -190,14 +190,15 @@ def save(
             storage.delete(old)
 
 
-def _main(folder: Path) -> None:
-    """CI's check of the built image: the sample episode Mau01 through the same code, as `video.mp4` in `folder`."""
+def _main(folder: Path, sample_id: str = COMPOSITION) -> None:
+    """CI's check of the built image: a sample episode of the template (by id, Mau01 by default) through the same code, as
+    `<id>.mp4` in `folder`."""
     samples = json.loads((template_dir() / "sansale" / "episodes.json").read_text(encoding="utf-8"))
-    sample = next(item for item in samples if item["id"] == COMPOSITION)
+    sample = next(item for item in samples if item["id"] == sample_id)
     folder.mkdir(parents=True, exist_ok=True)
-    out = render_file({"ep": sample}, folder / "video.mp4")
+    out = render_file({"ep": sample}, folder / f"{sample_id}.mp4")
     print(f"ok {out.stat().st_size} bytes")
 
 
 if __name__ == "__main__":
-    _main(Path(sys.argv[1]))
+    _main(Path(sys.argv[1]), *sys.argv[2:3])

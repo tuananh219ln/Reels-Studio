@@ -7,6 +7,7 @@ import {FONT, HF, hk, headVars} from './font';
 import {THEMES, Theme, rgba} from './themes';
 import type {Episode as Ep} from './episodes';
 import {Art} from './Art';
+import {Star, Tick, Caret} from './Glyphs';
 import {Rays, Sparks, Flare, StripeWipe, IrisWipe, chroma} from './Fx';
 import {ReviewVerdict, OutroCta} from './Review';
 import {HookScramble, HookDepth, ProductOrbit, ProductBlueprint, PriceTag, BlindsWipe} from './Variants';
@@ -192,7 +193,7 @@ const TypedTitle: React.FC<{ep: Ep; top: number}> = ({ep, top}) => {
   const n = Math.floor(interpolate(f, [15, 45], [0, len], clamp));
   return (
     <div style={{position: 'absolute', top, width: '100%', textAlign: 'center', fontFamily: HF, fontWeight: 900, fontSize: hk(54), letterSpacing: 3}}>
-      <Marked text={ep.brand} n={n} /><span style={{opacity: f % 10 < 5 ? 1 : 0, color: t.primary}}>▌</span>
+      <Marked text={ep.brand} n={n} /><Caret color={t.primary} on={f % 10 < 5} />
     </div>
   );
 };
@@ -275,7 +276,7 @@ const Digit: React.FC<{target: number; stopAt: number; w: number; h: number}> = 
   );
 };
 
-const SavingsAndStamp: React.FC<{ep: Ep; top: number; xpStart?: number; xpRise?: number}> = ({ep, top, xpStart, xpRise = 6}) => {
+const SavingsAndStamp: React.FC<{ep: Ep; top: number; xpStart?: number; xpRise?: number}> = ({ep, top, xpStart, xpRise = 2}) => {
   const t = useT();
   const f = useCurrentFrame();
   const saved = ep.oldPrice - ep.dealPrice;
@@ -292,11 +293,11 @@ const SavingsAndStamp: React.FC<{ep: Ep; top: number; xpStart?: number; xpRise?:
         </div>
       </div>
       {xp >= 0 && xp < 40 && (
-        <div style={{position: 'absolute', right: 130, top: (xpStart ?? top - 130) - xp * xpRise, fontFamily: HF, fontWeight: 900, fontSize: hk(70), color: t.highlight, opacity: interpolate(xp, [0, 5, 30, 40], [0, 1, 1, 0]), textShadow: `0 0 20px ${t.highlight}`}}>+{Math.round(saved / 1000)}K</div>
+        <div style={{position: 'absolute', right: 130, top: (xpStart ?? top - 70) - xp * xpRise, fontFamily: HF, fontWeight: 900, fontSize: hk(70), color: t.highlight, opacity: interpolate(xp, [0, 5, 30, 40], [0, 1, 1, 0]), textShadow: `0 0 20px ${t.highlight}`}}>+{Math.round(saved / 1000)}K</div>
       )}
       <div style={{position: 'absolute', top: top + 160, width: '100%', display: 'flex', justifyContent: 'center'}}>
         <Pop at={92} from={3}>
-          <div style={{transform: 'rotate(-8deg)', border: `6px solid ${t.highlight}`, color: t.highlight, padding: '12px 36px', borderRadius: 14, fontFamily: HF, fontWeight: 900, fontSize: hk(62), letterSpacing: 6, boxShadow: `0 0 30px ${rgba(t.highlight, 0.6)}, inset 0 0 20px ${rgba(t.highlight, 0.3)}`}}>★ {ep.stamp} ★</div>
+          <div style={{transform: 'rotate(-8deg)', border: `6px solid ${t.highlight}`, color: t.highlight, padding: '12px 36px', borderRadius: 14, fontFamily: HF, fontWeight: 900, fontSize: hk(62), letterSpacing: 6, boxShadow: `0 0 30px ${rgba(t.highlight, 0.6)}, inset 0 0 20px ${rgba(t.highlight, 0.3)}`}}><span style={{display: 'inline-flex', alignItems: 'center', gap: 18}}><Star size={44} color={t.highlight} />{ep.stamp}<Star size={44} color={t.highlight} /></span></div>
         </Pop>
       </div>
     </>
@@ -418,7 +419,7 @@ const Progress: React.FC<{ep: Ep}> = ({ep}) => {
               {on && item && <div style={{width: 96, height: 96, borderRadius: 10, overflow: 'hidden', flexShrink: 0}}><Art kind={item.art} slot={item.slot} accent={c} size={96} /></div>}
               <div>
                 <div style={{fontFamily: FONT, fontWeight: 800, fontSize: on ? 30 : 36, color: on ? '#fff' : 'rgba(255,255,255,0.75)'}}>{on && item ? item.name : s}</div>
-                {on && item && <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(27), color: c}}>{vnd(item.price)} ✓</div>}
+                {on && item && <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(27), color: c}}>{vnd(item.price)}<Tick size={26} color={c} /></div>}
               </div>
               {!on && <div style={{position: 'absolute', right: 22, top: 20, opacity: 0.6}}><LockIcon /></div>}
               {isCur && unlocked && br < 18 && <div style={{position: 'absolute', right: 22 - br * 8, top: 20 - br * 10 + br * br * 1.2, transform: `rotate(${-br * 20}deg)`, opacity: 1 - br / 18}}><LockIcon open /></div>}

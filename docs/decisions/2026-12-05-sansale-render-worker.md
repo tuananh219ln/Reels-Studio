@@ -11,7 +11,7 @@ that [2026-12-04-remotion.md](2026-12-04-remotion.md) said wiring Remotion would
   image has no `npx`), and the template `remotion/sansale` with its fonts and sounds, owned by the app user from the start
   (`COPY --chown`, no `chown -R` layer). A render needs no network. **The build renders nothing**, so deploys stay fast;
   CI renders instead: after the image is built it runs `python -m reels_api.sansale_render` on the sample episode Mau01
-  in a container (a failed render fails the `api-image` job), keeps the MP4 as the artifact `sansale-mau01` for 7 days, and
+  in a container (a failed render fails the `api-image` job) for the samples Mau01 and Mau03 (the price-tag look), keeps the MP4s as the artifact `sansale-samples` for 7 days, and
   writes the image size (and, on a PR, the size of the image `main`'s Dockerfile builds) into the job summary.
 - **A new job kind `sansale_render`** (`sansale_render.py`), queued by `POST /api/videos/{id}/render` for a
   `sansale-buildpc` video (the 409 `sansale_render_soon` stays for `sansale-review`, whose template is not made yet). It
