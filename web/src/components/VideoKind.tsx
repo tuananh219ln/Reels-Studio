@@ -85,6 +85,7 @@ export function PostedPlatforms({
   links,
   states,
   size = 16,
+  hideEmpty = false,
 }: {
   postedOn: VideoRow["posted_on"];
   /** A platform the video is on only as a draft (TikTok's inbox): its icon is outlined with a dashed line and a dot. */
@@ -92,11 +93,14 @@ export function PostedPlatforms({
   /** Each platform's post link: the icon then opens that post in a new tab (its tooltip says so). */
   links?: VideoRow["posted_links"];
   size?: number;
+  /** Says nothing when it is out nowhere: the page already shows that status once, in its header. */
+  hideEmpty?: boolean;
 }) {
   const out = new Set(postedOn);
   const shown = PLATFORMS.filter((platform) => out.has(platform.key));
   // Only where it is out: grey icons for the others read as posted, or as buttons (screen review 2026-11-12).
   if (!shown.length) {
+    if (hideEmpty) return null;
     return (
       <Typography.Text type="secondary" style={{ fontSize: 12 }} data-testid="posted-platforms">
         Chưa đăng

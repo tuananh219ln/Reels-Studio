@@ -108,7 +108,6 @@ export function RenderStatus({
   const job = video.active_job;
   const rendering = job?.kind === "render";
   const elapsed = useElapsed(job?.status === "running" ? job.started_at : null);
-  const seconds = scenes.reduce((sum, scene) => sum + scene.fitted_seconds, 0);
 
   let status;
   if (job) {
@@ -170,8 +169,8 @@ export function RenderStatus({
         style={{ fontSize: 13, display: compact ? "none" : undefined }}
         data-testid="render-bar-summary"
       >
-        {video.scenes.length} cảnh, dài khoảng {Math.round(seconds)} giây,{" "}
-        {video.voice_enabled ? "có giọng đọc" : "không giọng đọc"}
+        {/* The scene count and the length are said once, in the scene list's head. */}
+        {video.voice_enabled ? "Có giọng đọc" : "Không giọng đọc"}
         {video.mp4 ? `, MP4 hiện tại ${formatDecimal(video.mp4.seconds)} giây` : ", chưa có MP4"}
       </Typography.Text>
     </Flex>
@@ -201,7 +200,12 @@ export function RenderButtons({
       {missingPhotos && <GooglePhotosButton video={video} disabled={busy || video.locked} />}
       {missingPhotos && (
         <Space.Compact>
-          <Button icon={<RobotOutlined />} disabled={busy || video.locked} onClick={() => onGenerateImages()}>
+          <Button
+            type="primary"
+            icon={<RobotOutlined />}
+            disabled={busy || video.locked}
+            onClick={() => onGenerateImages()}
+          >
             Tạo ảnh AI cho cảnh thiếu
           </Button>
           <ImageProviderMenu disabled={busy || video.locked} onPick={onGenerateImages} />
@@ -213,7 +217,8 @@ export function RenderButtons({
         </Button>
       )}
       <Button
-        type="primary"
+        // One main button: the photos first, then the render, which steps back once the MP4 is current.
+        type={missingPhotos || (video.mp4 && !video.mp4_outdated) ? "default" : "primary"}
         icon={<VideoCameraOutlined />}
         loading={rendering}
         disabled={!video.can_render || busy}

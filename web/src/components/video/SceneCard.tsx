@@ -760,14 +760,12 @@ function SceneHeader({
 function SceneStatus({ scene }: { scene: SceneData }) {
   const { blocking, warnings } = scene;
   const tone = blocking.length > 0 ? "danger" : warnings.length > 0 ? "warning" : "success";
+  // Said only when something is wrong: a scene with no problem has no tag.
+  if (tone === "success") return null;
   return (
     <span className={`pill pill--${tone}`} data-testid="scene-status">
       <StatusText tone={tone}>
-        {blocking.length > 0
-          ? `${blocking.length} lỗi`
-          : warnings.length > 0
-            ? `${warnings.length} cảnh báo`
-            : "Sẵn sàng"}
+        {blocking.length > 0 ? `${blocking.length} lỗi` : `${warnings.length} cảnh báo`}
       </StatusText>
     </span>
   );

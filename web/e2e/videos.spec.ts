@@ -323,7 +323,7 @@ test("after a render, editing a scene text marks the MP4 outdated", async ({ pag
   await expect(page.getByTestId("scene")).toHaveCount(5, { timeout: 90_000 });
   await uploadPhotos(page);
   const bar = page.getByTestId("render-bar");
-  await expect(bar.getByTestId("render-bar-summary")).toContainText("5 cảnh");
+  await expect(page.getByTestId("scene-count")).toHaveText("Cảnh tiêu đề + 5 cảnh");
   await expect(bar.getByTestId("render-bar-summary")).toContainText("chưa có MP4");
   await page.getByTestId("render-bar").getByRole("button", { name: "Render" }).click();
   // The bar says the render is on its way, wherever the member has scrolled, and when it is done.
@@ -910,12 +910,12 @@ test("video page: the scenes' card heads the list, the topic card sits under the
   await expect(page.getByTestId("video-kind-line")).toContainText("tạo bởi");
   await expect(page.getByTestId("plan-idea-card")).toHaveCount(0);
   // The title scene counts too, and is marked "T"; the others carry their number.
-  await expect(page.getByTestId("scene-count")).toHaveText("Cảnh (6)");
+  await expect(page.getByTestId("scene-count")).toHaveText("Cảnh tiêu đề + 5 cảnh");
   await expect(page.getByTestId("title-scene").locator(".scene-thumb__badge")).toHaveText("T");
   await expect(page.getByTestId("scene").first().locator(".scene-thumb__badge")).toHaveText("1");
   await expect(page.getByTestId("scene").nth(4).locator(".scene-thumb__badge")).toHaveText("5");
   await page.getByRole("button", { name: "Thêm cảnh" }).click();
-  await expect(page.getByTestId("scene-count")).toHaveText("Cảnh (7)");
+  await expect(page.getByTestId("scene-count")).toHaveText("Cảnh tiêu đề + 6 cảnh");
   await page.getByRole("link", { name: "Danh sách video" }).click();
   await expect(page).toHaveURL(/\/videos$/);
 });
@@ -1333,7 +1333,8 @@ test("the render bar counts what blocks the render and jumps to it", async ({ pa
   // No scene has a photo yet: each of the title and the five scenes is blocked.
   const bar = page.getByTestId("render-bar");
   await expect(bar.getByRole("button", { name: /^Còn 6 lỗi cần sửa/ })).toBeVisible();
-  // A closed scene opens to show its reason.
+  // A closed scene opens to show its reason: open them all, then fold them all with the same button.
+  await page.getByRole("button", { name: "Mở tất cả" }).click();
   await page.getByRole("button", { name: "Thu gọn tất cả" }).click();
   await bar.getByRole("button", { name: /^Còn 6 lỗi cần sửa/ }).click();
   await expect(page.getByTestId("title-scene").getByTestId("scene-blocking")).toBeInViewport();
@@ -1368,6 +1369,8 @@ test("scene cards open and close, count words, and crop a photo to 9:16", async 
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("button", { name: "Mở tất cả" }).click();
   await expect(page.getByTestId("scene-toggle").and(page.locator('[aria-expanded="false"]'))).toHaveCount(0);
+  // The same button now folds them.
+  await expect(page.getByRole("button", { name: "Mở tất cả" })).toHaveCount(0);
   await page.getByRole("button", { name: "Thu gọn tất cả" }).click();
   await expect(page.getByTestId("scene-toggle").and(page.locator('[aria-expanded="true"]'))).toHaveCount(0);
   await toggle.click();
