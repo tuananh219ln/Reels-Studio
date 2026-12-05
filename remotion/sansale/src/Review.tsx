@@ -44,7 +44,7 @@ const ScoreRing: React.FC<{score: number; at: number; t: Theme}> = ({score, at, 
       </svg>
       <div style={{position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center'}}>
         <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(110), color: '#fff', lineHeight: 1}}>{(k * score).toFixed(1).replace('.', ',')}</div>
-        <div style={{fontFamily: FONT, fontWeight: 700, fontSize: 28, color: 'rgba(255,255,255,0.6)', letterSpacing: 4}}>/ 10</div>
+        <div style={{fontFamily: FONT, fontWeight: 700, fontSize: 28, color: 'rgba(255,255,255,0.6)', letterSpacing: 4, marginTop: 8}}>/ 10</div>
       </div>
     </div>
   );
