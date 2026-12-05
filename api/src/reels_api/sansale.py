@@ -35,7 +35,7 @@ VARIANTS = {
     "hook": ("slam", "slide", "scramble", "depth"),
     "product": ("tilt", "specs", "orbit", "blueprint"),
     "price": ("slot", "bars", "tag"),
-    "outro": ("teaser", "poll"),
+    "outro": ("teaser", "poll", "cta"),
 }
 TRANSITIONS = ("glitch", "stripes", "iris", "blinds")
 ARTS = ("main", "cpu", "ram", "ssd", "none")  # "none": a part with no drawing yet, a neutral frame with its name

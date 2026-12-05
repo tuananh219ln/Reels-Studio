@@ -65,12 +65,35 @@ def test_every_sample_episode_of_the_template_is_accepted_and_kept_whole():
     """The template's own episodes (remotion/sansale/episodes.json, from its episodes.ts) are the api's source of truth
     for the shape: one the api refuses, or a key it drops, means the template changed and sansale.py did not follow."""
     samples = json.loads(SAMPLES.read_text(encoding="utf-8"))
-    assert len(samples) >= 13
+    assert len(samples) >= 14
     for sample in samples:
-        kept = sansale.check_episode(sample, "sansale-buildpc")
-        lost = set(sample) - set(kept) - {"id"}
+        if sample.get("series") == "review":
+            raw, kind, by_design = review_as_stored(sample), "sansale-review", REVIEW_NOT_STORED
+        else:
+            raw, kind, by_design = sample, "sansale-buildpc", set()
+        kept = sansale.check_episode(raw, kind)
+        lost = set(raw) - set(kept) - {"id"} - by_design
         assert not lost, f"{sample['id']}: sansale.py drops {sorted(lost)}"
         assert kept["variants"] == sample["variants"] and kept["hook"] == sample["hook"]
+
+
+# A review stored by the api has no part (slot, art, owned, next, poll) and keeps `cta` and `fitFor` inside `review`; the
+# template reads `series`, `review.fit` and a top-level `cta`. The worker maps one to the other (a later PR).
+REVIEW_NOT_STORED = {"slot", "art", "shortName", "callout", "owned", "next", "poll", "dims"}
+
+
+def review_as_stored(sample: dict) -> dict:
+    review = {key: value for key, value in sample["review"].items() if key != "fit"}
+    review |= {"fitFor": sample["review"]["fit"], "cta": sample["cta"]}
+    return {key: value for key, value in sample.items() if key not in ("series", "cta")} | {"review": review}
+
+
+def test_the_review_sample_has_the_review_shape_and_the_cta_look():
+    samples = {item["id"]: item for item in json.loads(SAMPLES.read_text(encoding="utf-8"))}
+    sample = samples["Review-AulaAU75"]
+    assert sample["series"] == "review" and sample["art"] == "keyboard" and sample["variants"]["outro"] == "cta"
+    kept = sansale.check_episode(review_as_stored(sample), "sansale-review")
+    assert kept["review"]["fitFor"] == sample["review"]["fit"] and kept["review"]["cta"] == sample["cta"]
 
 
 def test_the_samples_file_is_what_episodes_ts_exports():

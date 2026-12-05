@@ -70,6 +70,51 @@ export const Art: React.FC<{kind: ArtKind; accent: string; size: number; slot?: 
       </svg>
     );
   }
+  if (kind === 'keyboard') {
+    // Bàn phím 75% (16 đơn vị ngang, 6 hàng) + núm xoay. Vẽ chung chung, không logo.
+    const U = 21;
+    const rows: number[][] = [
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1],
+      [1.5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5, 1],
+      [1.75, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.25, 1],
+      [2.25, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.75, 1, 1],
+      [1.25, 1.25, 1.25, 6.25, 1, 1, 1, 1, 1, 1],
+    ];
+    const keys: React.ReactNode[] = [];
+    rows.forEach((row, r) => {
+      let x = 0;
+      row.forEach((w, i) => {
+        const isAccent = (r === 0 && i === 0) || (r === 3 && w === 2.25) || (r === 5 && w === 6.25);
+        const isArrow = (r === 4 && i === 12) || (r === 5 && i >= 7);
+        const top = isAccent ? accent : isArrow ? '#4a4f5a' : '#363a44';
+        const kx = 12 + x * U, ky = 12 + r * U;
+        keys.push(
+          <g key={`${r}-${i}`}>
+            <rect x={kx + 1} y={ky + 3} width={w * U - 3} height={U - 3} rx={3} fill="#15171b" />
+            <rect x={kx + 1} y={ky + 1} width={w * U - 3} height={U - 4} rx={3} fill={top} />
+            <rect x={kx + 3} y={ky + 2} width={w * U - 7} height={U - 9} rx={2} fill="rgba(255,255,255,0.06)" />
+          </g>,
+        );
+        x += w;
+      });
+    });
+    return (
+      <svg {...common}>
+        <defs>
+          <linearGradient id="kbglow" x1="0" x2="1"><stop offset="0" stopColor={accent} /><stop offset="0.5" stopColor="#ffffff" stopOpacity="0.6" /><stop offset="1" stopColor={accent} /></linearGradient>
+        </defs>
+        <rect x={0} y={0} width={400} height={400} fill="#0c0d10" />
+        <g transform="translate(200 205) rotate(-9) translate(-183 -78)">
+          <rect x={-4} y={150} width={374} height={10} rx={5} fill="url(#kbglow)" opacity={0.55} style={{filter: 'blur(6px)'}} />
+          <rect x={0} y={0} width={366} height={152} rx={12} fill="#1e2026" stroke="#2f333b" strokeWidth={3} />
+          {keys}
+          <circle cx={12 + 15 * U - 2 + 10} cy={12 + U / 2} r={9} fill="#5a606b" stroke={accent} strokeWidth={2} />
+          <circle cx={12 + 15 * U - 2 + 10} cy={12 + U / 2} r={4} fill="#2a2d34" />
+        </g>
+      </svg>
+    );
+  }
   // ssd
   return (
     <svg {...common}>
