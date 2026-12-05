@@ -208,6 +208,12 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint && npm run format:check
+      # The api checks its episode data against remotion/sansale/episodes.json (api/tests/test_sansale.py), which must be
+      # what the template's episodes.ts exports: a template change without the new JSON fails here.
+      - name: Sansale sample episodes are up to date
+        run: |
+          node --experimental-strip-types --no-warnings ../remotion/sansale/export-episodes.ts > ../remotion/sansale/episodes.json
+          git diff --exit-code -- ../remotion/sansale/episodes.json
       - name: Cloudflare build
         env:
           API_URL: https://api.invalid

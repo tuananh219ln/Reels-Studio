@@ -26,9 +26,9 @@ The owner's answers on 2026-12-05 settled the three points where the spec met ea
 - **One source for the episode's shape: the template.** `remotion/sansale/episodes.json` is what `episodes.ts` exports
   (`export-episodes.ts`, Node 22.6+). `test_sansale.py` checks every sample against `sansale.check_episode` and that no key is
   dropped, so a change to the template's `Episode` type the api does not follow fails the test. Where Node can read
-  TypeScript, a second test also checks the JSON is still what `episodes.ts` exports. The api CI job has no Node setup, so
-  there only the first test runs; adding `actions/setup-node` to that job would make the second one run too (a `.github`
-  change, left to the owner).
+  TypeScript, a second test also checks the JSON is still what `episodes.ts` exports. The api CI job has no Node, so there only the first
+  test runs; the "web" job (Node 22) has a step that runs `export-episodes.ts` and `git diff --exit-code` on the JSON, so a
+  template change without the new JSON fails CI (the owner agreed to this `.github` change, 2026-12-05).
 - **The fingerprint covers the theme and every variant** (and the `fx`), so changing the template needs a new render. The post's
   title and the time a price was typed do not.
 - **`POST /api/videos` with a `kind`** makes the video from `episode` alone: `has_script` stays false, there are no scenes, no job
