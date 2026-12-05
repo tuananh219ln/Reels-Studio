@@ -96,11 +96,12 @@ def render_file(props: dict, out: Path, photo: Path | None = None) -> Path:
     raw = out.with_name("raw.mp4")
     props_file = out.with_name("props.json")
     props_file.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
-    npx = shutil.which("npx") or "npx"
+    # The image has no npx (only npm is linked): the CLI is run from the package's own bin.
+    cli = root / "node_modules" / ".bin" / "remotion"
+    command = [str(cli)] if cli.exists() else [shutil.which("npx") or "npx", "remotion"]
     _run(
         [
-            npx,
-            "remotion",
+            *command,
             "render",
             "sansale/src/index.ts",
             COMPOSITION,

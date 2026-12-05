@@ -53,7 +53,7 @@ RUN python -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1
 # "Săn Sale" videos: the pinned Remotion packages (remotion/package-lock.json), the Chrome Headless Shell Remotion renders
 # with, and the template with its fonts and sounds (remotion/sansale), so a render needs no network.
 COPY remotion/package.json remotion/package-lock.json remotion/
-RUN cd remotion && npm ci --no-fund --no-audit && npx remotion browser ensure && chmod -R a+rX /app/remotion
+RUN cd remotion && npm ci --no-fund --no-audit && node_modules/.bin/remotion browser ensure && chmod -R a+rX /app/remotion
 COPY remotion/sansale remotion/sansale
 ENV REMOTION_DIR=/app/remotion
 
