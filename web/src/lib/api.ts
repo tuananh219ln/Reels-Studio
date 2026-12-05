@@ -691,6 +691,39 @@ export type UploadText = {
   y?: number;
 };
 
+export type VideoKind = "chia-canh" | "sansale-buildpc" | "sansale-review";
+
+/** The template's episode (remotion/sansale/src/episodes.ts), as the api keeps it (api sansale.check_episode). */
+export type SansaleEpisode = {
+  tap?: number;
+  theme: string;
+  variants: { hook: string; product: string; price: string; outro: string };
+  fx?: { transition: string; rays?: boolean; sparks?: boolean; flare?: boolean; chroma?: boolean };
+  slot?: string;
+  shortName?: string;
+  hook: string[];
+  brand: string;
+  stamp: string;
+  specs: string[];
+  oldPrice: number;
+  dealPrice: number;
+  captions: string[];
+  review?: { pros: string[]; cons: string[]; fitFor: string[]; score: number; cta: string[] };
+  priced_at?: string;
+};
+
+/** One thing wrong with a "Săn Sale" episode: `field` is the id of the input to fix. */
+export type SansaleProblem = { id: string; field: string; message: string };
+
+export type SansaleState = {
+  episode: SansaleEpisode;
+  post_title: string;
+  /** The data changed after the last render (or there is no render yet). */
+  outdated: boolean;
+  rendered: boolean;
+  problems: SansaleProblem[];
+};
+
 export type VideoDetail = VideoRow & {
   /** The day its media is deleted, only in the 3 days before (and only while the cleanup is on); else null. */
   media_due_at: string | null;
@@ -719,6 +752,10 @@ export type VideoDetail = VideoRow & {
     /** The scenes that show the product's photo: the other scenes are graphics and need none. */
     photo_scene_ids: number[];
   } | null;
+  /** "chia-canh" is a video made of scenes; the "sansale-*" kinds are made from one episode of the Remotion template. */
+  kind: VideoKind;
+  /** A "Săn Sale" video's episode and what is wrong with it (api videos.sansale_state); null for a video of scenes. */
+  sansale: SansaleState | null;
   /** "Tự viết": a member wrote the script; no AI wrote it or reviewed its safety. */
   hand_written: boolean;
   /** Where a "Tự viết" script came from (the imported file's name, a source video's link); "" when unsaid. */

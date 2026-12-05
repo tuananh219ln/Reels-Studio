@@ -7,6 +7,7 @@ import CompetitorSource from "@/components/video/CompetitorSource";
 import { COLORS } from "@/app/theme";
 import { useMe } from "@/components/MeContext";
 import VideoNameEditor from "@/components/VideoNameEditor";
+import SansaleReview from "@/components/video/SansaleReview";
 import { EditorContext } from "@/components/video/AutoSaveField";
 import MoveGroupDrawer from "@/components/video/MoveGroupDrawer";
 import PresenceAvatars, { editorNames } from "@/components/video/PresenceAvatars";
@@ -565,6 +566,11 @@ export default function VideoPage() {
         <Spin size="large" />
       </Flex>
     );
+  }
+
+  // A "Săn Sale" video has no scenes: its own compact page (no hook below this line runs for it).
+  if (video.kind !== "chia-canh" && video.sansale) {
+    return <SansaleReview video={video} onChange={receive} />;
   }
 
   const viewing = editing === false;

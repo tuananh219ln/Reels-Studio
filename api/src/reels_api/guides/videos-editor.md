@@ -3,6 +3,14 @@
 
 Trang một video (`/videos/<số>`) tự cập nhật khi có job chạy và khi đồng đội sửa cùng lúc.
 
+## Video kiểu “Săn Sale” (Build PC hoặc Review đơn)
+Video tạo từ một **tập** (không chia cảnh) có trang gọn riêng, không có danh sách cảnh:
+- **Một nút cam theo bước.** Hiện là **Render · Sắp có**: khuôn video chưa nối vào máy render nên chưa tạo được MP4. Các ô vẫn sửa và lưu được.
+- **Tự lưu nháp:** sửa xong khoảng nửa giây thì app lưu, góc trái ghi **Đang lưu…** rồi **Đã lưu**. Ô còn trống hoặc giá deal chưa thấp hơn giá tham khảo vẫn được lưu, nhưng khối **Cần xem lại** sẽ nhắc.
+- **Cần xem lại:** mỗi dòng nói rõ lỗi gì (giá quá 24 giờ, hook hoặc thông số quá dài, thiếu tiêu đề khi đăng, thiếu link affiliate…). Bấm vào dòng để nhảy tới đúng ô cần sửa.
+- **Mẫu đang dùng:** bấm **Đổi mẫu** để chọn một trong 10 mẫu (bộ màu và kiểu chuyển động). Khung xem trước là ảnh tĩnh của mẫu, ghi **Chưa render** cho tới khi có MP4.
+- **Tiêu đề khi đăng** khác với **Tên nội bộ** ở đầu trang: tên nội bộ chỉ để bạn tìm video trong danh sách.
+
 ## Video “Săn Sale Build PC”: Dựng cảnh
 Video tạo bằng **Tạo tập Build PC** có nút **Dựng cảnh** ở đầu trang. Trước khi bấm:
 - Chỉ ba cảnh **sản phẩm**, **tính năng** và **hợp với** cần ảnh; các cảnh còn lại (giá, bảng linh kiện, tiến độ…) là đồ họa thuần, không cần tìm ảnh. Thanh trạng thái “Ảnh” và nút “Lấy ảnh Google” chỉ tính ba cảnh đó.
