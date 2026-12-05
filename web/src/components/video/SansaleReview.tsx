@@ -151,10 +151,15 @@ export default function SansaleReview({
     setEpisode((current) => ({ ...current, review: { ...current.review!, ...patch } }));
     queue({ review: patch });
   }
-  function editReviewList(key: "pros" | "cons" | "cta", index: number, value: string) {
+  function editReviewList(key: "pros" | "cons", index: number, value: string) {
     const list = [...episode.review![key]];
     list[index] = value;
     editReview({ [key]: list });
+  }
+  function editCta(index: number, value: string) {
+    const list = [...(episode.cta ?? [])];
+    list[index] = value;
+    edit({ cta: list });
   }
 
   const problems = state.problems;
@@ -580,8 +585,8 @@ export default function SansaleReview({
                     maxCount={3}
                     open={false}
                     tokenSeparators={[","]}
-                    value={episode.review.fitFor}
-                    onChange={(value: string[]) => editReview({ fitFor: value })}
+                    value={episode.review.fit}
+                    onChange={(value: string[]) => editReview({ fit: value })}
                     style={{ width: "100%", minHeight: 44 }}
                   />
                 </Field>
@@ -598,12 +603,12 @@ export default function SansaleReview({
                 </Field>
               </Flex>
               <Flex wrap gap={8}>
-                {episode.review.cta.map((line, index) => (
+                {(episode.cta ?? []).map((line, index) => (
                   <Field key={index} id={`sansale-cta-${index + 1}`} label={`Phần kết ${index + 1}`}>
                     <Input
                       id={`sansale-cta-${index + 1}`}
                       value={line}
-                      onChange={(event) => editReviewList("cta", index, event.target.value)}
+                      onChange={(event) => editCta(index, event.target.value)}
                       style={TOUCH}
                     />
                   </Field>

@@ -11,12 +11,18 @@ yet").
   the review scene and `cta` outro in `Episode.tsx`, the review header in `Variants.tsx`, the Review parts of `SPEC.md`.
   Everything else in the repo is newer than v6 and was not overwritten; the repo's `Art` (with `slot` and `photo`) is kept
   and only gains the `keyboard` drawing.
-- **The template's shape and the api's differ, on purpose for now.** The template reads `series: 'review'`, `review.fit`
-  and a top-level `cta`; the api stores a review with `review.fitFor` and `review.cta`, and no part (`tap`, `slot`, `art`,
-  `owned`, `next`, `poll`). `test_sansale.py` maps one to the other (`review_as_stored`) to check the sample is accepted and
-  nothing but the part is lost. The outro `cta` is now an allowed look (`sansale.VARIANTS`).
+- **The api stores a review in the template's own shape** (a change from the first version of `sansale-review`, which kept
+  `review.fitFor` and `review.cta`): `review.fit`, a top-level `cta` and `series: 'review'`, so `episodes.json` is checked
+  as it is, like Build PC, with no mapping in the tests. A review has no part of a series, so `sansale.check_episode`
+  fixes what the template reads for one (`tap` 0, `slot` '', `owned` [], `next` '', `poll` ['', '']; `art` defaults to
+  `none`, `shortName` to the plain brand and `callout` to the first two specs when the page sends none); `problems` does
+  not count those empty fields. `art: 'keyboard'` and the outro `cta` are allowed values. The page's review block edits
+  `review.fit` and `cta`.
+- **No migration**: the owner confirmed on 2026-12-05 that production has no review video yet, so the
+  old `fitFor` shape is not stored anywhere that matters. A review made from the first version, if one exists, would be
+  refused on its next save for having no `fit`; nothing is converted.
 - **A review video still cannot be rendered from the app**: the endpoint keeps answering 409 `sansale_render_soon` for
-  `sansale-review`. Turning a stored review into the template's props (the mapping above, `shortName`, `callout`, `art`)
-  is its own step, after a person has watched the sample.
+  `sansale-review`. Turning a stored review into the template's props (`id`, and a photo file for the picture)
+  is its own PR, after a person has watched the sample. The template's props are now exactly what is stored (plus `id`).
 - **CI renders the sample**: the `api-image` job's render step now also renders `Review-AulaAU75` and keeps the MP4 in the
   `sansale-samples` artifact. Per [AGENTS.md](../../AGENTS.md) a person watches it before this is done.

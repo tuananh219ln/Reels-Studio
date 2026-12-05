@@ -38,10 +38,10 @@ REVIEW = {k: v for k, v in BUILD.items() if k not in SERIES} | {
     "review": {
         "pros": ["Chạy mát"],
         "cons": ["Hơi ồn"],
-        "fitFor": ["Game", "Đồ hoạ"],
+        "fit": ["Game", "Đồ hoạ"],
         "score": 8.5,
-        "cta": ["Link ở bình luận", "Theo dõi nhé"],
-    }
+    },
+    "cta": ["Link ở bình luận", "Theo dõi nhé"],
 }
 
 
@@ -67,33 +67,37 @@ def test_every_sample_episode_of_the_template_is_accepted_and_kept_whole():
     samples = json.loads(SAMPLES.read_text(encoding="utf-8"))
     assert len(samples) >= 14
     for sample in samples:
-        if sample.get("series") == "review":
-            raw, kind, by_design = review_as_stored(sample), "sansale-review", REVIEW_NOT_STORED
-        else:
-            raw, kind, by_design = sample, "sansale-buildpc", set()
-        kept = sansale.check_episode(raw, kind)
-        lost = set(raw) - set(kept) - {"id"} - by_design
+        kept = sansale.check_episode(
+            sample, "sansale-review" if sample.get("series") == "review" else "sansale-buildpc"
+        )
+        lost = set(sample) - set(kept) - {"id"}
         assert not lost, f"{sample['id']}: sansale.py drops {sorted(lost)}"
         assert kept["variants"] == sample["variants"] and kept["hook"] == sample["hook"]
 
 
-# A review stored by the api has no part (tap, slot, art, owned, next, poll) and keeps `cta` and `fitFor` inside `review`; the
-# template reads `series`, `review.fit` and a top-level `cta`. The worker maps one to the other (a later PR).
-REVIEW_NOT_STORED = {"tap", "slot", "art", "shortName", "callout", "owned", "next", "poll", "dims"}
-
-
-def review_as_stored(sample: dict) -> dict:
-    review = {key: value for key, value in sample["review"].items() if key != "fit"}
-    review |= {"fitFor": sample["review"]["fit"], "cta": sample["cta"]}
-    return {key: value for key, value in sample.items() if key not in ("series", "cta")} | {"review": review}
-
-
-def test_the_review_sample_has_the_review_shape_and_the_cta_look():
+def test_the_review_sample_is_kept_whole_with_the_template_shape():
     samples = {item["id"]: item for item in json.loads(SAMPLES.read_text(encoding="utf-8"))}
     sample = samples["Review-AulaAU75"]
     assert sample["series"] == "review" and sample["art"] == "keyboard" and sample["variants"]["outro"] == "cta"
-    kept = sansale.check_episode(review_as_stored(sample), "sansale-review")
-    assert kept["review"]["fitFor"] == sample["review"]["fit"] and kept["review"]["cta"] == sample["cta"]
+    kept = sansale.check_episode(sample, "sansale-review")
+    for key in ("series", "art", "review", "cta", "callout", "shortName"):
+        assert kept[key] == sample[key], key
+
+
+def test_a_review_without_part_fields_gets_the_templates_fixed_ones_and_no_empty_problem():
+    kept = sansale.check_episode(REVIEW, "sansale-review")
+    assert (kept["series"], kept["tap"], kept["slot"], kept["art"], kept["next"], kept["poll"]) == (
+        "review",
+        0,
+        "",
+        "none",
+        "",
+        ["", ""],
+    )
+    assert kept["cta"] == REVIEW["cta"] and kept["review"]["fit"] == ["Game", "Đồ hoạ"]
+    assert "fitFor" not in kept["review"]
+    found = sansale.problems(kept, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True)
+    assert "empty" not in {item["id"] for item in found}
 
 
 def test_the_samples_file_is_what_episodes_ts_exports():
@@ -120,10 +124,8 @@ def test_the_samples_file_is_what_episodes_ts_exports():
     )
 
 
-def test_a_review_has_no_series_fields_and_a_checked_review_block():
-    episode = sansale.check_episode(REVIEW, "sansale-review")
-    assert "tap" not in episode and "slot" not in episode
-    assert episode["review"]["score"] == 8.5
+def test_a_review_has_a_checked_review_block():
+    assert sansale.check_episode(REVIEW, "sansale-review")["review"]["score"] == 8.5
 
 
 def test_other_kinds_have_no_sansale_data():
