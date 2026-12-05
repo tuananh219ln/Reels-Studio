@@ -21,11 +21,26 @@ The owner's answers on 2026-12-05 settled the three points where the spec met ea
   `postfx.sh` (fonts are files in `remotion/sansale/public/fonts`, no network). That PR reverses the "wiring is a separate
   decision" of [2026-12-04-remotion.md](2026-12-04-remotion.md) and gets its own decision file.
 
-## Done in this slice
+## Slice 2: making and editing
 
-- Migration 0161, the two columns, `sansale.py` with its tests, and `kind` and `sansale` in the video's payload.
+- **One source for the episode's shape: the template.** `remotion/sansale/episodes.json` is what `episodes.ts` exports
+  (`export-episodes.ts`, Node 22.6+). `test_sansale.py` checks every sample against `sansale.check_episode` and that no key is
+  dropped, so a change to the template's `Episode` type the api does not follow fails the test. Where Node can read
+  TypeScript, a second test also checks the JSON is still what `episodes.ts` exports. The api CI job has no Node setup, so
+  there only the first test runs; adding `actions/setup-node` to that job would make the second one run too (a `.github`
+  change, left to the owner).
+- **The fingerprint covers the theme and every variant** (and the `fx`), so changing the template needs a new render. The post's
+  title and the time a price was typed do not.
+- **`POST /api/videos` with a `kind`** makes the video from `episode` alone: `has_script` stays false, there are no scenes, no job
+  and no script. Nothing pretends to have a scene: `can_render` is false (it needs `has_script`), and `POST …/render` on such a
+  video is 409 `sansale_render_soon` until the worker is wired. The post's title is `videos.sansale["post_title"]` (`title_of`).
+- **`PATCH /api/sansale/{id}`** changes part of the episode (`sansale.merged`: a key replaces, `variants`, `callout`, `review` and
+  `fx` merge field by field) and/or the post title, and returns the video, whose `sansale.problems` is the fresh list (the
+  warning box). The episode is saved as a *draft*: empty texts and a deal price not under the reference price are kept
+  while typing and named in `problems` (`empty`, `price_order`); a wrong colour set, a wrong number of lines or a price that is
+  not a number is refused (422). A price change sets `priced_at`; "giá đã quá 24 giờ" counts from it.
 
 ## Not done yet
 
-- Making a video of these kinds (`POST /api/videos` with a kind and an episode, and "Tạo tập n" on the Cấu hình page),
-  the compact review page, the editing endpoint, the voice and music block, the render job.
+- The page (compact review, "Tạo tập n" on the Cấu hình page), the voice and music block, the guide in the app, and the
+  render job. The "Render" and "Đăng bài" buttons for these videos depend on the worker's MP4.

@@ -65,12 +65,12 @@ def _price(value, what: str) -> int:
     return value
 
 
-def _list(value, what: str, count: int | tuple[int, int], longest: int) -> list[str]:
+def _list(value, what: str, count: int | tuple[int, int], longest: int, *, empty: bool = False) -> list[str]:
     low, high = (count, count) if isinstance(count, int) else count
     if not isinstance(value, list) or not low <= len(value) <= high:
         wanted = f"đúng {low}" if low == high else f"từ {low} đến {high}"
         raise invalid(f"{what[0].upper() + what[1:]} cần {wanted} dòng")
-    return [_text(item, what, longest) for item in value]
+    return [_text(item, what, longest, empty=empty) for item in value]
 
 
 def _choice(value, options: tuple[str, ...], what: str) -> str:
@@ -79,9 +79,11 @@ def _choice(value, options: tuple[str, ...], what: str) -> str:
     return value
 
 
-def check_episode(raw, kind: str) -> dict:
+def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
     """The episode as the template takes it, from what the page sent; an `invalid_sansale` error says what to fix. A
-    key the template does not know is dropped, so what is stored is only what the render reads."""
+    key the template does not know is dropped, so what is stored is only what the render reads. A `draft` (what the page
+    saves as it is typed) may hold empty texts and a deal price not under the reference price: `problems` lists them, so
+    nothing is lost while typing and nothing empty is rendered."""
     if kind not in SANSALE_KINDS:
         raise invalid("Kiểu video này không có dữ liệu sansale")
     if not isinstance(raw, dict):
@@ -91,13 +93,13 @@ def check_episode(raw, kind: str) -> dict:
         "tap": raw.get("tap"),
         "theme": _choice(raw.get("theme"), THEMES, "bộ màu"),
         "variants": {name: _choice(variants.get(name), options, f"kiểu {name}") for name, options in VARIANTS.items()},
-        "hook": _list(raw.get("hook"), "hook", 3, 40),
-        "brand": _text(raw.get("brand"), "tên hiển thị", 60),
-        "stamp": _text(raw.get("stamp"), "chữ trên tem", 20),
-        "specs": _list(raw.get("specs"), "thông số", 3, 40),
+        "hook": _list(raw.get("hook"), "hook", 3, 40, empty=draft),
+        "brand": _text(raw.get("brand"), "tên hiển thị", 60, empty=draft),
+        "stamp": _text(raw.get("stamp"), "chữ trên tem", 20, empty=draft),
+        "specs": _list(raw.get("specs"), "thông số", 3, 40, empty=draft),
         "oldPrice": _price(raw.get("oldPrice"), "giá tham khảo"),
         "dealPrice": _price(raw.get("dealPrice"), "giá deal"),
-        "captions": _list(raw.get("captions"), "phụ đề", 4, 160),
+        "captions": _list(raw.get("captions"), "phụ đề", 4, 160, empty=draft),
     }
     tap = raw.get("tap")
     if kind == "sansale-buildpc":
@@ -106,24 +108,33 @@ def check_episode(raw, kind: str) -> dict:
         episode["tap"] = tap
         episode["slot"] = _choice(raw.get("slot"), SLOTS, "ô linh kiện")
         episode["art"] = _choice(raw.get("art", "main"), ARTS, "ảnh minh hoạ")
-        episode["shortName"] = _text(raw.get("shortName"), "tên ngắn", 24)
-        episode["owned"] = _owned(raw.get("owned"))
+        episode["shortName"] = _text(raw.get("shortName"), "tên ngắn", 24, empty=draft)
+        callout = raw.get("callout") if isinstance(raw.get("callout"), dict) else {}
+        episode["callout"] = {
+            "label": _text(callout.get("label"), "nhãn chỉ vào sản phẩm", 24, empty=draft),
+            "sub": _text(callout.get("sub"), "dòng phụ của nhãn", 40, empty=draft),
+        }
+        episode["next"] = _text(raw.get("next"), "món của tập sau", 16, empty=draft)
+        episode["poll"] = _list(raw.get("poll"), "lựa chọn bình chọn", 2, 16, empty=draft)
+        if raw.get("dims") is not None:
+            episode["dims"] = _list(raw.get("dims"), "kích thước", 2, 16, empty=draft)
+        episode["owned"] = _owned(raw.get("owned"), draft)
     else:
         episode.pop("tap")
-        episode["review"] = _review(raw.get("review"))
+        episode["review"] = _review(raw.get("review"), draft)
     fx = raw.get("fx")
     if isinstance(fx, dict):
         episode["fx"] = {"transition": _choice(fx.get("transition"), TRANSITIONS, "kiểu chuyển cảnh")} | {
             key: bool(fx.get(key)) for key in ("rays", "sparks", "flare", "chroma") if key in fx
         }
-    if episode["dealPrice"] >= episode["oldPrice"]:
+    if episode["dealPrice"] >= episode["oldPrice"] and not draft:
         raise invalid("Giá deal phải thấp hơn giá tham khảo")
     if raw.get("priced_at"):
         episode["priced_at"] = _moment(raw["priced_at"])
     return episode
 
 
-def _owned(raw) -> list[dict]:
+def _owned(raw, draft: bool = False) -> list[dict]:
     if raw is None:
         return []
     if not isinstance(raw, list) or len(raw) > 7:
@@ -131,7 +142,7 @@ def _owned(raw) -> list[dict]:
     return [
         {
             "slot": _choice(item.get("slot") if isinstance(item, dict) else None, SLOTS, "ô linh kiện"),
-            "name": _text(item.get("name"), "tên món đã săn", 24),
+            "name": _text(item.get("name"), "tên món đã săn", 24, empty=draft),
             "price": _price(item.get("price"), "giá món đã săn"),
             "saved": max(0, int(item.get("saved") or 0)),
             "art": _choice(item.get("art", "main"), ARTS, "ảnh minh hoạ"),
@@ -140,18 +151,18 @@ def _owned(raw) -> list[dict]:
     ]
 
 
-def _review(raw) -> dict:
+def _review(raw, draft: bool = False) -> dict:
     if not isinstance(raw, dict):
         raise invalid("Hãy nhập phần đánh giá")
     score = raw.get("score")
     if isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 10 or (score * 2) % 1:
         raise invalid("Điểm phải từ 0 đến 10, bước 0,5")
     return {
-        "pros": _list(raw.get("pros"), "ưu điểm", (1, 3), SPEC_MAX),
-        "cons": _list(raw.get("cons"), "nhược điểm", (1, 2), SPEC_MAX),
-        "fitFor": _list(raw.get("fitFor"), "nhãn hợp với", (2, 3), 20),
+        "pros": _list(raw.get("pros"), "ưu điểm", (1, 3), SPEC_MAX, empty=draft),
+        "cons": _list(raw.get("cons"), "nhược điểm", (1, 2), SPEC_MAX, empty=draft),
+        "fitFor": _list(raw.get("fitFor"), "nhãn hợp với", (2, 3), 20, empty=draft),
         "score": score,
-        "cta": _list(raw.get("cta"), "phần kết", 2, 40),
+        "cta": _list(raw.get("cta"), "phần kết", 2, 40, empty=draft),
     }
 
 
@@ -164,8 +175,8 @@ def _moment(value) -> str:
 
 
 # What the render reads, so a fix to a field the render ignores (the stamp time) never asks for a new render.
-RENDER_FIELDS = ("tap", "theme", "variants", "fx", "slot", "art", "hook", "brand", "shortName", "specs", "oldPrice")
-RENDER_FIELDS += ("dealPrice", "stamp", "owned", "captions", "review", "voice")
+RENDER_FIELDS = ("tap", "theme", "variants", "fx", "slot", "art", "hook", "brand", "shortName", "callout", "specs")
+RENDER_FIELDS += ("dims", "oldPrice", "dealPrice", "stamp", "owned", "next", "poll", "captions", "review", "voice")
 
 
 def signature(episode: dict, kind: str) -> str:
@@ -190,6 +201,17 @@ _STARRED = re.compile(r"\*([^*]*)\*")
 def plain_brand(brand: str) -> str:
     """The brand without its `*…*` colour marks, for a title or a name."""
     return _STARRED.sub(r"\1", brand)
+
+
+def _filled(value) -> bool:
+    """No text anywhere in the episode is empty."""
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, list):
+        return all(_filled(item) for item in value)
+    if isinstance(value, dict):
+        return all(_filled(item) for item in value.values())
+    return True
 
 
 def problems(
@@ -230,8 +252,24 @@ def problems(
         for number, item in enumerate(items, start=1):
             if len(item) > SPEC_MAX:
                 add("spec_long", f"{field}-{number}", f"{name} {number} dài {len(item)} ký tự, nên ≤ {SPEC_MAX}.")
+    if episode["dealPrice"] >= episode["oldPrice"]:
+        add("price_order", "sansale-price", "Giá deal phải thấp hơn giá tham khảo.")
+    if not _filled(episode):
+        add("empty", "sansale-brand", "Còn ô trống trong dữ liệu tập, hãy điền đủ trước khi render.")
     if not post_title.strip():
         add("no_title", "sansale-post-title", "Chưa có tiêu đề khi đăng.")
     if not has_affiliate:
         add("no_affiliate", "sansale-affiliate", "Chưa gắn link affiliate.")
     return found
+
+
+def merged(old: dict, patch: dict) -> dict:
+    """The episode with a partial change put in: a key of the patch replaces the old one, except the objects the page
+    edits one field at a time (`variants`, `callout`, `review`, `fx`), which keep the fields the patch leaves out."""
+    new = dict(old)
+    for key, value in patch.items():
+        if isinstance(value, dict) and isinstance(old.get(key), dict):
+            new[key] = {**old[key], **value}
+        else:
+            new[key] = value
+    return new

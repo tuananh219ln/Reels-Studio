@@ -6,7 +6,7 @@ import re
 import secrets
 import unicodedata
 from dataclasses import asdict
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -1761,6 +1761,8 @@ def script_at(db: DbSession, video: Video) -> str | None:
 
 
 def title_of(video: Video, title: Scene | None) -> str:
+    if video.kind in sansale.SANSALE_KINDS:  # no title scene: the title is the one typed for the post
+        return plain_title((video.sansale or {}).get("post_title") or "")
     if title is None and video.mode == "upload":  # a finished MP4 has no title scene: its name is the title
         return plain_title(video.name or "")
     return plain_title(title.text) if title is not None and title.text.strip() else ""
@@ -1895,17 +1897,27 @@ def buildpc_state(video: Video) -> dict | None:
     }
 
 
-def sansale_state(video: Video) -> dict | None:
-    """What the page shows of a "Săn Sale" video: its episode and whether the data changed since the last render; None
-    for a video made of scenes."""
+def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
+    """What the page shows of a "Săn Sale" video: its episode, the problems with it (named, each with the input to fix)
+    and whether the data changed since the last render; None for a video made of scenes."""
     if video.kind not in sansale.SANSALE_KINDS or not video.sansale:
         return None
     episode = video.sansale["episode"]
     rendered = video.sansale.get("rendered")
+    post_title = video.sansale.get("post_title") or ""
     return {
         "episode": episode,
+        "post_title": post_title,
         "outdated": sansale.is_outdated(episode, video.kind, rendered),
         "rendered": rendered is not None,
+        "problems": sansale.problems(
+            episode,
+            video.kind,
+            now=datetime.now(UTC),
+            rendered=rendered,
+            post_title=post_title,
+            has_affiliate=has_affiliate,
+        ),
     }
 
 
@@ -1934,7 +1946,9 @@ def video_payload(db: DbSession, video: Video) -> dict:
         "hand_written": video.hand_written,
         "buildpc": buildpc_state(video),
         "kind": video.kind,
-        "sansale": sansale_state(video),
+        "sansale": sansale_state(video, bool(affiliate.products_of(db, video.id)))
+        if video.kind in sansale.SANSALE_KINDS
+        else None,
         # Where a "Tự viết" script came from (the imported file's name, a source video's link); "" when unsaid.
         "source_note": video.source_note,
         "title_options": video.title_options,
