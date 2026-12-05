@@ -40,3 +40,34 @@ test("the next part has its frame, and Tạo tập is locked with its reason unt
   await page.getByRole("button", { name: "Để tự chọn" }).click();
   await expect(page.getByTestId("buildpc-look")).toContainText("Tự chọn, khác tập trước");
 });
+
+test("Đã chi and Tiết kiệm count only the parts whose episode was made, not the product chosen for the next one", async ({
+  page,
+}) => {
+  await loginAsSeed(page);
+  await newConfig(page);
+  // The first part has its episode; the second only has a product chosen in "Món tiếp theo".
+  await page.route(/\/api\/buildpc-configs\/\d+$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const body = await (await route.fetch()).json();
+    const pick = (
+      slot: { product: unknown; reference_price: number | null; video_id: number | null },
+      price: number,
+      video: number | null,
+    ) => {
+      slot.product = { id: price, name: "Sản phẩm", price, image: null };
+      slot.reference_price = price + 500_000;
+      slot.video_id = video;
+    };
+    pick(body.slots[0], 2_903_000, 7);
+    pick(body.slots[1], 3_480_000, null);
+    return route.fulfill({ json: body });
+  });
+  await page.goto("/buildpc");
+  const stats = page.getByTestId("buildpc-stats");
+  await expect(stats).toContainText("1 / 8 món");
+  await expect(stats).toContainText("2.903.000đ");
+  await expect(stats).toContainText("Còn lại 27.097.000đ");
+  await expect(stats).not.toContainText("6.383.000");
+  await expect(stats).toContainText("500.000đ"); // the saving of the first part alone
+});

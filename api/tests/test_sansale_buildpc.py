@@ -109,3 +109,21 @@ def test_a_part_that_cannot_make_an_episode_says_why_and_nothing_is_made(an, db)
     assert episode(an, made, 1, kind="sansale-review").status_code == 422
     assert episode(an, made, 1).status_code == 201
     assert episode(an, made, 1).json()["code"] == "slot_has_episode"
+
+
+def test_a_long_name_or_one_with_a_bar_needs_a_display_name_and_the_video_uses_it(an, db):
+    made = config(an, db)
+    choose(an, db, made, 1, "Main ASUS TUF B760M | Bản WIFI D4 | Bảo hành 36 tháng chính hãng", 2_700_000, 3_400_000)
+    refused = episode(an, made, 1)
+    assert refused.status_code == 422 and "Tên hiển thị" in refused.json()["message"]
+    assert episode(an, made, 1, display_name="   ").status_code == 422
+    data = episode(an, made, 1, display_name="TUF B760M-PLUS WIFI D4").json()["sansale"]["episode"]
+    assert "|" not in data["brand"] and data["brand"].startswith("TUF *B760M-PLUS*")
+    assert data["captions"][1] == "TUF B760M-PLUS WIFI D4"
+
+
+def test_a_short_name_needs_no_display_name_but_may_have_one(an, db):
+    made = config(an, db)
+    choose(an, db, made, 1, "Main ASUS TUF B760M", 2_700_000, 3_400_000)
+    data = episode(an, made, 1, display_name="Main TUF B760M").json()["sansale"]["episode"]
+    assert data["captions"][1] == "Main TUF B760M"
