@@ -404,8 +404,22 @@ function Videos() {
               Import MP4
             </Button>
             {/* Build PC episodes are made from a part of a Cấu hình, no longer from a form here. */}
-            <Link prefetch={false} href="/buildpc" data-testid="new-episode">
-              <Button>Tạo tập Build PC</Button>
+            <Link
+              prefetch={false}
+              href="/buildpc"
+              data-testid="new-episode"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                height: 32,
+                padding: "0 15px",
+                border: "1px solid #d9d9d9",
+                borderRadius: 6,
+                color: "inherit",
+                background: "#fff",
+              }}
+            >
+              Tạo tập Build PC
             </Link>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => startFrom(null)}>
               Tạo video
