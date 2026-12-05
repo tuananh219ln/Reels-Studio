@@ -576,6 +576,8 @@ export default function VideoPage() {
   const allScenes = [...(video.title_scene ? [video.title_scene] : []), ...scenes];
   const totalSeconds = allScenes.reduce((sum, scene) => sum + scene.fitted_seconds, 0);
   const warningCount = allScenes.reduce((sum, scene) => sum + scene.warnings.length, 0);
+  // One button opens or folds every scene card, by whether they are all open now.
+  const allOpen = allScenes.length > 0 && allScenes.every((scene) => expanded[scene.id]);
   // Some scenes read an uploaded MP3 and others the voice service: the rows then say which are which.
   const voices = narration(video);
   const mixedVoices = voices.uploaded.length > 0 && voices.service.length > 0;
@@ -622,7 +624,7 @@ export default function VideoPage() {
                 status, rather than squeezing beside them. */}
             <div style={desktop ? { flex: "1 1 300px", minWidth: 0 } : { flex: "1 1 100%", minWidth: 0, order: 1 }}>
               <Typography.Text type="secondary" style={{ fontSize: 12, display: "block" }}>
-                Tên video
+                Tên nội bộ
               </Typography.Text>
               <VideoNameEditor
                 videoId={video.id}
@@ -1089,7 +1091,7 @@ export default function VideoPage() {
                   {video.title_scene && (
                     <Flex vertical gap={4} style={{ flex: "1 1 280px", minWidth: 0 }}>
                       <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                        Tiêu đề
+                        Tiêu đề khi đăng
                       </Typography.Text>
                       <Dropdown
                         trigger={["click"]}
@@ -1141,35 +1143,37 @@ export default function VideoPage() {
                       </Dropdown>
                     </Flex>
                   )}
-                  <Flex vertical gap={4} align="flex-start" data-testid="video-mode">
-                    <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                      Kiểu video
-                    </Typography.Text>
-                    <Tooltip title={VIDEO_MODES.find((item) => item.value === video.mode)?.hint}>
-                      <Segmented
-                        aria-label="Kiểu video"
-                        value={video.mode}
-                        disabled={video.locked || viewing}
-                        options={VIDEO_MODES.map((item) => ({ value: item.value, label: item.label }))}
-                        onChange={(value) =>
-                          modal.confirm({
-                            title: `Đổi sang “${VIDEO_MODES.find((item) => item.value === value)?.label}”?`,
-                            content: "Ảnh, clip và ảnh món đã chọn vẫn được giữ, đổi lại lúc nào cũng được.",
-                            okText: "Đổi",
-                            cancelText: "Huỷ",
-                            onOk: () =>
-                              act(() => api<VideoDetail>(`/videos/${id}`, "PATCH", { mode: value as VideoMode })),
-                          })
-                        }
-                      />
-                    </Tooltip>
-                  </Flex>
+                  {!(video.locked || viewing) && (
+                    <Flex vertical gap={4} align="flex-start" data-testid="video-mode">
+                      <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                        Kiểu video
+                      </Typography.Text>
+                      <Tooltip title={VIDEO_MODES.find((item) => item.value === video.mode)?.hint}>
+                        <Segmented
+                          aria-label="Kiểu video"
+                          value={video.mode}
+                          disabled={video.locked || viewing}
+                          options={VIDEO_MODES.map((item) => ({ value: item.value, label: item.label }))}
+                          onChange={(value) =>
+                            modal.confirm({
+                              title: `Đổi sang “${VIDEO_MODES.find((item) => item.value === value)?.label}”?`,
+                              content: "Ảnh, clip và ảnh món đã chọn vẫn được giữ, đổi lại lúc nào cũng được.",
+                              okText: "Đổi",
+                              cancelText: "Huỷ",
+                              onOk: () =>
+                                act(() => api<VideoDetail>(`/videos/${id}`, "PATCH", { mode: value as VideoMode })),
+                            })
+                          }
+                        />
+                      </Tooltip>
+                    </Flex>
+                  )}
                 </Flex>
                 <div className="scene-list">
                   <Flex wrap justify="space-between" align="center" gap={8} className="scene-list__head">
                     <Flex align="center" gap={8} wrap>
                       <Typography.Text strong data-testid="scene-count">
-                        Cảnh ({scenes.length + (video.title_scene ? 1 : 0)})
+                        {video.title_scene ? `Cảnh tiêu đề + ${scenes.length} cảnh` : `${scenes.length} cảnh`}
                       </Typography.Text>
                       <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                         {totalSeconds.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}s
@@ -1193,11 +1197,8 @@ export default function VideoPage() {
                           </Button>
                         </Dropdown>
                       )}
-                      <Button size="small" type="link" onClick={() => setAllExpanded(true)}>
-                        Mở tất cả
-                      </Button>
-                      <Button size="small" type="link" onClick={() => setAllExpanded(false)}>
-                        Thu gọn tất cả
+                      <Button size="small" type="link" onClick={() => setAllExpanded(!allOpen)}>
+                        {allOpen ? "Thu gọn tất cả" : "Mở tất cả"}
                       </Button>
                       <Button
                         size="small"

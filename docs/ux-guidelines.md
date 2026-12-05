@@ -567,8 +567,8 @@ steps open the status card or the products block on its tab, the QC chip its pop
   - **above the scenes, one toolbar row** (2026-11-14): "Tiêu đề" with a button showing the title in use and "N gợi
     ý", which opens the five options as radios with "Kịch bản viết bởi …" under them; then "Kiểu video" with its
     switch, the explanation in a tooltip. The row is a white card, each label above its control. Under it the scenes
-    are one white card whose head holds "Cảnh (N)", their total seconds, "N cảnh báo" in an amber pill, "Xáo lại
-    cảnh", "Mở tất cả" / "Thu gọn tất cả" and "Thêm cảnh";
+    are one white card whose head holds "Cảnh tiêu đề + N cảnh", their total seconds, "N cảnh báo" in an amber pill, "Xáo lại
+    cảnh", one button "Mở tất cả" that reads "Thu gọn tất cả" once every scene is open, and "Thêm cảnh";
   - **scene cards, one open at a time** (2026-11-14). Every card's title row is 44 px: the arrow, a small 9:16
     thumbnail of the preview with the scene's number on it ("T" for the title), "Cảnh N" (or "Cảnh tiêu đề"), its
     seconds, while closed its text on one line (without the `*` marks), a purple "MP3 tải lên" tag when the scene

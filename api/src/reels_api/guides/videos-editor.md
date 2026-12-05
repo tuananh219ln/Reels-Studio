@@ -64,7 +64,7 @@ Thẻ gấp dưới thẻ ngữ cảnh. Khi đóng, một dòng tóm tắt đã 
 - Dòng **Trên màn hình sẽ hiện: …** cho biết chữ sẽ hiện. Đổi tiêu đề sau khi render thì cần render lại trước khi duyệt.
 
 ## Các cảnh (cột trái)
-- Đầu danh sách: số cảnh, tổng số giây, số cảnh báo, **Mở tất cả / Thu gọn tất cả** và **Thêm cảnh**. Mỗi dòng cảnh có ảnh nhỏ đánh số (**T** là cảnh tiêu đề), chữ trên màn hình (cảnh không có chữ thì hiện **Lời đọc: …**) và trạng thái ở cuối dòng.
+- Đầu danh sách: số cảnh (**Cảnh tiêu đề + N cảnh**), tổng số giây, số cảnh báo, một nút **Mở tất cả** (đổi thành **Thu gọn tất cả** khi mọi cảnh đã mở) và **Thêm cảnh**. Mỗi dòng cảnh có ảnh nhỏ đánh số (**T** là cảnh tiêu đề), chữ trên màn hình (cảnh không có chữ thì hiện **Lời đọc: …**) và trạng thái ở cuối dòng, chỉ hiện khi cảnh có lỗi hoặc cảnh báo.
 - Mỗi cảnh có ảnh hoặc clip, chữ trên màn hình, lời đọc và chuyển động. **Cảnh chưa có ảnh sẽ chặn việc render.**
 - Cách có ảnh cho cảnh: tải lên, dán link, lấy từ Kho tư liệu, tìm ảnh kho miễn phí (Pexels, Unsplash, Pixabay…) hoặc ảnh AI.
 - Bấm **Chỉnh sửa** để sửa chữ, thứ tự, hiệu ứng và chuyển động của từng cảnh.

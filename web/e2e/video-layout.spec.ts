@@ -109,8 +109,8 @@ test("the video page's cards keep their padding, and its labels and scene rows l
   );
 
   await expect(async () => {
-    // "Tiêu đề" and "Kiểu video" start on one line, and the title's button keeps a button's height.
-    const title = (await toolbar.getByText("Tiêu đề", { exact: true }).boundingBox())!;
+    // "Tiêu đề khi đăng" and "Kiểu video" start on one line, and the title's button keeps a button's height.
+    const title = (await toolbar.getByText("Tiêu đề khi đăng", { exact: true }).boundingBox())!;
     const mode = (await toolbar.getByText("Kiểu video", { exact: true }).boundingBox())!;
     expect(Math.abs(title.y - mode.y)).toBeLessThan(1);
     const chooser = (await toolbar.getByRole("button", { name: "Chọn tiêu đề" }).boundingBox())!;
