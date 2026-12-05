@@ -2,8 +2,8 @@
 its name (or the display name the member words), its deal price, the reference price typed in the dialog, its picture
 (`photo`) and a look. The hook, the specs and the captions are first drafts made from the name and the two prices; the
 pros, the cons and the "hợp với" labels are left empty for the member to write on the video's page (the page lists them
-as "còn ô trống" and the render refuses until they are filled), and the score starts at 8 as a placeholder of the
-channel's own opinion."""
+as "còn ô trống" and the render refuses until they are filled); the score is empty too ("Chưa có điểm"). The look
+differs from the member's latest review (`sansale.pick_review_look`), aurora when there is none."""
 
 from sqlalchemy.orm import Session as DbSession
 
@@ -13,8 +13,6 @@ from .errors import ApiError
 from .models import AffiliateProduct
 from .sansale_buildpc import ALL_FX, _brand, _cut, _dong, _short, needs_display_name
 
-DEFAULT_LOOK = 9  # "aurora": the look of the template's own review sample
-DEFAULT_SCORE = 8
 DEFAULT_CTA = ["LINK DEAL", "Ở BÌNH LUẬN"]
 
 
@@ -35,6 +33,7 @@ def episode_for_product(
     reference_price: int | None,
     look_number: int | None = None,
     display_name: str | None = None,
+    previous: dict | None = None,
 ) -> dict:
     """The episode data (a draft: `sansale.check_episode(..., draft=True)` keeps its empty review texts)."""
     if reference_price is None:
@@ -51,7 +50,7 @@ def episode_for_product(
     shown = shown or product.name
     short = _short(shown)
     saved = reference_price - deal
-    theme, variants, transition = sansale.look(look_number or DEFAULT_LOOK)
+    theme, variants, transition = sansale.look(look_number or sansale.pick_review_look(previous))
     return {
         "theme": theme,
         "variants": {**variants, "outro": "cta"},
@@ -65,7 +64,7 @@ def episode_for_product(
         "oldPrice": reference_price,
         "dealPrice": deal,
         "stamp": "GIÁ SỐC",
-        "review": {"pros": [""], "cons": [""], "fit": ["", ""], "score": DEFAULT_SCORE},
+        "review": {"pros": [""], "cons": [""], "fit": ["", ""], "score": None},
         "cta": list(DEFAULT_CTA),
         "captions": [
             f"{short} mà giảm tận {saved // 1000} nghìn?" if saved >= 1000 else f"{short} giá tốt đây!",

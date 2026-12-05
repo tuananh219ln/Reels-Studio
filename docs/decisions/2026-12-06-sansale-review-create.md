@@ -15,8 +15,10 @@ by posting its whole episode to `POST /api/videos` (no screen did).
 - **The display name is required** when the product's name has `|` or is over 40 characters (as for a Build PC part): 422
   saying so, and the dialog locks its button with the reason.
 - **The review's own texts start empty**: pros, cons and "hợp với" are left for the member (the page lists them as "còn ô
-  trống" and the render refuses until they are filled: 409 `sansale_blocked`); the score starts at 8, a placeholder the guide
-  tells the member to change. No AI writes them yet (a later PR, as for Build PC).
+  trống" and the render refuses until they are filled: 409 `sansale_blocked`); the score starts empty (`null`, "Chưa có điểm",
+  blocking like the texts). No AI writes them yet (a later PR, as for Build PC).
+- **The look of a new review differs from the member's latest review** (colour set and styles, the outro apart), aurora
+  when they have none; `look` in the body still wins.
 - **Picking another look on a review keeps its `cta` outro**: the ten looks' own outros (teaser, poll) need a next part a
   review does not have.
 - **Not here**: choosing the look in the dialog (the page's "Đổi mẫu" does it), a product photo for a review made through

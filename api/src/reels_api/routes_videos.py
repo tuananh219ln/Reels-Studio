@@ -453,8 +453,15 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
     elif body.kind == "sansale-review" and body.product_id is not None:
         product = sansale_review.product_for_review(db, body.product_id)
         body = body.model_copy(update={"knowledge_topic_id": body.knowledge_topic_id or product.knowledge_topic_id})
+        latest = db.scalars(
+            select(Video)
+            .where(Video.kind == "sansale-review", Video.created_by_id == me.user_id)
+            .order_by(Video.id.desc())
+            .limit(1)
+        ).first()
+        previous = ((latest.sansale or {}).get("episode") if latest is not None else None) or None
         episode = sansale.check_episode(
-            sansale_review.episode_for_product(product, body.reference_price, body.look, body.display_name),
+            sansale_review.episode_for_product(product, body.reference_price, body.look, body.display_name, previous),
             body.kind,
             draft=True,
         )

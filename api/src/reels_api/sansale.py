@@ -182,7 +182,10 @@ def _review(raw, draft: bool = False) -> dict:
     if not isinstance(raw, dict):
         raise invalid("Hãy nhập phần đánh giá")
     score = raw.get("score")
-    if isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 10 or (score * 2) % 1:
+    # No score yet is a draft state (null): `problems` reports it and the render refuses until it is typed.
+    if score is not None and (
+        isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 10 or (score * 2) % 1
+    ):
         raise invalid("Điểm phải từ 0 đến 10, bước 0,5")
     return {
         "pros": _list(raw.get("pros"), "ưu điểm", (1, 3), SPEC_MAX, empty=draft),
@@ -310,6 +313,8 @@ def problems(
     checked = {k: v for k, v in episode.items() if not (kind == "sansale-review" and k in ("slot", "next", "poll"))}
     if not _filled(checked):
         add("empty", "sansale-brand", "Còn ô trống trong dữ liệu tập, hãy điền đủ trước khi render.")
+    if kind == "sansale-review" and episode["review"].get("score") is None:
+        add("no_score", "sansale-score", "Chưa có điểm.")
     if not post_title.strip():
         add("no_title", "sansale-post-title", "Chưa có tiêu đề khi đăng.")
     if not has_affiliate:
@@ -318,7 +323,7 @@ def problems(
 
 
 # The problems that stop a render (the others only warn): a render never takes empty or impossible data.
-BLOCKING = ("empty", "price_order", "hook_long", "spec_long")
+BLOCKING = ("empty", "price_order", "hook_long", "spec_long", "no_score")
 
 
 def blocking(episode: dict, kind: str) -> list[dict]:
@@ -370,5 +375,23 @@ def pick_look(previous: dict | None, start: int) -> int:
         number = (start - 1 + step) % len(LOOKS) + 1
         theme, variants, _ = LOOKS[number - 1]
         if previous is None or (theme != previous.get("theme") and variants != previous.get("variants")):
+            return number
+    return start
+
+
+def pick_review_look(previous: dict | None) -> int:
+    """The look of a new review video: with no review before, aurora (9); otherwise the first from aurora on whose colour
+    set and whose styles (the outro apart: a review always ends on its own "cta") differ from the previous review's."""
+    start = 9
+    if previous is None:
+        return start
+
+    def styles(variants: dict | None) -> dict:
+        return {k: v for k, v in (variants or {}).items() if k != "outro"}
+
+    for step in range(len(LOOKS)):
+        number = (start - 1 + step) % len(LOOKS) + 1
+        theme, variants, _ = LOOKS[number - 1]
+        if theme != previous.get("theme") and styles(variants) != styles(previous.get("variants")):
             return number
     return start

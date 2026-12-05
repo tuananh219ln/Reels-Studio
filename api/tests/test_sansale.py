@@ -158,6 +158,25 @@ def test_a_review_score_goes_by_halves_up_to_ten():
     )
 
 
+def test_a_review_without_a_score_is_a_draft_that_reports_and_blocks_no_score():
+    draft = sansale.check_episode({**REVIEW, "review": {**REVIEW["review"], "score": None}}, "sansale-review")
+    assert draft["review"]["score"] is None
+    found = sansale.problems(draft, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True)
+    assert [(i["id"], i["message"]) for i in found if i["id"] == "no_score"] == [("no_score", "Chưa có điểm.")]
+    assert [i["id"] for i in sansale.blocking(draft, "sansale-review")] == ["no_score"]
+
+
+def test_a_new_review_look_is_aurora_without_a_review_before_and_differs_from_the_latest_one():
+    assert sansale.pick_review_look(None) == 9
+    aurora = {"theme": "aurora", "variants": {**sansale.look(9)[1], "outro": "cta"}}
+    number = sansale.pick_review_look(aurora)
+    theme, variants, _ = sansale.look(number)
+    assert theme != "aurora"
+    assert {k: v for k, v in variants.items() if k != "outro"} != {
+        k: v for k, v in aurora["variants"].items() if k != "outro"
+    }
+
+
 def test_the_fingerprint_follows_only_what_the_render_reads():
     episode = sansale.check_episode(BUILD, "sansale-buildpc")
     first = sansale.signature(episode, "sansale-buildpc")

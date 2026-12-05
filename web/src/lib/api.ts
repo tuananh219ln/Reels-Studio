@@ -713,7 +713,7 @@ export type SansaleEpisode = {
   captions: string[];
   /** A review ("Review đơn") has the template's own shape: `series`, `review.fit` and a top-level `cta`. */
   series?: "buildpc" | "review";
-  review?: { pros: string[]; cons: string[]; fit: string[]; score: number };
+  review?: { pros: string[]; cons: string[]; fit: string[]; score: number | null };
   cta?: string[];
   priced_at?: string;
 };

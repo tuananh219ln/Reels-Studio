@@ -174,9 +174,22 @@ def test_a_review_is_made_from_a_stock_product_with_its_photo_and_price(an, db):
 def test_a_review_made_from_a_product_waits_for_its_texts_before_rendering(an, db):
     _, response = review_of(an, db)
     found = {item["id"] for item in response.json()["sansale"]["problems"]}
-    assert "empty" in found and "no_title" in found and "no_affiliate" not in found
+    assert {"empty", "no_title", "no_score"} <= found and "no_affiliate" not in found
+    assert response.json()["sansale"]["episode"]["review"]["score"] is None
     refused = an.post(f"/api/videos/{response.json()['id']}/render")
     assert refused.status_code == 409 and refused.json()["code"] == "sansale_blocked"
+
+
+def test_a_new_review_starts_on_aurora_then_differs_from_the_latest_review_and_keeps_the_cta_outro(an, db):
+    _, first = review_of(an, db)
+    one = first.json()["sansale"]["episode"]
+    assert one["theme"] == "aurora" and one["variants"]["outro"] == "cta"
+    _, second = review_of(an, db, name="Chuột Logitech G304")
+    two = second.json()["sansale"]["episode"]
+    styles = lambda e: {k: v for k, v in e["variants"].items() if k != "outro"}  # noqa: E731 - a test helper
+    assert two["theme"] != one["theme"] and styles(two) != styles(one) and two["variants"]["outro"] == "cta"
+    _, picked = review_of(an, db, name="Tai nghe Sony", look=9)
+    assert picked.json()["sansale"]["episode"]["theme"] == "aurora"
 
 
 def test_a_review_needs_a_display_name_for_a_long_name_or_one_with_a_bar(an, db):

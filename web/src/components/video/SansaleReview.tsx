@@ -593,7 +593,7 @@ export default function SansaleReview({
                     min={0}
                     max={10}
                     step={0.5}
-                    onChange={(value) => typeof value === "number" && editReview({ score: value })}
+                    onChange={(value) => editReview({ score: typeof value === "number" ? value : null })}
                     style={{ width: "100%", ...TOUCH }}
                   />
                 </Field>
