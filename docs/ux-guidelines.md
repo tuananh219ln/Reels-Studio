@@ -1684,6 +1684,20 @@ từ giây") and, stuck at the foot, "Xuất video", enabled only with a change 
 job runs
 ([decision](decisions/2026-11-30-upload-text-music.md)).
 
+### "Cấu hình Build PC" (2026-12-05, [decision](decisions/2026-12-05-sansale-buildpc-page.md))
+
+Header "Cấu hình Build PC" with "Hướng dẫn" and "+ Tạo cấu hình". A labelled select "Cấu hình" (`<platform or name> · <purpose> · 30
+triệu — x/8 món`), "Sửa" and "⋯" (Xoá cấu hình, confirmed). Four tiles in a grid (`auto-fit, minmax(220px, 1fr)`): Ngân sách (with
+"Dự kiến 8 món"), Đã chi (the deal prices of the parts that have a product; "Còn lại"), Tiết kiệm so với giá tham khảo (parts
+with both prices), Tiến độ ("x / 8 món" over an eight-segment bar, orange when done). "Món tiếp theo · Tập n · <part>" is
+the part with the lowest number and no video, in a frame with a 2 px orange border: the stock select (names that say the
+part first, "Hiện cả kho"), "Giá deal (tự điền)" read-only, "Giá tham khảo sàn khác", "Mẫu video" ("Tự chọn, khác tập
+trước" or a picked look, "Chọn mẫu khác") and the one orange button "Tạo tập n", locked with its reason written beside it
+(no product, no reference price, deal not under reference) and linked by `aria-describedby`. "Cả bộ 8 món" is eight wrapping
+rows: made (green number, product, deal and reference price, "Chưa render"/"Đã render", "Mở video"), the next one (light orange,
+"Đang làm: chọn sản phẩm ở khung phía trên"), the rest grey "Chưa tới". Test ids: `buildpc-stats`, `buildpc-next`,
+`buildpc-next-reason`, `buildpc-look`, `buildpc-list`, `buildpc-row-n`, `slot-product-n`, `slot-episode-n`, `config-select`.
+
 ### A "Săn Sale" video's page (2026-12-05, [decision](decisions/2026-12-05-sansale-video-kind.md))
 
 A video of kind `sansale-buildpc` or `sansale-review` has no scenes, so `/videos/[id]` draws `SansaleReview` instead of the

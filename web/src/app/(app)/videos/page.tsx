@@ -23,7 +23,6 @@ import PageHeader from "@/components/PageHeader";
 import SampleFields, { type SampleValues } from "@/components/video/SampleFields";
 import ScriptFields, { SCRIPT_IDLE, type ScriptState } from "@/components/video/ScriptFields";
 import ImportMp4Modal from "@/components/video/ImportMp4Modal";
-import NewEpisodeModal from "@/components/video/NewEpisodeModal";
 import { groupVideoModeLabel, VIDEO_MODES, videoModeLabel } from "@/components/video/videoModes";
 import VideoNameEditor from "@/components/VideoNameEditor";
 import { videoDetails } from "@/components/videoList/format";
@@ -154,7 +153,6 @@ function Videos() {
   // "Kiểu video": every video, or only the finished MP4s sent in whole ("MP4 tải lên").
   const [kind, setKind] = useUrlChoice<"all" | "upload" | "built">("kind", "all", ["upload", "built"]);
   const [importing, setImporting] = useState(false);
-  const [episode, setEpisode] = useState(false);
   const [fanpage, setFanpage] = useUrlChoice<string | null>("fanpage", null);
   // The topic group shown: the address's, else the one remembered in this browser, as a member usually works on one
   // group at a time. (`group` in the address is the group "Tạo video" opens with, below.)
@@ -405,9 +403,10 @@ function Videos() {
             <Button icon={<UploadOutlined />} onClick={() => setImporting(true)} data-testid="import-mp4">
               Import MP4
             </Button>
-            <Button onClick={() => setEpisode(true)} data-testid="new-episode">
-              Tạo tập Build PC
-            </Button>
+            {/* Build PC episodes are made from a part of a Cấu hình, no longer from a form here. */}
+            <Link prefetch={false} href="/buildpc" data-testid="new-episode">
+              <Button>Tạo tập Build PC</Button>
+            </Link>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => startFrom(null)}>
               Tạo video
             </Button>
@@ -571,11 +570,6 @@ function Videos() {
       <ImportMp4Modal
         open={importing}
         onClose={() => setImporting(false)}
-        onDone={(video) => router.push(`/videos/${video.id}`)}
-      />
-      <NewEpisodeModal
-        open={episode}
-        onClose={() => setEpisode(false)}
         onDone={(video) => router.push(`/videos/${video.id}`)}
       />
       <NewVideoModal

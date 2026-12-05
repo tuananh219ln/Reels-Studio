@@ -3,8 +3,22 @@ import {Img, staticFile} from 'remotion';
 import {FONT} from './font';
 import type {Art as ArtKind} from './episodes';
 
+// Tên linh kiện ghi trên khung trung tính của 'none' (khoá ô → chữ trên hình).
+const SLOT_NAME: Record<string, string> = {MAINBOARD: 'MAINBOARD', CPU: 'CPU', RAM: 'RAM', SSD: 'SSD', CASE: 'CASE', GPU: 'VGA', PSU: 'NGUỒN', COOLER: 'TẢN NHIỆT'};
+
 // Minh hoạ linh kiện vẽ bằng SVG (chung chung, không thương hiệu). Có ảnh PNG thật thì thay bằng <Img>.
-export const Art: React.FC<{kind: ArtKind; accent: string; size: number}> = ({kind, accent, size}) => {
+// 'none' (chưa có hình vẽ cho linh kiện này): khung trung tính ghi tên linh kiện (`slot`), không mượn hình của món khác.
+export const Art: React.FC<{kind: ArtKind; accent: string; size: number; slot?: string}> = ({kind, accent, size, slot}) => {
+  if (kind === 'none') {
+    const name = SLOT_NAME[slot ?? ''] ?? (slot ?? '').toUpperCase();
+    return (
+      <svg width={size} height={size} viewBox="0 0 400 400" style={{display: 'block'}}>
+        <rect x={0} y={0} width={400} height={400} fill="#0c0d10" />
+        <rect x={40} y={40} width={320} height={320} rx={24} fill="none" stroke={accent} strokeWidth={4} strokeDasharray="18 12" opacity={0.7} />
+        <text x={200} y={name.length > 6 ? 212 : 224} textAnchor="middle" fontFamily={FONT} fontWeight={900} fontSize={name.length > 6 ? 56 : 88} fill={accent}>{name}</text>
+      </svg>
+    );
+  }
   if (kind === 'main') return <Img src={staticFile('main.png')} style={{width: size, height: size, display: 'block'}} />;
   const common = {width: size, height: size, viewBox: '0 0 400 400', style: {display: 'block'}};
   if (kind === 'cpu') {

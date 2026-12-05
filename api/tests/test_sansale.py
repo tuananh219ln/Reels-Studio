@@ -198,3 +198,22 @@ def test_a_partial_change_keeps_the_other_fields_of_an_object():
     assert new["variants"] == {**episode["variants"], "hook": "slam"} and new["stamp"] == "HOT"
     assert new["hook"] == episode["hook"]
     assert sansale.merged(episode, {"hook": ["A", "B", "C"]})["hook"] == ["A", "B", "C"]
+
+
+def test_the_ten_looks_are_the_templates_own():
+    """sansale.LOOKS is a copy of TEMPLATES in the template's episodes.ts (through its export): a look added or changed
+    there and not here fails this test."""
+    samples = [item for item in json.loads(SAMPLES.read_text(encoding="utf-8")) if item["id"].startswith("Mau")]
+    assert [(s["theme"], s["variants"], s["fx"]["transition"]) for s in samples] == [
+        (theme, variants, transition) for theme, variants, transition in sansale.LOOKS
+    ]
+
+
+def test_a_look_is_picked_that_differs_from_the_episode_before():
+    assert sansale.pick_look(None, 3) == 3
+    previous = {"theme": sansale.LOOKS[2][0], "variants": sansale.LOOKS[2][1]}
+    number = sansale.pick_look(previous, 3)
+    theme, variants, _ = sansale.look(number)
+    assert number != 3 and theme != previous["theme"] and variants != previous["variants"]
+    with pytest.raises(ApiError):
+        sansale.look(11)

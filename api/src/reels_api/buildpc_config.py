@@ -7,6 +7,7 @@ card takes the largest share, and a last share is kept as a reserve that belongs
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
+from sqlalchemy.orm import object_session
 
 from . import affiliate, product_images
 from .errors import ApiError
@@ -92,7 +93,9 @@ def set_slot(db: DbSession, config: BuildpcConfig, slot: BuildpcSlot, fields: di
     if "product_id" in fields:
         product_id = fields["product_id"]
         if product_id is None:
-            slot.product_id = None
+            # The relationship too, not only the id: sessions here do not expire on commit, so a product already loaded
+            # (or loaded as none) would be read stale until the session is dropped.
+            slot.product, slot.product_id = None, None
         else:
             product = db.get(AffiliateProduct, product_id)
             if product is None:
@@ -105,7 +108,7 @@ def set_slot(db: DbSession, config: BuildpcConfig, slot: BuildpcSlot, fields: di
                 )
             if any(other.product_id == product.id and other.id != slot.id for other in config.slots):
                 raise ApiError(409, "product_in_config", "Sản phẩm này đã nằm ở một ô khác của cấu hình")
-            slot.product_id = product.id
+            slot.product, slot.product_id = product, product.id
     if "reference_price" in fields:
         price = fields["reference_price"]
         slot.reference_price = None if price is None else _money(price, "giá tham khảo", 1000, MAX_PRICE)
@@ -174,9 +177,11 @@ def slot_for_episode(db: DbSession, slot_id: int) -> BuildpcSlot:
 def payload(config: BuildpcConfig, viewer_id: int) -> dict:
     from .routes_affiliate import _picture  # the stock's own picture address, as the product table shows it
 
+    db = object_session(config)
     slots = []
     for slot in config.slots:
         product = slot.product
+        video = db.get(Video, slot.video_id) if slot.video_id is not None else None
         slots.append(
             {
                 "id": slot.id,
@@ -194,6 +199,8 @@ def payload(config: BuildpcConfig, viewer_id: int) -> dict:
                 },
                 "reference_price": slot.reference_price,
                 "video_id": slot.video_id,
+                # What the list says of the episode: only where it stands as a file (posting is the video page's).
+                "video_state": None if video is None else ("Đã render" if video.mp4_key else "Chưa render"),
             }
         )
     return {

@@ -1,28 +1,16 @@
 "use client";
 
-import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
-import {
-  App,
-  Avatar,
-  Button,
-  Flex,
-  Form,
-  Input,
-  InputNumber,
-  Modal,
-  Popconfirm,
-  Select,
-  Table,
-  Typography,
-} from "antd";
-import type { ColumnsType } from "antd/es/table";
+import { DeleteOutlined, EditOutlined, MoreOutlined, PlusOutlined } from "@ant-design/icons";
+import { App, Button, Dropdown, Flex, Form, Input, InputNumber, Modal, Select, Typography } from "antd";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { COLORS } from "@/app/theme";
 import EmptyState from "@/components/EmptyState";
 import GuideButton from "@/components/GuideButton";
 import PageHeader from "@/components/PageHeader";
-import NewEpisodeModal, { type SlotTarget } from "@/components/video/NewEpisodeModal";
+import SansaleLookPicker from "@/components/video/SansaleLookPicker";
+import { SANSALE_LOOKS, SANSALE_THEMES } from "@/components/video/sansaleTemplates";
 import {
   api,
   errorMessage,
@@ -31,24 +19,90 @@ import {
   type BuildpcConfigSummary,
   type BuildpcSlot,
   type Knowledge,
+  type VideoDetail,
 } from "@/lib/api";
 
 const money = (value: number) => `${value.toLocaleString("vi-VN")}đ`;
 
+/** A budget in words people say: 30_000_000 → "30 triệu", 1_500_000 → "1,5 triệu", 2_000_000_000 → "2 tỷ". */
+function shortMoney(value: number): string {
+  const unit = value >= 1_000_000_000 ? [1_000_000_000, "tỷ"] : [1_000_000, "triệu"];
+  const amount = value / (unit[0] as number);
+  return `${amount.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} ${unit[1]}`;
+}
+
+/** Words that tell a stock product is of a part, in its name (the product list carries no category). */
+const PART_WORDS: Record<string, string[]> = {
+  MAINBOARD: ["mainboard", "main ", "bo mạch"],
+  CPU: ["cpu", "vi xử lý"],
+  RAM: ["ram"],
+  SSD: ["ssd", "ổ cứng"],
+  CASE: ["case", "vỏ máy", "vỏ case"],
+  GPU: ["vga", "gpu", "card đồ họa", "card màn hình"],
+  PSU: ["nguồn", "psu"],
+  COOLER: ["tản", "cooler"],
+};
+
+function isOfPart(product: AffiliateProduct, part: string): boolean {
+  const text = product.name.toLowerCase();
+  return (PART_WORDS[part] ?? []).some((word) => text.includes(word));
+}
+
+/** Why "Tạo tập" is locked, or null when the episode can be made. */
+function lockReason(slot: BuildpcSlot): string | null {
+  if (!slot.product) return "Chưa chọn sản phẩm đã duyệt trong kho.";
+  if (!slot.reference_price) return "Chưa nhập giá tham khảo sàn khác.";
+  if (slot.product.price >= slot.reference_price) return "Giá deal phải thấp hơn giá tham khảo.";
+  return null;
+}
+
 type ConfigValues = { name: string; knowledge_topic_id: number; platform?: string; purpose?: string; budget: number };
 
+function Tile({
+  title,
+  value,
+  note,
+  children,
+}: {
+  title: string;
+  value: string;
+  note?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="panel-card" style={{ minWidth: 0 }}>
+      <Typography.Text type="secondary" style={{ fontSize: 13, display: "block" }}>
+        {title}
+      </Typography.Text>
+      <Typography.Text strong style={{ fontSize: 22, display: "block" }}>
+        {value}
+      </Typography.Text>
+      {note && (
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          {note}
+        </Typography.Text>
+      )}
+      {children}
+    </div>
+  );
+}
+
 /** "Cấu hình Build PC": one PC of eight parts, a product of the group's Shopee stock for each, one episode a day (api
- * buildpc_config). The parts come in the order of the series handbook; each part makes its own episode. */
+ * buildpc_config). The next part has its own frame, where the product and the reference price are chosen and the
+ * episode is made: a "Săn Sale" video (docs/decisions/2026-12-05-sansale-buildpc-page.md). */
 export default function BuildpcPage() {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const router = useRouter();
   const [configs, setConfigs] = useState<BuildpcConfigSummary[]>([]);
   const [chosen, setChosen] = useState<number | null>(null);
   const [config, setConfig] = useState<BuildpcConfig | null>(null);
   const [topics, setTopics] = useState<Knowledge["topics"]>([]);
   const [editing, setEditing] = useState<BuildpcConfig | "new" | null>(null);
-  const [episode, setEpisode] = useState<SlotTarget | null>(null);
   const [stock, setStock] = useState<AffiliateProduct[]>([]);
+  const [showAll, setShowAll] = useState(false);
+  const [look, setLook] = useState<number | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [making, setMaking] = useState(false);
 
   const loadList = useCallback(async () => {
     try {
@@ -110,6 +164,17 @@ export default function BuildpcPage() {
     }
   }
 
+  function confirmRemove() {
+    modal.confirm({
+      title: "Xoá cấu hình này?",
+      content: "Các video đã tạo vẫn giữ nguyên.",
+      okText: "Xoá",
+      cancelText: "Huỷ",
+      okButtonProps: { danger: true },
+      onOk: remove,
+    });
+  }
+
   async function saved(next: BuildpcConfig) {
     setEditing(null);
     setConfig(next);
@@ -117,117 +182,45 @@ export default function BuildpcPage() {
     await loadList();
   }
 
-  const planned = config ? config.slots.reduce((sum, slot) => sum + slot.planned, 0) : 0;
-  const columns: ColumnsType<BuildpcSlot> = [
-    { title: "Tập", dataIndex: "position", width: 60 },
-    {
-      title: "Linh kiện",
-      dataIndex: "label",
-      width: 120,
-      render: (label: string) => <Typography.Text strong>{label}</Typography.Text>,
-    },
-    { title: "Dự kiến", dataIndex: "planned", width: 130, render: (value: number) => money(value) },
-    {
-      title: "Sản phẩm trong kho",
-      key: "product",
-      width: 380,
-      render: (_, slot) =>
-        config?.can_edit && !slot.video_id ? (
-          <Select
-            allowClear
-            showSearch
-            optionFilterProp="label"
-            placeholder="Chọn sản phẩm đã duyệt"
-            style={{ width: 360 }}
-            value={slot.product?.id}
-            onChange={(id) => saveSlot(slot, { product_id: id ?? null })}
-            options={[
-              ...(slot.product && !stock.some((one) => one.id === slot.product?.id)
-                ? [{ value: slot.product.id, label: slot.product.name }]
-                : []),
-              ...stock.map((product) => ({
-                value: product.id,
-                label: `${product.name.slice(0, 70)} · ${money(product.price)}`,
-              })),
-            ]}
-            data-testid={`slot-product-${slot.position}`}
-          />
-        ) : slot.product ? (
-          <Flex gap={8} align="center">
-            <Avatar shape="square" src={slot.product.image ?? undefined} />
-            <span>{slot.product.name.slice(0, 70)}</span>
-          </Flex>
-        ) : (
-          <Typography.Text type="secondary">Chưa chọn</Typography.Text>
-        ),
-    },
-    {
-      title: "Giá deal",
-      key: "price",
-      width: 120,
-      render: (_, slot) => (slot.product ? money(slot.product.price) : "–"),
-    },
-    {
-      title: "Giá tham khảo",
-      key: "reference",
-      width: 170,
-      render: (_, slot) =>
-        config?.can_edit && !slot.video_id ? (
-          <InputNumber
-            min={1000}
-            step={10000}
-            precision={0}
-            style={{ width: 150 }}
-            defaultValue={slot.reference_price ?? undefined}
-            key={`${slot.id}-${slot.reference_price}`}
-            onBlur={(event) => {
-              const value = Number(event.target.value.replace(/\D/g, ""));
-              const next = value > 0 ? value : null;
-              if (next !== slot.reference_price) void saveSlot(slot, { reference_price: next });
-            }}
-          />
-        ) : slot.reference_price ? (
-          money(slot.reference_price)
-        ) : (
-          "–"
-        ),
-    },
-    {
-      title: "Tập",
-      key: "episode",
-      width: 150,
-      render: (_, slot) =>
-        slot.video_id ? (
-          <Link href={`/videos/${slot.video_id}`}>Mở video</Link>
-        ) : (
-          <Button
-            type="primary"
-            disabled={!slot.product}
-            data-testid={`slot-episode-${slot.position}`}
-            onClick={() =>
-              config &&
-              slot.product &&
-              setEpisode({
-                slotId: slot.id,
-                position: slot.position,
-                label: slot.label,
-                knowledgeTopicId: config.knowledge_topic_id,
-                product: slot.product,
-                referencePrice: slot.reference_price,
-              })
-            }
-          >
-            Tạo tập {slot.position}
-          </Button>
-        ),
-    },
-  ];
+  /** "Tạo tập n": the api fills the episode in from the part; then straight to the new video's page. */
+  async function makeEpisode(slot: BuildpcSlot) {
+    if (!config) return;
+    setMaking(true);
+    try {
+      const video = await api<VideoDetail>("/videos", "POST", {
+        topic: "",
+        knowledge_topic_id: config.knowledge_topic_id,
+        kind: "sansale-buildpc",
+        slot_id: slot.id,
+        ...(look !== null ? { look } : {}),
+      });
+      router.push(`/videos/${video.id}`);
+    } catch (err) {
+      message.error(errorMessage(err));
+      setMaking(false);
+    }
+  }
+
+  const slots = config?.slots ?? [];
+  const next = slots.find((slot) => !slot.video_id) ?? null;
+  const done = slots.filter((slot) => slot.video_id).length;
+  const planned = slots.reduce((sum, slot) => sum + slot.planned, 0);
+  const spent = slots.reduce((sum, slot) => sum + (slot.product?.price ?? 0), 0);
+  const saving = slots.reduce(
+    (sum, slot) => sum + (slot.product && slot.reference_price ? slot.reference_price - slot.product.price : 0),
+    0,
+  );
+  const reason = next ? lockReason(next) : null;
+  const usedElsewhere = new Set(slots.filter((slot) => slot !== next && slot.product).map((slot) => slot.product!.id));
+  const ofPart = next ? stock.filter((product) => isOfPart(product, next.part)) : [];
+  const offered = (showAll || ofPart.length === 0 ? stock : ofPart).filter((product) => !usedElsewhere.has(product.id));
+  const picked = look !== null ? SANSALE_LOOKS[look - 1] : null;
 
   return (
     <>
       <PageHeader
         title="Cấu hình Build PC"
-        description="Một cấu hình là một bộ PC tám món, mỗi ngày một món theo thứ tự. Mỗi món là một sản phẩm trong kho Shopee của nhóm."
+        description="Mỗi ngày một món, mỗi món một tập video. Chọn sản phẩm cho món tiếp theo rồi bấm Tạo tập."
         actions={
           <>
             <GuideButton screen="buildpc" />
@@ -241,51 +234,291 @@ export default function BuildpcPage() {
         <EmptyState description="Chưa có cấu hình nào. Bấm “Tạo cấu hình” để lên kế hoạch cho một bộ PC." />
       ) : (
         <>
-          <Flex wrap gap={12} align="center" style={{ marginBottom: 16 }}>
-            <Select
-              style={{ minWidth: 260 }}
-              value={chosen ?? undefined}
-              onChange={setChosen}
-              options={configs.map((one) => ({
-                value: one.id,
-                label: `${one.name} · ${one.chosen}/${one.total} món · ${one.made}/${one.total} tập`,
-              }))}
-              data-testid="config-select"
-            />
+          <Flex wrap gap={12} align="flex-end" style={{ marginBottom: 16 }}>
+            <Flex vertical gap={4} style={{ flex: "1 1 300px", maxWidth: 560 }}>
+              <label htmlFor="buildpc-config" style={{ fontSize: 13 }}>
+                Cấu hình
+              </label>
+              <Select
+                id="buildpc-config"
+                style={{ width: "100%", minHeight: 44 }}
+                value={chosen ?? undefined}
+                onChange={setChosen}
+                options={configs.map((one) => ({
+                  value: one.id,
+                  label: `${[one.platform || one.name, one.purpose, shortMoney(one.budget)].filter(Boolean).join(" · ")} — ${one.made}/${one.total} món`,
+                }))}
+                data-testid="config-select"
+              />
+            </Flex>
             {config?.can_edit && (
               <>
-                <Button icon={<EditOutlined />} onClick={() => setEditing(config)}>
+                <Button icon={<EditOutlined />} onClick={() => setEditing(config)} style={{ minHeight: 44 }}>
                   Sửa
                 </Button>
-                <Popconfirm
-                  title="Xoá cấu hình này?"
-                  description="Các video đã tạo vẫn giữ nguyên."
-                  okText="Xoá"
-                  cancelText="Huỷ"
-                  onConfirm={remove}
+                <Dropdown
+                  trigger={["click"]}
+                  menu={{
+                    items: [
+                      {
+                        key: "delete",
+                        icon: <DeleteOutlined />,
+                        label: "Xoá cấu hình",
+                        danger: true,
+                        onClick: confirmRemove,
+                      },
+                    ],
+                  }}
                 >
-                  <Button danger icon={<DeleteOutlined />}>
-                    Xoá
-                  </Button>
-                </Popconfirm>
+                  <Button icon={<MoreOutlined />} aria-label="Thêm thao tác" style={{ minWidth: 44, minHeight: 44 }} />
+                </Dropdown>
               </>
             )}
           </Flex>
           {config && (
             <>
-              <Typography.Paragraph type="secondary">
-                {[config.platform, config.purpose].filter(Boolean).join(" · ")}
-                {config.platform || config.purpose ? " · " : ""}
-                Ngân sách {money(config.budget)}, dự kiến cho tám món {money(planned)} (phần còn lại là dự phòng).
-              </Typography.Paragraph>
-              <Table<BuildpcSlot>
-                rowKey="id"
-                size="middle"
-                pagination={false}
-                columns={columns}
-                dataSource={config.slots}
-                scroll={{ x: "max-content" }}
-              />
+              <div
+                style={{
+                  display: "grid",
+                  gap: 12,
+                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                  marginBottom: 16,
+                }}
+                data-testid="buildpc-stats"
+              >
+                <Tile title="Ngân sách" value={money(config.budget)} note={`Dự kiến 8 món ${money(planned)}`} />
+                <Tile title="Đã chi" value={money(spent)} note={`Còn lại ${money(config.budget - spent)}`} />
+                <Tile
+                  title="Tiết kiệm so với giá tham khảo"
+                  value={money(saving)}
+                  note="Cộng dồn từ các món đã chọn đủ hai giá"
+                />
+                <Tile title="Tiến độ" value={`${done} / 8 món`}>
+                  <Flex gap={4} style={{ marginTop: 8 }} aria-hidden>
+                    {slots.map((slot) => (
+                      <span
+                        key={slot.id}
+                        style={{
+                          flex: 1,
+                          height: 8,
+                          borderRadius: 4,
+                          background: slot.video_id ? COLORS.brand : "#D9DCE0",
+                        }}
+                      />
+                    ))}
+                  </Flex>
+                </Tile>
+              </div>
+
+              {next ? (
+                <div
+                  className="panel-card"
+                  style={{ border: `2px solid ${COLORS.brand}`, marginBottom: 16 }}
+                  data-testid="buildpc-next"
+                >
+                  <Flex wrap justify="space-between" gap={8} style={{ marginBottom: 12 }}>
+                    <Typography.Text strong style={{ fontSize: 16 }}>
+                      Món tiếp theo · Tập {next.position} · {next.label}
+                    </Typography.Text>
+                    <Typography.Text type="secondary">Ngân sách dự kiến {money(next.planned)}</Typography.Text>
+                  </Flex>
+                  <Flex vertical gap={12}>
+                    <Flex vertical gap={4}>
+                      <label htmlFor="buildpc-next-product" style={{ fontSize: 13 }}>
+                        Sản phẩm đã duyệt trong kho
+                      </label>
+                      <Select
+                        id="buildpc-next-product"
+                        allowClear
+                        showSearch
+                        disabled={!config.can_edit}
+                        optionFilterProp="label"
+                        placeholder={`Chọn ${next.label} đã duyệt`}
+                        style={{ width: "100%", minHeight: 44 }}
+                        value={next.product?.id}
+                        onChange={(id) => saveSlot(next, { product_id: id ?? null })}
+                        options={[
+                          ...(next.product && !offered.some((one) => one.id === next.product?.id)
+                            ? [{ value: next.product.id, label: next.product.name }]
+                            : []),
+                          ...offered.map((product) => ({
+                            value: product.id,
+                            label: `${product.name.slice(0, 70)} · ${money(product.price)}`,
+                          })),
+                        ]}
+                        data-testid={`slot-product-${next.position}`}
+                      />
+                      {ofPart.length === 0 && stock.length > 0 && (
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                          Kho chưa có sản phẩm ghi đúng loại {next.label}, đang hiện cả kho.
+                        </Typography.Text>
+                      )}
+                      {ofPart.length > 0 && (
+                        <Button
+                          type="link"
+                          size="small"
+                          style={{ alignSelf: "flex-start", padding: 0 }}
+                          onClick={() => setShowAll(!showAll)}
+                        >
+                          {showAll ? `Chỉ hiện ${next.label}` : "Hiện cả kho"}
+                        </Button>
+                      )}
+                    </Flex>
+                    <Flex wrap gap={12}>
+                      <Flex vertical gap={4} style={{ flex: "1 1 200px" }}>
+                        <label htmlFor="buildpc-next-deal" style={{ fontSize: 13 }}>
+                          Giá deal (tự điền)
+                        </label>
+                        <InputNumber
+                          id="buildpc-next-deal"
+                          readOnly
+                          controls={false}
+                          value={next.product?.price}
+                          placeholder="Chọn sản phẩm để có giá"
+                          formatter={(value) => `${value ?? ""}`.replace(/\B(?=(\d{3})+(?!\d))/g, ".")}
+                          style={{ width: "100%", minHeight: 44 }}
+                          addonAfter="đ"
+                        />
+                      </Flex>
+                      <Flex vertical gap={4} style={{ flex: "1 1 200px" }}>
+                        <label htmlFor="buildpc-next-reference" style={{ fontSize: 13 }}>
+                          Giá tham khảo sàn khác
+                        </label>
+                        <InputNumber
+                          id="buildpc-next-reference"
+                          min={1000}
+                          step={10000}
+                          precision={0}
+                          controls={false}
+                          disabled={!config.can_edit}
+                          defaultValue={next.reference_price ?? undefined}
+                          key={`${next.id}-${next.reference_price}`}
+                          formatter={(value) => `${value ?? ""}`.replace(/\B(?=(\d{3})+(?!\d))/g, ".")}
+                          parser={(value) => Number((value ?? "").replaceAll(".", ""))}
+                          onBlur={(event) => {
+                            const value = Number(event.target.value.replace(/\D/g, ""));
+                            const price = value > 0 ? value : null;
+                            if (price !== next.reference_price) void saveSlot(next, { reference_price: price });
+                          }}
+                          style={{ width: "100%", minHeight: 44 }}
+                          addonAfter="đ"
+                          data-testid="buildpc-next-reference"
+                        />
+                      </Flex>
+                    </Flex>
+                    <Flex wrap gap={8} align="center" data-testid="buildpc-look">
+                      <Typography.Text type="secondary">Mẫu video:</Typography.Text>
+                      <Typography.Text>
+                        {picked
+                          ? `Mẫu ${String(picked.number).padStart(2, "0")} · ${SANSALE_THEMES[picked.theme].name}`
+                          : "Tự chọn, khác tập trước"}
+                      </Typography.Text>
+                      <Button type="link" onClick={() => setPicking(true)} style={{ minHeight: 44 }}>
+                        Chọn mẫu khác
+                      </Button>
+                      {picked && (
+                        <Button type="link" onClick={() => setLook(null)} style={{ minHeight: 44 }}>
+                          Để tự chọn
+                        </Button>
+                      )}
+                    </Flex>
+                    <Flex wrap gap={12} align="center">
+                      <Button
+                        type="primary"
+                        size="large"
+                        disabled={reason !== null || !config.can_edit}
+                        loading={making}
+                        aria-describedby="buildpc-next-reason"
+                        data-testid={`slot-episode-${next.position}`}
+                        onClick={() => void makeEpisode(next)}
+                        style={{ minHeight: 44 }}
+                      >
+                        Tạo tập {next.position}
+                      </Button>
+                      <Typography.Text
+                        type={reason ? "danger" : "secondary"}
+                        id="buildpc-next-reason"
+                        data-testid="buildpc-next-reason"
+                      >
+                        {!config.can_edit
+                          ? "Chỉ người tạo cấu hình mới tạo được tập."
+                          : (reason ?? "Hook, thông số và phụ đề được điền tạm từ tên và giá, bạn sửa ở trang video.")}
+                      </Typography.Text>
+                    </Flex>
+                  </Flex>
+                </div>
+              ) : (
+                <div className="panel-card" style={{ marginBottom: 16 }} data-testid="buildpc-next">
+                  <Typography.Text strong>Đã đủ 8 món, cấu hình này xong.</Typography.Text>
+                </div>
+              )}
+
+              <Typography.Title level={5} style={{ margin: "0 0 8px" }}>
+                Cả bộ 8 món
+              </Typography.Title>
+              <Flex vertical gap={8} data-testid="buildpc-list">
+                {slots.map((slot) => {
+                  const isNext = slot === next;
+                  const muted = !slot.video_id && !isNext;
+                  return (
+                    <Flex
+                      key={slot.id}
+                      wrap
+                      align="center"
+                      gap="4px 12px"
+                      className="panel-card"
+                      style={{ background: isNext ? COLORS.primaryBg : undefined, opacity: muted ? 0.75 : 1 }}
+                      data-testid={`buildpc-row-${slot.position}`}
+                    >
+                      <span
+                        style={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: 8,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontWeight: 700,
+                          background: slot.video_id ? "#DCFCE7" : isNext ? COLORS.brand : "#EEF0F2",
+                          color: isNext && !slot.video_id ? COLORS.brandInk : COLORS.text,
+                        }}
+                      >
+                        {slot.position}
+                      </span>
+                      <Typography.Text strong style={{ minWidth: 84 }}>
+                        {slot.label}
+                      </Typography.Text>
+                      {slot.video_id ? (
+                        <>
+                          <Typography.Text style={{ flex: "1 1 220px", minWidth: 0 }}>
+                            {slot.product?.name.slice(0, 70) ?? "Sản phẩm đã bị xoá"}
+                          </Typography.Text>
+                          <Typography.Text type="secondary">
+                            {slot.product ? money(slot.product.price) : "–"}
+                            {slot.reference_price ? ` · tham khảo ${money(slot.reference_price)}` : ""}
+                          </Typography.Text>
+                          {slot.video_state && <Typography.Text type="secondary">{slot.video_state}</Typography.Text>}
+                          <Link href={`/videos/${slot.video_id}`}>Mở video</Link>
+                        </>
+                      ) : isNext ? (
+                        <>
+                          <Typography.Text style={{ flex: "1 1 220px" }}>
+                            Đang làm: chọn sản phẩm ở khung phía trên
+                          </Typography.Text>
+                          <Typography.Text type="secondary">Dự kiến {money(slot.planned)}</Typography.Text>
+                        </>
+                      ) : (
+                        <>
+                          <Typography.Text type="secondary" style={{ flex: "1 1 220px" }}>
+                            Chưa tới
+                          </Typography.Text>
+                          <Typography.Text type="secondary">Dự kiến {money(slot.planned)}</Typography.Text>
+                        </>
+                      )}
+                    </Flex>
+                  );
+                })}
+              </Flex>
             </>
           )}
         </>
@@ -297,11 +530,14 @@ export default function BuildpcPage() {
         onSaved={saved}
         onError={(text) => message.error(text)}
       />
-      <NewEpisodeModal
-        open={episode !== null}
-        slot={episode}
-        onClose={() => setEpisode(null)}
-        onDone={(video) => router.push(`/videos/${video.id}`)}
+      <SansaleLookPicker
+        open={picking}
+        current={picked?.id}
+        onClose={() => setPicking(false)}
+        onPick={(number) => {
+          setLook(number);
+          setPicking(false);
+        }}
       />
     </>
   );

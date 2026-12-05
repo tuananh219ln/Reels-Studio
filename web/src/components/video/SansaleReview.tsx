@@ -1,13 +1,14 @@
 "use client";
 
 import { ArrowLeftOutlined, MoreOutlined } from "@ant-design/icons";
-import { App, Button, Dropdown, Flex, Input, InputNumber, Modal, Select, Switch, Typography } from "antd";
+import { App, Button, Dropdown, Flex, Input, InputNumber, Select, Switch, Typography } from "antd";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import VideoNameEditor from "@/components/VideoNameEditor";
 import VideoStatusTags from "@/components/VideoStatusTags";
 import DeleteVideoContent, { deleteBlock } from "@/components/video/DeleteVideoContent";
+import SansaleLookPicker from "@/components/video/SansaleLookPicker";
 import { SANSALE_LOOKS, SANSALE_THEMES } from "@/components/video/sansaleTemplates";
 import { api, errorMessage, formatDateTime, type SansaleEpisode, type VideoDetail } from "@/lib/api";
 
@@ -627,51 +628,16 @@ export default function SansaleReview({
         </Flex>
       </Flex>
 
-      <Modal
+      <SansaleLookPicker
         open={picking}
-        title="Chọn mẫu video"
-        footer={null}
-        onCancel={() => setPicking(false)}
-        data-testid="sansale-look-picker"
-      >
-        <Flex wrap gap={8}>
-          {SANSALE_LOOKS.map((item) => {
-            const colours = SANSALE_THEMES[item.theme];
-            return (
-              <Button
-                key={item.id}
-                onClick={() => {
-                  setPicking(false);
-                  edit({
-                    theme: item.theme,
-                    variants: item.variants,
-                    fx: { ...episode.fx, transition: item.transition },
-                  });
-                }}
-                style={{ height: "auto", minHeight: 44, flex: "1 1 160px", textAlign: "left", padding: 8 }}
-                aria-pressed={look?.id === item.id}
-                data-testid="sansale-look"
-              >
-                <Flex align="center" gap={8}>
-                  <span
-                    aria-hidden
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: 6,
-                      background: `linear-gradient(135deg, ${colours.bg} 40%, ${colours.primary} 40% 70%, ${colours.secondary} 70%)`,
-                      border: "1px solid #ccc",
-                    }}
-                  />
-                  <span>
-                    Mẫu {String(item.number).padStart(2, "0")} · {colours.name}
-                  </span>
-                </Flex>
-              </Button>
-            );
-          })}
-        </Flex>
-      </Modal>
+        current={look?.id}
+        onClose={() => setPicking(false)}
+        onPick={(number) => {
+          const item = SANSALE_LOOKS[number - 1];
+          setPicking(false);
+          edit({ theme: item.theme, variants: item.variants, fx: { ...episode.fx, transition: item.transition } });
+        }}
+      />
     </div>
   );
 }

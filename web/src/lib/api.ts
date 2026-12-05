@@ -3302,6 +3302,8 @@ export type BuildpcSlot = {
   product: { id: number; name: string; price: number; image: string | null } | null;
   reference_price: number | null;
   video_id: number | null;
+  /** What the list says of the episode made from this part: "Chưa render" or "Đã render"; null without a video. */
+  video_state: string | null;
 };
 
 export type BuildpcConfig = {

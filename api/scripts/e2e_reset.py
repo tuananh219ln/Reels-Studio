@@ -21,6 +21,7 @@ from reels_api.models import (
     ApiKey,
     AppSetting,
     Article,
+    BuildpcConfig,
     EditLog,
     EditTemplate,
     Fanpage,
@@ -56,6 +57,7 @@ def main() -> int:
     with DbSession(create_engine(url)) as db:
         for model in (
             Job,
+            BuildpcConfig,  # its parts (cascade) point at products, videos and the group
             Article,
             Scene,
             Video,

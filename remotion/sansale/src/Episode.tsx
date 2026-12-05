@@ -210,7 +210,7 @@ const ProductTilt: React.FC<{ep: Ep}> = ({ep}) => {
       <Ring y={1050 + floatY * 0.3} />
       <div style={{position: 'absolute', left: 170, top: 380 + interpolate(enter, [0, 1], [900, 0]) + floatY, width: 740, height: 740, perspective: 1600}}>
         <div style={{width: '100%', height: '100%', transform: `rotateY(${interpolate(f, [0, 105], [-22, 14])}deg) rotateX(${8 + Math.sin(f / 20) * 3}deg)`, position: 'relative', overflow: 'hidden', borderRadius: 14, boxShadow: `0 40px 80px rgba(0,0,0,0.8), 0 0 60px ${rgba(t.primary, 0.5)}`}}>
-          <Art kind={ep.art} accent={t.primary} size={740} />
+          <Art kind={ep.art} slot={ep.slot} accent={t.primary} size={740} />
           <div style={{position: 'absolute', top: -200, left: sweep, width: 180, height: 1200, transform: 'rotate(20deg)', background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent)', mixBlendMode: 'overlay'}} />
         </div>
       </div>
@@ -239,7 +239,7 @@ const ProductSpecs: React.FC<{ep: Ep}> = ({ep}) => {
       {useFx().rays && <Rays cx={540} cy={790} color={t.primary} color2={t.secondary} />}
       <Ring y={1000} />
       <div style={{position: 'absolute', left: 280, top: 530 + Math.sin(f / 14) * 10, width: 520, height: 520, transform: `scale(${z}) rotate(${rot}deg)`, borderRadius: 24, overflow: 'hidden', boxShadow: `0 0 0 4px ${rgba(t.primary, 0.7)}, 0 0 80px ${rgba(t.primary, 0.55)}, 0 0 160px ${rgba(t.secondary, 0.25)}`}}>
-        <Art kind={ep.art} accent={t.primary} size={520} />
+        <Art kind={ep.art} slot={ep.slot} accent={t.primary} size={520} />
         <div style={{position: 'absolute', top: -200, left: interpolate(f % 50, [0, 35], [-400, 1000], clamp), width: 160, height: 1000, transform: 'rotate(20deg)', background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)', mixBlendMode: 'overlay'}} />
       </div>
       {ep.specs.map((s, i) => {
@@ -414,7 +414,7 @@ const Progress: React.FC<{ep: Ep}> = ({ep}) => {
           const br = f - UNLOCK;
           return (
             <div key={s} style={{position: 'relative', height: 150, borderRadius: 20, background: on ? rgba(c, 0.12) : 'rgba(255,255,255,0.05)', border: `3px solid ${on ? c : 'rgba(255,255,255,0.15)'}`, boxShadow: on ? `0 0 ${isCur ? 30 + 15 * Math.sin(f / 4) : 18}px ${rgba(c, 0.55)}` : 'none', transform: `scale(${sIn}) translateX(${isCur ? lockShake : 0}px)`, display: 'flex', alignItems: 'center', padding: '0 22px', gap: 18}}>
-              {on && item && <div style={{width: 96, height: 96, borderRadius: 10, overflow: 'hidden', flexShrink: 0}}><Art kind={item.art} accent={c} size={96} /></div>}
+              {on && item && <div style={{width: 96, height: 96, borderRadius: 10, overflow: 'hidden', flexShrink: 0}}><Art kind={item.art} slot={item.slot} accent={c} size={96} /></div>}
               <div>
                 <div style={{fontFamily: FONT, fontWeight: 800, fontSize: on ? 30 : 36, color: on ? '#fff' : 'rgba(255,255,255,0.75)'}}>{on && item ? item.name : s}</div>
                 {on && item && <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(27), color: c}}>{vnd(item.price)} ✓</div>}

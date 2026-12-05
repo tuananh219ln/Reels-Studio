@@ -38,7 +38,7 @@ VARIANTS = {
     "outro": ("teaser", "poll"),
 }
 TRANSITIONS = ("glitch", "stripes", "iris", "blinds")
-ARTS = ("main", "cpu", "ram", "ssd")
+ARTS = ("main", "cpu", "ram", "ssd", "none")  # "none": a part with no drawing yet, a neutral frame with its name
 SLOTS = ("MAINBOARD", "CPU", "GPU", "RAM", "SSD", "PSU", "COOLER", "CASE")
 
 HOOK_LINE_MAX = 14  # characters of a hook line in the template's wide font
@@ -273,3 +273,38 @@ def merged(old: dict, patch: dict) -> dict:
         else:
             new[key] = value
     return new
+
+
+# The template's ten ready-made looks ("Mẫu 01…10", TEMPLATES in remotion/sansale/src/episodes.ts): the colour set, the
+# four styles and the transition. test_sansale.py checks this list against the template's own export.
+LOOKS: tuple[tuple[str, dict, str], ...] = (
+    ("doNeon", {"hook": "slam", "product": "tilt", "price": "slot", "outro": "teaser"}, "glitch"),
+    ("cyberTim", {"hook": "slide", "product": "specs", "price": "bars", "outro": "poll"}, "iris"),
+    ("hoPhach", {"hook": "scramble", "product": "orbit", "price": "tag", "outro": "teaser"}, "stripes"),
+    ("bangLanh", {"hook": "depth", "product": "blueprint", "price": "slot", "outro": "poll"}, "blinds"),
+    ("synthwave", {"hook": "slam", "product": "orbit", "price": "bars", "outro": "teaser"}, "stripes"),
+    ("matrix", {"hook": "scramble", "product": "blueprint", "price": "slot", "outro": "poll"}, "glitch"),
+    ("vangDen", {"hook": "depth", "product": "tilt", "price": "tag", "outro": "teaser"}, "iris"),
+    ("hoangHon", {"hook": "slide", "product": "orbit", "price": "slot", "outro": "poll"}, "blinds"),
+    ("aurora", {"hook": "scramble", "product": "specs", "price": "tag", "outro": "teaser"}, "iris"),
+    ("tokyo", {"hook": "depth", "product": "blueprint", "price": "bars", "outro": "poll"}, "stripes"),
+)
+
+
+def look(number: int) -> tuple[str, dict, str]:
+    """Mẫu `number` (1…10) as (theme, variants, transition)."""
+    if not 1 <= number <= len(LOOKS):
+        raise invalid("Mẫu không có trong danh sách")
+    return LOOKS[number - 1]
+
+
+def pick_look(previous: dict | None, start: int) -> int:
+    """A look that differs from the episode before it ("Tự chọn, khác tập trước"): the first, from number `start` on
+    (wrapping), whose colour set is not the previous episode's and whose styles are not all the same. With no previous
+    episode, `start` itself."""
+    for step in range(len(LOOKS)):
+        number = (start - 1 + step) % len(LOOKS) + 1
+        theme, variants, _ = LOOKS[number - 1]
+        if previous is None or (theme != previous.get("theme") and variants != previous.get("variants")):
+            return number
+    return start

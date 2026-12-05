@@ -12,7 +12,7 @@ Video tạo từ một **tập** (không chia cảnh) có trang gọn riêng, kh
 - **Tiêu đề khi đăng** khác với **Tên nội bộ** ở đầu trang: tên nội bộ chỉ để bạn tìm video trong danh sách.
 
 ## Video “Săn Sale Build PC”: Dựng cảnh
-Video tạo bằng **Tạo tập Build PC** có nút **Dựng cảnh** ở đầu trang. Trước khi bấm:
+Video Build PC kiểu cũ (tạo trước khi có màn **Cấu hình Build PC** mới) có nút **Dựng cảnh** ở đầu trang. Trước khi bấm:
 - Chỉ ba cảnh **sản phẩm**, **tính năng** và **hợp với** cần ảnh; các cảnh còn lại (giá, bảng linh kiện, tiến độ…) là đồ họa thuần, không cần tìm ảnh. Thanh trạng thái “Ảnh” và nút “Lấy ảnh Google” chỉ tính ba cảnh đó.
 - Gắn **ảnh sản phẩm** cho các cảnh **sản phẩm**, **tính năng** và **hợp với** (ảnh nền trong càng đẹp); cảnh thiếu ảnh vẫn dựng nhưng khung ảnh để trống.
 - Ảnh **PNG tách nền** (nền trong suốt) tìm trên Google rồi dán vào cảnh sẽ được dùng đúng như vậy: ở cảnh **sản phẩm** nó đứng trên bệ hologram và có viền sáng màu nhấn quanh hình. Ảnh có nền (JPG) vẫn dùng được nhưng không có viền sáng.
