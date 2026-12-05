@@ -1,0 +1,25 @@
+{
+  "name": "buildpc-motion",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Remotion motion graphic for the Săn Sale Build PC series (one episode = one episode.json)",
+  "scripts": {
+    "studio": "remotion studio src/index.ts --props=out/resolved.json --public-dir=public",
+    "resolve": "tsx scripts/resolve-cues.ts",
+    "render": "remotion render src/index.ts Episode out/video.mp4 --props=out/resolved.json --codec=h264 --crf=18 --pixel-format=yuv420p --muted --public-dir=public",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.448",
+    "@remotion/google-fonts": "4.0.448",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "remotion": "4.0.448"
+  },
+  "devDependencies": {
+    "@types/react": "19.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

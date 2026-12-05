@@ -1,0 +1,51 @@
+{
+  "episode": 1,
+  "voice": "words.json",
+  "budget": 30000000,
+  "channel": {"name": "GG SETUP", "logo": null},
+  "product": {
+    "brand": "ASROCK", "model": "B760M PRO RS/D4", "sub": "DDR4",
+    "images": {"hero": null, "close": null, "io": null},
+    "refPrice": 3118000, "dealPrice": 2903000,
+    "refSources": [
+      {"name": "SÀN 1", "price": 3118000},
+      {"name": "SÀN 2", "price": 3118000},
+      {"name": "SÀN 3", "price": 3118000}
+    ],
+    "chips": ["HÀNG MỚI", "CHÍNH HÃNG", "BH 36 THÁNG"],
+    "callouts": [
+      {"at": "word:Intel", "box": [0.38, 0.22, 0.24, 0.18], "label": "SOCKET LGA1700", "sub": "INTEL 12–14"},
+      {"at": "word:khe", "box": [0.66, 0.18, 0.12, 0.42], "label": "4× DDR4", "sub": "4 KHE RAM"},
+      {"at": "word:ATX", "box": [0.04, 0.04, 0.92, 0.92], "label": "ATX", "sub": "MATX / ATX"}
+    ],
+    "cons": [{"at": "word:WiFi", "text": "WI-FI"}]
+  },
+  "progress": {"done": [], "total": 8},
+  "parts": ["MAINBOARD", "CPU", "RAM", "SSD", "CASE", "VGA", "NGUỒN", "TẢN NHIỆT"],
+  "next": ["CPU?", "RAM?", "SSD?"],
+  "anchors": {
+    "probStrike": "word:mua cả bộ", "probBoard": "word:từng món",
+    "pw1": "word:săn", "pw2": "word:tích", "pw3": "word:ráp",
+    "refMerge": "word:3,1 triệu", "chip1": "word:mới", "chip2": "word:chính hãng", "chip3": "word:bảo hành",
+    "conClock": "word:sợ", "link": "word:link", "next": "word:tập tiếp"
+  },
+  "blocks": [
+    {"id": "hook", "from": 0},
+    {"id": "problem", "from": "word:thay vì"},
+    {"id": "series", "from": "word:8 món"},
+    {"id": "tease", "from": "word:món đầu tiên"},
+    {"id": "reveal", "from": "word:ASRock"},
+    {"id": "refprice", "from": "word:sàn khác"},
+    {"id": "deal", "from": "word:còn"},
+    {"id": "specs", "from": "word:Intel"},
+    {"id": "cons", "from": "word:không có"},
+    {"id": "outro", "from": "word:link ghim"}
+  ],
+  "estimate": {
+    "word:thay vì": 3.2, "word:8 món": 9.1, "word:món đầu tiên": 15.2, "word:ASRock": 17.4, "word:sàn khác": 21.0,
+    "word:còn": 24.5, "word:Intel": 30.4, "word:không có": 38.1, "word:link ghim": 43.2,
+    "word:mua cả bộ": 5.0, "word:từng món": 6.0, "word:săn": 7.0, "word:tích": 7.8, "word:ráp": 8.4,
+    "word:3,1 triệu": 22.5, "word:mới": 27.0, "word:chính hãng": 28.0, "word:bảo hành": 29.0,
+    "word:khe": 33.5, "word:ATX": 36.0, "word:WiFi": 39.0, "word:sợ": 41.5, "word:link": 45.0, "word:tập tiếp": 48.0
+  }
+}

@@ -1,12 +1,20 @@
 {
   "name": "reels-remotion",
   "private": true,
-  "description": "Remotion, kept for motion-graphics scenes; not wired into the render pipeline yet.",
+  "description": "Remotion scenes for the Build PC series; not wired into the render pipeline yet.",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render:intro": "remotion render src/index.ts BuildPcIntro out/intro.mp4"
+  },
   "dependencies": {
     "@remotion/bundler": "4.0.548",
     "@remotion/cli": "4.0.548",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "remotion": "4.0.548"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.0",
+    "typescript": "5.9.3"
   }
 }
