@@ -663,7 +663,7 @@ export default function VideoPage() {
                   Chỉnh sửa
                 </Button>
               ) : (
-                <Button type="primary" ghost icon={<CheckOutlined />} onClick={finishEditing}>
+                <Button icon={<CheckOutlined />} onClick={finishEditing}>
                   Xong
                 </Button>
               ))}
@@ -751,7 +751,15 @@ export default function VideoPage() {
               />
             )}
             {(video.has_script || upload) && !sideBySide && (
-              <Button icon={<SendOutlined />} onClick={() => openSide()} data-testid="open-side-panel">
+              <Button
+                // The next step once the MP4 is current and the video is not out yet: the one main button.
+                type={
+                  video.mp4 && !video.mp4_outdated && !job && !(video.posted_on ?? []).length ? "primary" : "default"
+                }
+                icon={<SendOutlined />}
+                onClick={() => openSide()}
+                data-testid="open-side-panel"
+              >
                 {upload ? "Đăng bài" : "Đăng bài / Thiết lập"}
               </Button>
             )}

@@ -73,7 +73,9 @@ export function QcChip({ qc }: { qc: QcResult }) {
           fontSize: 13,
         }}
       >
-        <StatusText tone={TONE[qc.status]}>{open === 0 ? "QC: đạt" : `QC: ${open} mục chưa đạt`}</StatusText>
+        <StatusText tone={TONE[qc.status]}>
+          {open === 0 ? "QC: đạt" : `QC: ${checks[0].label}${open > 1 ? ` và ${open - 1} mục khác` : ""}`}
+        </StatusText>
       </Button>
     </Popover>
   );

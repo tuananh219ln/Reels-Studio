@@ -44,7 +44,12 @@ export default function VideoContext({
       />
       {/* The type is in the field already; the tags say how the video was made. */}
       <VideoKindTags video={{ ...video, content_type: "" }} />
-      <PostedPlatforms postedOn={video.posted_on ?? []} links={video.posted_links} states={video.posted_states} />
+      <PostedPlatforms
+        postedOn={video.posted_on ?? []}
+        links={video.posted_links}
+        states={video.posted_states}
+        hideEmpty
+      />
     </Flex>
   );
   return (

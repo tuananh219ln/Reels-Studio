@@ -323,7 +323,7 @@ test("after a render, editing a scene text marks the MP4 outdated", async ({ pag
   await expect(page.getByTestId("scene")).toHaveCount(5, { timeout: 90_000 });
   await uploadPhotos(page);
   const bar = page.getByTestId("render-bar");
-  await expect(bar.getByTestId("render-bar-summary")).toContainText("5 cảnh");
+  await expect(page.getByTestId("scene-count")).toHaveText("Cảnh tiêu đề + 5 cảnh");
   await expect(bar.getByTestId("render-bar-summary")).toContainText("chưa có MP4");
   await page.getByTestId("render-bar").getByRole("button", { name: "Render" }).click();
   // The bar says the render is on its way, wherever the member has scrolled, and when it is done.

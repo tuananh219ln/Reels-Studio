@@ -116,7 +116,9 @@ function steps(video: VideoDetail, now: number): Step[] {
     tab: "post",
   };
 
-  const result: Step[] = [script, media, render, post, affiliate];
+  // "Chưa đăng" with nothing to add is the header's status, not a second chip.
+  const bareTodo = post.state === "todo" && post.detail === "Chưa đăng";
+  const result: Step[] = [script, media, render, ...(bareTodo ? [] : [post]), affiliate];
   // The 48-hour reading of the first Facebook post that went out: when it comes, then what it said.
   const first = video.publications
     .filter((row) => row.status === "published")

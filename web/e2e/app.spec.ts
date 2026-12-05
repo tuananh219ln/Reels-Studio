@@ -306,7 +306,8 @@ test("the video page shows where the video stands, step by step, with its times"
   await expect(progress.getByTestId("progress-media")).toHaveAttribute("data-state", "warn");
   await expect(progress.getByTestId("progress-media")).toContainText("0/2 cảnh");
   await expect(progress.getByTestId("progress-render")).toContainText("Chưa có MP4");
-  await expect(progress.getByTestId("progress-post")).toContainText("Chưa đăng");
+  // Nothing posted and no suggested time: the header's status says so, the progress line has no chip for it.
+  await expect(progress.getByTestId("progress-post")).toHaveCount(0);
   await expect(progress.getByTestId("progress-affiliate")).toHaveAttribute("data-state", "warn");
   await expect(progress.getByTestId("progress-48h")).toHaveCount(0);
   // A step opens the side panel's tab where it is done.
