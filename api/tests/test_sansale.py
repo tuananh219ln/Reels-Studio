@@ -38,10 +38,10 @@ REVIEW = {k: v for k, v in BUILD.items() if k not in SERIES} | {
     "review": {
         "pros": ["Chạy mát"],
         "cons": ["Hơi ồn"],
-        "fitFor": ["Game", "Đồ hoạ"],
+        "fit": ["Game", "Đồ hoạ"],
         "score": 8.5,
-        "cta": ["Link ở bình luận", "Theo dõi nhé"],
-    }
+    },
+    "cta": ["Link ở bình luận", "Theo dõi nhé"],
 }
 
 
@@ -65,12 +65,39 @@ def test_every_sample_episode_of_the_template_is_accepted_and_kept_whole():
     """The template's own episodes (remotion/sansale/episodes.json, from its episodes.ts) are the api's source of truth
     for the shape: one the api refuses, or a key it drops, means the template changed and sansale.py did not follow."""
     samples = json.loads(SAMPLES.read_text(encoding="utf-8"))
-    assert len(samples) >= 13
+    assert len(samples) >= 14
     for sample in samples:
-        kept = sansale.check_episode(sample, "sansale-buildpc")
+        kept = sansale.check_episode(
+            sample, "sansale-review" if sample.get("series") == "review" else "sansale-buildpc"
+        )
         lost = set(sample) - set(kept) - {"id"}
         assert not lost, f"{sample['id']}: sansale.py drops {sorted(lost)}"
         assert kept["variants"] == sample["variants"] and kept["hook"] == sample["hook"]
+
+
+def test_the_review_sample_is_kept_whole_with_the_template_shape():
+    samples = {item["id"]: item for item in json.loads(SAMPLES.read_text(encoding="utf-8"))}
+    sample = samples["Review-AulaAU75"]
+    assert sample["series"] == "review" and sample["art"] == "keyboard" and sample["variants"]["outro"] == "cta"
+    kept = sansale.check_episode(sample, "sansale-review")
+    for key in ("series", "art", "review", "cta", "callout", "shortName"):
+        assert kept[key] == sample[key], key
+
+
+def test_a_review_without_part_fields_gets_the_templates_fixed_ones_and_no_empty_problem():
+    kept = sansale.check_episode(REVIEW, "sansale-review")
+    assert (kept["series"], kept["tap"], kept["slot"], kept["art"], kept["next"], kept["poll"]) == (
+        "review",
+        0,
+        "",
+        "none",
+        "",
+        ["", ""],
+    )
+    assert kept["cta"] == REVIEW["cta"] and kept["review"]["fit"] == ["Game", "Đồ hoạ"]
+    assert "fitFor" not in kept["review"]
+    found = sansale.problems(kept, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True)
+    assert "empty" not in {item["id"] for item in found}
 
 
 def test_the_samples_file_is_what_episodes_ts_exports():
@@ -97,10 +124,8 @@ def test_the_samples_file_is_what_episodes_ts_exports():
     )
 
 
-def test_a_review_has_no_series_fields_and_a_checked_review_block():
-    episode = sansale.check_episode(REVIEW, "sansale-review")
-    assert "tap" not in episode and "slot" not in episode
-    assert episode["review"]["score"] == 8.5
+def test_a_review_has_a_checked_review_block():
+    assert sansale.check_episode(REVIEW, "sansale-review")["review"]["score"] == 8.5
 
 
 def test_other_kinds_have_no_sansale_data():

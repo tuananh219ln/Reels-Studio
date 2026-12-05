@@ -1,4 +1,4 @@
-# SPEC — Khuôn video "Săn Sale Build PC" (Remotion)
+# SPEC — Khuôn video "Săn Sale" (Remotion): Build PC + Review đơn
 
 Tài liệu mô tả toàn bộ khuôn video: cài đặt, cấu trúc, dữ liệu, màu, kiểu chuyển động, hiệu ứng, âm thanh, render. Đọc từ trên xuống là dựng lại được từ đầu.
 
@@ -6,7 +6,9 @@ Tài liệu mô tả toàn bộ khuôn video: cài đặt, cấu trúc, dữ li�
 
 ## 1. Mục tiêu
 
-- Video dọc ngắn (TikTok / Reels / Shorts) cho series **Săn Sale Build PC**: mỗi tập săn 1 linh kiện giá tốt, cuối cùng ráp thành 1 bộ PC.
+- Video dọc ngắn (TikTok / Reels / Shorts), 2 dạng dùng chung khuôn:
+  - **Build PC** (`series: 'buildpc'`): mỗi tập săn 1 linh kiện giá tốt, cuối cùng ráp thành 1 bộ PC.
+  - **Review đơn** (`series: 'review'`): 1 sản phẩm lẻ (linh kiện rời, bàn phím, chuột…). Cảnh tiến độ được thay bằng cảnh **Đánh giá nhanh**, phần kết là **kêu gọi xem link**.
 - **Mỗi tập chỉ điền 1 object dữ liệu** → render ra video.
 - **Đa dạng:** 10 bộ màu × 4 kiểu mở đầu × 4 kiểu sản phẩm × 3 kiểu giá × 2 kiểu kết × 4 kiểu chuyển cảnh, phối tự do.
 - Giữ nhận diện chung: nền lưới, neon, chữ đậm, tag "SĂN SALE BUILD PC · TẬP xx".
@@ -54,6 +56,7 @@ sansale/
    ├─ episodes.ts        ← ★ DỮ LIỆU: kiểu Episode, các tập, 10 mẫu
    ├─ themes.ts          ← ★ 10 BỘ MÀU + hàm rgba()
    ├─ Episode.tsx        ← khung video: nền, phụ đề, timeline, âm thanh, cảnh gốc
+   ├─ Review.tsx         ← cảnh "Đánh giá nhanh" (ReviewVerdict) + phần kết OutroCta
    ├─ Variants.tsx       ← kiểu bổ sung: scramble, depth, orbit, blueprint, tag, blinds
    ├─ Fx.tsx             ← hiệu ứng kiểu After Effects: Rays, Sparks, Flare, StripeWipe, IrisWipe, chroma
    ├─ Art.tsx            ← minh hoạ linh kiện (ảnh thật hoặc SVG vẽ tay)
@@ -67,7 +70,8 @@ sansale/
 | 1. Hook | 0 – 77 | 0 – 2,6 | 3 dòng chữ hook, xuất hiện ở frame **5 / 22 / 38** |
 | 2. Sản phẩm | 77 – 180 | 2,6 – 6 | Ảnh linh kiện + tên gõ chữ + thông số |
 | 3. Giá | 180 – 300 | 6 – 10 | Giá cũ → giá deal → tiết kiệm → tem |
-| 4. Tiến độ | 300 – 418 | 10 – 14 | Bảng 8 ô, mở khoá ô của tập, thanh nhiệm vụ |
+| 4. Tiến độ (buildpc) | 300 – 418 | 10 – 14 | Bảng 8 ô, mở khoá ô của tập, thanh nhiệm vụ |
+| 4. Đánh giá (review) | 300 – 418 | 10 – 14 | Ưu điểm, nhược điểm, "hợp với", vòng điểm /10 |
 | 5. Kết | 418 – 450 | 14 – 15 | Teaser tập sau hoặc bình chọn |
 
 **Mốc dùng chung (đừng đổi lệch nhau, âm thanh và hiệu ứng bám vào đây):**
@@ -76,6 +80,7 @@ sansale/
 - `GLITCHES = [72, 177, 297, 418]` → chuyển cảnh + tiếng whoosh (whoosh đặt sớm 4 frame).
 - Trong cảnh Giá (frame cục bộ, 0 = frame 180): gạch giá cũ 28–38, giá deal vào 42, **giá chốt 76** (= 256 toàn cục), thanh tiết kiệm 82–112, tem **92** (= 272).
 - Trong cảnh Tiến độ (0 = frame 300): ổ khoá rung 33–55, **mở khoá 55** (= 355), thanh nhiệm vụ 68–92, kết bắt đầu 118 (= 418).
+- Trong cảnh Đánh giá (0 = frame 300): ưu điểm vào ở 10/20/30, nhược điểm 42, "hợp với" 50–60, **điểm chốt 55** (= 355, vòng điểm chạy từ 33), kết 118.
 - Phụ đề karaoke: 4 khung `[2–74] [80–176] [184–296] [304–446]`, mỗi khung 1 câu, chữ sáng lần lượt chia đều thời gian.
 
 > Lưu ý: trong `<Sequence from={X}>`, `useCurrentFrame()` trả về frame **cục bộ** (bắt đầu từ 0).
@@ -106,6 +111,28 @@ sansale/
   captions: [ '...hook...', '...sản phẩm...', '...giá...', '...kết...' ],  // 4 câu phụ đề
 }
 ```
+
+**Thêm cho Review đơn:**
+
+```ts
+{
+  id: 'Review-AulaAU75', tap: 0, series: 'review', theme: 'aurora',
+  variants: {hook: 'depth', product: 'orbit', price: 'tag', outro: 'cta'},
+  slot: '', art: 'keyboard',                    // slot, owned, next, poll để trống
+  review: {
+    pros: ['Gõ êm, đầm nhờ gasket', 'Hot-swap, thay switch dễ', '3 mode, pin 4000mAh'],  // tối đa 3
+    cons: ['Bật LED pin chỉ ~22 giờ'],                                                   // 1 (tối đa 2)
+    fit: ['Chơi game', 'Văn phòng', 'Mới chơi phím cơ'],                                 // 2–3 nhãn ngắn
+    score: 8.5,                                                                          // thang 10, ý kiến kênh
+  },
+  cta: ['LINK DEAL', 'Ở BÌNH LUẬN'],            // 2 dòng phần kết
+  ...các trường còn lại như Build PC
+}
+```
+
+- Nhãn đầu video tự đổi thành "SĂN DEAL · REVIEW NHANH" (thay cho "SĂN SALE BUILD PC · TẬP xx").
+- Nhược điểm luôn màu đỏ cố định, không theo bộ màu, để không bị hiểu nhầm là ưu điểm.
+- Mỗi dòng ưu/nhược nên ≤ 26 ký tự để nằm trên 1 dòng.
 
 Tự tính, không cần điền: tiết kiệm = `oldPrice − dealPrice`, % giảm, `+xxxK`, tổng đã tiết kiệm (cộng `owned[].saved`), số món `n/8`.
 
@@ -199,9 +226,12 @@ Cả 3 kiểu đều kết thúc bằng thanh **TIẾT KIỆM**, chữ `+xxxK` b
 
 ### 8.4 Kết (`outro`)
 
+Build PC: phần kết nằm trong cảnh Tiến độ. Review đơn: nằm trong cảnh Đánh giá. Cả hai đều bắt đầu ở frame 418.
+
 | Kiểu | Mô tả |
 |---|---|
 | `teaser` | "TẬP xx SĂN / `next`?" đập vào giữa màn hình |
+| `cta` | 2 dòng `cta` (ví dụ "LINK DEAL / Ở BÌNH LUẬN") + mũi tên nhún chỉ xuống. Hợp cho Review đơn, dùng được cả Build PC |
 | `poll` | "TẬP SAU SĂN GÌ?" + 2 thẻ `poll` (1/2) + "BÌNH LUẬN 1 HOẶC 2 NHÉ!" |
 
 ### 8.5 Chuyển cảnh (`fx.transition`)
@@ -275,7 +305,7 @@ sh postfx.sh out/Mau07.mp4 out/Mau07_fx.mp4
 
 Tuỳ chọn hay dùng: `--concurrency=N` (số luồng, tối đa = số nhân CPU), `--scale=0.5` (render nhỏ để duyệt nhanh), `--frames=180-300` (chỉ render một đoạn).
 
-## 12. Quy trình làm tập mới
+## 12. Quy trình làm tập mới (Review đơn làm tương tự, thêm vào mảng `REVIEWS`)
 
 1. Chuẩn bị ảnh sản phẩm PNG tách nền, vuông (≥ 800×800), bỏ vào `public/`.
    - Với ảnh mới, thêm 1 nhánh trong `Art.tsx`, ví dụ `kind === 'gpu'` → `<Img src={staticFile('gpu.png')} …/>`, và thêm `'gpu'` vào type `Art`.
@@ -291,6 +321,7 @@ Tuỳ chọn hay dùng: `--concurrency=N` (số luồng, tối đa = số nhân 
 - `Demo`: bản demo đầu tiên.
 - `Tap02-CPU`, `Tap03-RAM`, `Tap04-SSD`: các tập mẫu (giá mẫu).
 - `Mau01` … `Mau10`: 10 mẫu, cùng dữ liệu main TUF.
+- `Review-AulaAU75`: mẫu Review đơn bàn phím Aula AU75 (giá lấy từ các shop VN đầu 12/2026: 1.119.000–1.399.000đ; điểm 8,5 là ví dụ, sửa trước khi đăng). Ảnh bàn phím là SVG vẽ chung chung (`art: 'keyboard'`), nên thay bằng ảnh PNG thật.
 
 | Mẫu | Màu | Hook | Sản phẩm | Giá | Kết | Chuyển cảnh |
 |---|---|---|---|---|---|---|

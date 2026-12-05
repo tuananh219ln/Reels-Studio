@@ -35,10 +35,17 @@ VARIANTS = {
     "hook": ("slam", "slide", "scramble", "depth"),
     "product": ("tilt", "specs", "orbit", "blueprint"),
     "price": ("slot", "bars", "tag"),
-    "outro": ("teaser", "poll"),
+    "outro": ("teaser", "poll", "cta"),
 }
 TRANSITIONS = ("glitch", "stripes", "iris", "blinds")
-ARTS = ("main", "cpu", "ram", "ssd", "none")  # "none": a part with no drawing yet, a neutral frame with its name
+ARTS = (
+    "main",
+    "cpu",
+    "ram",
+    "ssd",
+    "keyboard",
+    "none",
+)  # "none": a part with no drawing yet, a neutral frame with its name
 SLOTS = ("MAINBOARD", "CPU", "GPU", "RAM", "SSD", "PSU", "COOLER", "CASE")
 
 HOOK_LINE_MAX = 14  # characters of a hook line in the template's wide font
@@ -120,8 +127,25 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
             episode["dims"] = _list(raw.get("dims"), "kích thước", 2, 16, empty=draft)
         episode["owned"] = _owned(raw.get("owned"), draft)
     else:
-        episode.pop("tap")
+        # A review has no part of a series: what the template reads for one is fixed here, so every stored episode has the
+        # template's own shape (`series`, `review.fit`, a top-level `cta`) and the samples are checked as they are.
+        episode |= {"series": "review", "tap": 0, "slot": "", "owned": [], "next": "", "poll": ["", ""]}
+        episode["art"] = _choice(raw.get("art", "none"), ARTS, "ảnh minh hoạ")
+        short = raw.get("shortName")
+        episode["shortName"] = _text(
+            plain_brand(episode["brand"])[:24] if short is None else short, "tên ngắn", 24, empty=draft
+        )
+        callout = raw.get("callout")
+        if not isinstance(callout, dict):  # the first two specs say what the callout would
+            callout = {"label": episode["specs"][0][:24], "sub": episode["specs"][1][:40]}
+        episode["callout"] = {
+            "label": _text(callout.get("label"), "nhãn chỉ vào sản phẩm", 24, empty=draft),
+            "sub": _text(callout.get("sub"), "dòng phụ của nhãn", 40, empty=draft),
+        }
+        if raw.get("dims") is not None:
+            episode["dims"] = _list(raw.get("dims"), "kích thước", 2, 16, empty=draft)
         episode["review"] = _review(raw.get("review"), draft)
+        episode["cta"] = _list(raw.get("cta"), "phần kết", 2, 40, empty=draft)
     fx = raw.get("fx")
     if isinstance(fx, dict):
         episode["fx"] = {"transition": _choice(fx.get("transition"), TRANSITIONS, "kiểu chuyển cảnh")} | {
@@ -163,9 +187,8 @@ def _review(raw, draft: bool = False) -> dict:
     return {
         "pros": _list(raw.get("pros"), "ưu điểm", (1, 3), SPEC_MAX, empty=draft),
         "cons": _list(raw.get("cons"), "nhược điểm", (1, 2), SPEC_MAX, empty=draft),
-        "fitFor": _list(raw.get("fitFor"), "nhãn hợp với", (2, 3), 20, empty=draft),
+        "fit": _list(raw.get("fit"), "nhãn hợp với", (2, 3), 20, empty=draft),
         "score": score,
-        "cta": _list(raw.get("cta"), "phần kết", 2, 40, empty=draft),
     }
 
 
@@ -178,7 +201,21 @@ def _moment(value) -> str:
 
 
 # What the render reads, so a fix to a field the render ignores (the stamp time) never asks for a new render.
-RENDER_FIELDS = ("tap", "theme", "variants", "fx", "slot", "art", "hook", "brand", "shortName", "callout", "specs")
+RENDER_FIELDS = (
+    "series",
+    "cta",
+    "tap",
+    "theme",
+    "variants",
+    "fx",
+    "slot",
+    "art",
+    "hook",
+    "brand",
+    "shortName",
+    "callout",
+    "specs",
+)
 RENDER_FIELDS += (
     "photo",
     "dims",
@@ -269,7 +306,9 @@ def problems(
                 add("spec_long", f"{field}-{number}", f"{name} {number} dài {len(item)} ký tự, nên ≤ {SPEC_MAX}.")
     if episode["dealPrice"] >= episode["oldPrice"]:
         add("price_order", "sansale-price", "Giá deal phải thấp hơn giá tham khảo.")
-    if not _filled(episode):
+    # A review's part fields (slot, next, poll) are empty on purpose.
+    checked = {k: v for k, v in episode.items() if not (kind == "sansale-review" and k in ("slot", "next", "poll"))}
+    if not _filled(checked):
         add("empty", "sansale-brand", "Còn ô trống trong dữ liệu tập, hãy điền đủ trước khi render.")
     if not post_title.strip():
         add("no_title", "sansale-post-title", "Chưa có tiêu đề khi đăng.")

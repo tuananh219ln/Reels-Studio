@@ -23,7 +23,7 @@ const G: React.FC<{a: string; b: string; children: React.ReactNode}> = ({a, b, c
 
 const Tag: React.FC<{ep: Ep; t: Theme}> = ({ep, t}) => {
   const f = useCurrentFrame();
-  return <div style={{position: 'absolute', top: 260, width: '100%', textAlign: 'center', fontFamily: FONT, fontWeight: 800, fontSize: 34, letterSpacing: 10, color: t.primary, opacity: interpolate(f, [0, 8], [0, 1], clamp)}}>SĂN SALE BUILD PC · TẬP {String(ep.tap).padStart(2, '0')}</div>;
+  return <div style={{position: 'absolute', top: 260, width: '100%', textAlign: 'center', fontFamily: FONT, fontWeight: 800, fontSize: 34, letterSpacing: 10, color: t.primary, opacity: interpolate(f, [0, 8], [0, 1], clamp)}}>{ep.series === 'review' ? 'SĂN DEAL · REVIEW NHANH' : `SĂN SALE BUILD PC · TẬP ${String(ep.tap).padStart(2, '0')}`}</div>;
 };
 
 // ---------- HOOK: giải mã chữ kiểu hacker + khung HUD ----------

@@ -711,7 +711,10 @@ export type SansaleEpisode = {
   oldPrice: number;
   dealPrice: number;
   captions: string[];
-  review?: { pros: string[]; cons: string[]; fitFor: string[]; score: number; cta: string[] };
+  /** A review ("Review đơn") has the template's own shape: `series`, `review.fit` and a top-level `cta`. */
+  series?: "buildpc" | "review";
+  review?: { pros: string[]; cons: string[]; fit: string[]; score: number };
+  cta?: string[];
   priced_at?: string;
 };
 

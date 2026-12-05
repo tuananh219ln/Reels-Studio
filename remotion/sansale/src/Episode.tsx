@@ -9,6 +9,7 @@ import type {Episode as Ep} from './episodes';
 import {Art} from './Art';
 import {Star, Tick, Caret} from './Glyphs';
 import {Rays, Sparks, Flare, StripeWipe, IrisWipe, chroma} from './Fx';
+import {ReviewVerdict, OutroCta} from './Review';
 import {HookScramble, HookDepth, ProductOrbit, ProductBlueprint, PriceTag, BlindsWipe} from './Variants';
 const FX = createContext<NonNullable<Ep['fx']>>({transition: 'glitch'});
 const useFx = () => useContext(FX);
@@ -141,7 +142,7 @@ const big: React.CSSProperties = {fontFamily: HF, fontWeight: 900, color: '#fff'
 const TopTag: React.FC<{ep: Ep}> = ({ep}) => {
   const t = useT();
   const f = useCurrentFrame();
-  return <div style={{position: 'absolute', top: 260, width: '100%', textAlign: 'center', fontFamily: FONT, fontWeight: 800, fontSize: 34, letterSpacing: 10, color: t.primary, opacity: interpolate(f, [0, 8], [0, 1], clamp)}}>SĂN SALE BUILD PC · TẬP {String(ep.tap).padStart(2, '0')}</div>;
+  return <div style={{position: 'absolute', top: 260, width: '100%', textAlign: 'center', fontFamily: FONT, fontWeight: 800, fontSize: 34, letterSpacing: 10, color: t.primary, opacity: interpolate(f, [0, 8], [0, 1], clamp)}}>{ep.series === 'review' ? 'SĂN DEAL · REVIEW NHANH' : `SĂN SALE BUILD PC · TẬP ${String(ep.tap).padStart(2, '0')}`}</div>;
 };
 
 const HookSlam: React.FC<{ep: Ep}> = ({ep}) => (
@@ -445,7 +446,7 @@ const Progress: React.FC<{ep: Ep}> = ({ep}) => {
         const cx = 90 + (i % 2) * 462 + 219, cy = 430 + Math.floor(i / 2) * 174 + 75;
         return <Sparks at={UNLOCK} x={cx} y={cy} colors={[t.secondary, t.highlight, t.primary]} n={50} power={0.8} />;
       })()}
-      {outro && (ep.variants.outro === 'teaser' ? <OutroTeaser ep={ep} /> : <OutroPoll ep={ep} />)}
+      {outro && (ep.variants.outro === 'teaser' ? <OutroTeaser ep={ep} /> : ep.variants.outro === 'cta' ? <OutroCta ep={ep} t={t} /> : <OutroPoll ep={ep} />)}
     </AbsoluteFill>
   );
 };
@@ -503,7 +504,7 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
           <Sequence from={0} durationInFrames={77}>{V.hook === 'slam' ? <HookSlam ep={ep} /> : V.hook === 'slide' ? <HookSlide ep={ep} /> : V.hook === 'scramble' ? <HookScramble ep={ep} t={theme} fx={fx} /> : <HookDepth ep={ep} t={theme} fx={fx} />}</Sequence>
           <Sequence from={77} durationInFrames={103}>{V.product === 'tilt' ? <ProductTilt ep={ep} /> : V.product === 'specs' ? <ProductSpecs ep={ep} /> : V.product === 'orbit' ? <ProductOrbit ep={ep} t={theme} fx={fx} /> : <ProductBlueprint ep={ep} t={theme} fx={fx} />}</Sequence>
           <Sequence from={180} durationInFrames={120}>{V.price === 'slot' ? <PriceSlot ep={ep} /> : V.price === 'bars' ? <PriceBars ep={ep} /> : <PriceTag ep={ep} t={theme} fx={fx} after={<SavingsAndStamp ep={ep} top={1070} xpStart={985} xpRise={1.2} />} />}</Sequence>
-          <Sequence from={300} durationInFrames={150}><Progress ep={ep} /></Sequence>
+          <Sequence from={300} durationInFrames={150}>{ep.series === 'review' ? <ReviewVerdict ep={ep} t={theme} fx={fx} /> : <Progress ep={ep} />}</Sequence>
         </AbsoluteFill>
         <Captions caps={ep.captions} />
         {fx.flare && [38, 160, 256, 355].map((a, i) => <Flare key={a} at={a} y={[960, 330, 790, 505][i]} color={i % 2 ? theme.secondary : theme.primary} />)}
@@ -517,7 +518,7 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
         {V.product !== 'specs' ? sfx('ting.wav', 127) : [117, 127, 137].map((x) => sfx('ting.wav', x, 0.6))}
         {V.price === 'slot' ? [sfx('ticks.wav', 222), sfx('kaching.wav', 256)] : [sfx('ticks.wav', 190), sfx('kaching.wav', 256)]}
         {sfx('boom.wav', 272)}
-        {sfx('click.wav', 335)}{sfx('click.wav', 343)}{sfx('click.wav', 350)}
+        {ep.series === 'review' ? [310, 320, 330].map((x) => sfx('click.wav', x)) : [sfx('click.wav', 335), sfx('click.wav', 343), sfx('click.wav', 350)]}
         {sfx('boom.wav', 355)}{sfx('kaching.wav', 357, 0.7)}
         {sfx('ting.wav', 390)}
         {sfx('boom.wav', 422)}

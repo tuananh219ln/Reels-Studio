@@ -1,12 +1,15 @@
 // Mỗi tập chỉ cần điền 1 object ở đây. GIÁ DƯỚI ĐÂY LÀ DỮ LIỆU MẪU — thay bằng giá thật trước khi đăng.
-export type Art = 'main' | 'cpu' | 'ram' | 'ssd' | 'none'; // 'none': linh kiện chưa có hình vẽ, khung trung tính ghi tên linh kiện
+export type Art = 'main' | 'cpu' | 'ram' | 'ssd' | 'none' | 'keyboard'; // 'none': linh kiện chưa có hình vẽ, khung trung tính ghi tên linh kiện
 export type Owned = {slot: string; name: string; price: number; saved: number; art: Art};
 
 export type Episode = {
   id: string;
   tap: number;
   theme: string;
-  variants: {hook: 'slam' | 'slide' | 'scramble' | 'depth'; product: 'tilt' | 'specs' | 'orbit' | 'blueprint'; price: 'slot' | 'bars' | 'tag'; outro: 'teaser' | 'poll'};
+  variants: {hook: 'slam' | 'slide' | 'scramble' | 'depth'; product: 'tilt' | 'specs' | 'orbit' | 'blueprint'; price: 'slot' | 'bars' | 'tag'; outro: 'teaser' | 'poll' | 'cta'};
+  series?: 'buildpc' | 'review';   // mặc định 'buildpc'. 'review' = review đơn: thay cảnh tiến độ bằng cảnh đánh giá
+  review?: {pros: string[]; cons: string[]; fit: string[]; score: number}; // dùng khi series = 'review'
+  cta?: [string, string];          // 2 dòng phần kết 'cta', ví dụ ['LINK DEAL', 'Ở BÌNH LUẬN']
   dims?: [string, string]; // kích thước cho kiểu 'blueprint'
   fx?: {transition: 'glitch' | 'stripes' | 'iris' | 'blinds'; rays?: boolean; sparks?: boolean; flare?: boolean; chroma?: boolean};
   slot: string;            // ô linh kiện được mở trong tập này
@@ -123,4 +126,35 @@ export const TEMPLATES: Episode[] = [
   mk(8, 'hoangHon',  {hook: 'slide',    product: 'orbit',     price: 'slot', outro: 'poll'},   'blinds'),
   mk(9, 'aurora',    {hook: 'scramble', product: 'specs',     price: 'tag',  outro: 'teaser'}, 'iris'),
   mk(10, 'tokyo',    {hook: 'depth',    product: 'blueprint', price: 'bars', outro: 'poll'},   'stripes'),
+];
+
+// ===== REVIEW ĐƠN =====
+// GIÁ / ĐIỂM BÊN DƯỚI LÀ DỮ LIỆU MẪU: giá lấy từ các shop VN đầu 12/2026 (1.119.000–1.399.000đ), điểm là ý kiến kênh — sửa trước khi đăng.
+export const REVIEWS: Episode[] = [
+  {
+    id: 'Review-AulaAU75', tap: 0, theme: 'aurora', series: 'review',
+    variants: {hook: 'depth', product: 'orbit', price: 'tag', outro: 'cta'},
+    fx: {transition: 'iris', rays: true, sparks: true, flare: true, chroma: true},
+    slot: '', art: 'keyboard',
+    hook: ['PHÍM CƠ 75%', 'CHỈ', '1,1 TRIỆU?!'],
+    brand: 'AULA *AU75*',
+    shortName: 'Aula AU75',
+    callout: {label: '75% · 81 PHÍM', sub: 'CÓ NÚM XOAY'},
+    specs: ['GASKET + HOT-SWAP', '3 MODE · PIN 4000MAH', '81 PHÍM + NÚM XOAY'],
+    oldPrice: 1399000, dealPrice: 1119000, stamp: 'GIÁ NGON',
+    owned: [], next: '', poll: ['', ''],
+    review: {
+      pros: ['Gõ êm, đầm nhờ gasket', 'Hot-swap, thay switch dễ', '3 mode, pin 4000mAh'],
+      cons: ['Bật LED pin chỉ ~22 giờ'],
+      fit: ['Chơi game', 'Văn phòng', 'Mới chơi phím cơ'],
+      score: 8.5,
+    },
+    cta: ['LINK DEAL', 'Ở BÌNH LUẬN'],
+    captions: [
+      'Phím cơ 75% mà chỉ 1,1 triệu?',
+      'Aula AU75, gasket, hot-swap, kết nối ba chế độ',
+      'Chỗ khác 1,4 triệu, deal này còn 1,12 triệu',
+      'Gõ êm, pin trâu, hợp cả game lẫn làm việc. Link ở bình luận ghim!',
+    ],
+  },
 ];
