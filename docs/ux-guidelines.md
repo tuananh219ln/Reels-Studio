@@ -1684,6 +1684,22 @@ từ giây") and, stuck at the foot, "Xuất video", enabled only with a change 
 job runs
 ([decision](decisions/2026-11-30-upload-text-music.md)).
 
+### A "Săn Sale" video's page (2026-12-05, [decision](decisions/2026-12-05-sansale-video-kind.md))
+
+A video of kind `sansale-buildpc` or `sansale-review` has no scenes, so `/videos/[id]` draws `SansaleReview` instead of the
+scenes page. A white header bar: back arrow (`aria-label` "Quay lại Cấu hình Build PC" or "Danh sách video"), "Tên nội
+bộ · Build PC · Tập n / 8" (or "Review đơn") over the name, the status (said here only), the one main button and "⋯"
+(Tải MP4, Xóa video). The main button is "Render · Sắp có", disabled, with a line beside it saying why (not only greyed
+out). Under the header, when `sansale.problems` is not empty, a "Cần xem lại" box: one row per problem with its words and
+a link that scrolls to and focuses the input (`data-field`). Two columns that wrap (stacked on a phone): left 340 px, the
+9:16 preview (the template's still: its colours and the hook lines, "Chưa render" until there is an MP4), "15 giây ·
+1080×1920", "Mẫu đang dùng" with "Đổi mẫu" (a dialog of the ten looks) and the save line ("Đang lưu…", "Đã lưu"); right,
+"Hook mở đầu", "Sản phẩm và giá" (a warned input has a red label with "· cần kiểm tra"), "Đánh giá nhanh" (review only),
+"Lời đọc và phụ đề" (the voice switch is disabled, "sắp có"), "Khi đăng". Every change is sent 600 ms after the last key.
+Inputs are 44 px high with real `<label>`s. Test ids: `sansale-page`, `-header`, `-primary`, `-render-soon`, `-problems`, `-problem`,
+`-preview`, `-not-rendered`, `-template`, `-look-picker`, `-look`, `-hook`, `-product`, `-review-block`, `-narration`, `-post`,
+`-save-status`. Not drawn yet: music, the voice and "Nhân bản".
+
 ### Video Modes ("Kiểu video")
 
 A video is one of two kinds, chosen in "Tạo video" (except "Từ video mẫu", whose scenes are cut from the sample)

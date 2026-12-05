@@ -1,0 +1,677 @@
+"use client";
+
+import { ArrowLeftOutlined, MoreOutlined } from "@ant-design/icons";
+import { App, Button, Dropdown, Flex, Input, InputNumber, Modal, Select, Switch, Typography } from "antd";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import VideoNameEditor from "@/components/VideoNameEditor";
+import VideoStatusTags from "@/components/VideoStatusTags";
+import DeleteVideoContent, { deleteBlock } from "@/components/video/DeleteVideoContent";
+import { SANSALE_LOOKS, SANSALE_THEMES } from "@/components/video/sansaleTemplates";
+import { api, errorMessage, formatDateTime, type SansaleEpisode, type VideoDetail } from "@/lib/api";
+
+/** How long after the last key the typed change is sent. */
+const SAVE_DELAY_MS = 600;
+
+type Patch = Partial<Record<keyof SansaleEpisode, unknown>>;
+type Saving = "idle" | "saving" | "saved" | "error";
+
+const money = (value: number) => `${value.toLocaleString("vi-VN")}đ`;
+
+/** Brings an input into view and focuses it: what a warning's link does. "render" is the render button's own area. */
+function focusField(field: string) {
+  const target = document.getElementById(field === "render" ? "sansale-render-area" : field);
+  if (!target) return;
+  target.scrollIntoView({ block: "center", behavior: "smooth" });
+  target.focus({ preventScroll: true });
+}
+
+/** A labelled input. A warned one has its label in red with "· cần kiểm tra". */
+function Field({
+  id,
+  label,
+  note,
+  bad,
+  children,
+}: {
+  id: string;
+  label: string;
+  note?: string;
+  bad?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Flex vertical gap={4} style={{ flex: "1 1 200px", minWidth: 0 }}>
+      <label htmlFor={id} style={{ fontSize: 13, color: bad ? "#B42318" : undefined }}>
+        {label}
+        {bad ? " · cần kiểm tra" : ""}
+        {note && (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {" "}
+            · {note}
+          </Typography.Text>
+        )}
+      </label>
+      {children}
+    </Flex>
+  );
+}
+
+const TOUCH = { minHeight: 44 } as const;
+
+/**
+ * A "Săn Sale" video's page (docs/decisions/2026-12-05-sansale-video-kind.md): no scenes, one episode of the template. The
+ * header has one main button for the step the video is at, the warning box lists what is wrong with a link to the input
+ * to fix, and every change is saved as a draft 600 ms after the last key (api PATCH /sansale/{id}, which also sends
+ * back the fresh list of problems).
+ */
+export default function SansaleReview({
+  video,
+  onChange,
+}: {
+  video: VideoDetail;
+  onChange: (video: VideoDetail) => void;
+}) {
+  const { modal, message } = App.useApp();
+  const router = useRouter();
+  const state = video.sansale!;
+  const [episode, setEpisode] = useState<SansaleEpisode>(state.episode);
+  const [postTitle, setPostTitle] = useState(state.post_title);
+  const [saving, setSaving] = useState<Saving>("idle");
+  const [picking, setPicking] = useState(false);
+  const pending = useRef<{ episode: Patch; post_title?: string }>({ episode: {} });
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const id = video.id;
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  });
+
+  const send = useCallback(() => {
+    timer.current = null;
+    const body = pending.current;
+    pending.current = { episode: {} };
+    const hasEpisode = Object.keys(body.episode).length > 0;
+    if (!hasEpisode && body.post_title === undefined) return;
+    // One request at a time, in the order typed.
+    chain.current = chain.current.then(async () => {
+      try {
+        const next = await api<VideoDetail>(`/sansale/${id}`, "PATCH", {
+          ...(hasEpisode ? { episode: body.episode } : {}),
+          ...(body.post_title !== undefined ? { post_title: body.post_title } : {}),
+        });
+        onChangeRef.current(next);
+        if (timer.current === null && Object.keys(pending.current.episode).length === 0) setSaving("saved");
+      } catch (err) {
+        setSaving("error");
+        message.error(errorMessage(err));
+      }
+    });
+  }, [id, message]);
+
+  function queue(episodePatch: Patch, title?: string) {
+    const merged: Patch = { ...pending.current.episode };
+    for (const [key, value] of Object.entries(episodePatch)) {
+      const old = merged[key as keyof SansaleEpisode];
+      merged[key as keyof SansaleEpisode] =
+        value && typeof value === "object" && !Array.isArray(value) && old && typeof old === "object"
+          ? { ...(old as object), ...value }
+          : value;
+    }
+    pending.current = { episode: merged, post_title: title ?? pending.current.post_title };
+    setSaving("saving");
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(send, SAVE_DELAY_MS);
+  }
+
+  // Leaving the page sends what was typed in the last moments.
+  useEffect(
+    () => () => {
+      if (timer.current) {
+        clearTimeout(timer.current);
+        send();
+      }
+    },
+    [send],
+  );
+
+  function edit(patch: Partial<SansaleEpisode>) {
+    setEpisode((current) => ({ ...current, ...patch }));
+    queue(patch as Patch);
+  }
+  function editList(key: "hook" | "specs" | "captions", index: number, value: string) {
+    const list = [...episode[key]];
+    list[index] = value;
+    edit({ [key]: list });
+  }
+  function editReview(patch: Partial<NonNullable<SansaleEpisode["review"]>>) {
+    setEpisode((current) => ({ ...current, review: { ...current.review!, ...patch } }));
+    queue({ review: patch });
+  }
+  function editReviewList(key: "pros" | "cons" | "cta", index: number, value: string) {
+    const list = [...episode.review![key]];
+    list[index] = value;
+    editReview({ [key]: list });
+  }
+
+  const problems = state.problems;
+  const warned = new Set(problems.map((problem) => problem.field));
+  const theme = SANSALE_THEMES[episode.theme];
+  const look = SANSALE_LOOKS.find(
+    (item) =>
+      item.theme === episode.theme &&
+      Object.entries(item.variants).every(
+        ([key, value]) => episode.variants[key as keyof typeof item.variants] === value,
+      ),
+  );
+  const buildPc = video.kind === "sansale-buildpc";
+  const kindLine = buildPc ? `Build PC · Tập ${episode.tap ?? "?"} / 8` : "Review đơn";
+
+  function remove() {
+    modal.confirm({
+      title: "Xóa video này?",
+      content: <DeleteVideoContent video={video} />,
+      okText: "Xóa",
+      cancelText: "Huỷ",
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await api(`/videos/${id}`, "DELETE");
+          message.success("Đã xóa video");
+          router.push(buildPc ? "/buildpc" : "/videos");
+        } catch (err) {
+          message.error(errorMessage(err));
+        }
+      },
+    });
+  }
+
+  const savedText =
+    saving === "saving" ? "Đang lưu…" : saving === "saved" ? "Đã lưu" : saving === "error" ? "Chưa lưu được" : "";
+
+  return (
+    <div data-testid="sansale-page">
+      <Flex
+        wrap
+        gap={12}
+        align="center"
+        justify="space-between"
+        className="panel-card"
+        style={{ marginBottom: 12 }}
+        data-testid="sansale-header"
+      >
+        <Flex wrap align="center" gap="8px 12px" style={{ minWidth: 0, flex: "1 1 320px" }}>
+          <Link
+            prefetch={false}
+            href={buildPc ? "/buildpc" : "/videos"}
+            className="back-button"
+            aria-label={buildPc ? "Quay lại Cấu hình Build PC" : "Danh sách video"}
+          >
+            <ArrowLeftOutlined />
+          </Link>
+          <div style={{ minWidth: 0, flex: "1 1 240px" }}>
+            <Typography.Text type="secondary" style={{ fontSize: 12, display: "block" }}>
+              Tên nội bộ · {kindLine}
+            </Typography.Text>
+            <VideoNameEditor
+              videoId={id}
+              name={video.name}
+              title={video.title || video.topic}
+              maxWidth={640}
+              large
+              alwaysShowButton
+              onSaved={onChange}
+            />
+          </div>
+          {/* The one place the video's status is said. */}
+          <span className="status-pill">
+            <VideoStatusTags video={video} />
+          </span>
+        </Flex>
+        <Flex wrap gap={8} align="flex-start">
+          {/* One main button, for the step the video is at. Render is the step until there is an MP4; it is not
+              wired to the render machine yet, so it says so beside itself instead of only turning grey. */}
+          <Flex vertical gap={4} align="flex-end" id="sansale-render-area" tabIndex={-1}>
+            <Button
+              type="primary"
+              disabled
+              style={TOUCH}
+              aria-describedby="sansale-render-note"
+              data-testid="sansale-primary"
+            >
+              Render · Sắp có
+            </Button>
+            <Typography.Text
+              type="secondary"
+              style={{ fontSize: 12, maxWidth: 260, textAlign: "right" }}
+              id="sansale-render-note"
+              data-testid="sansale-render-soon"
+            >
+              Khuôn video chưa nối vào máy render, nên chưa tạo được MP4.
+            </Typography.Text>
+          </Flex>
+          <Dropdown
+            trigger={["click"]}
+            menu={{
+              items: [
+                {
+                  key: "download",
+                  label: video.mp4 ? (
+                    <a href={`/api/videos/${id}/video.mp4?download=1`}>Tải MP4</a>
+                  ) : (
+                    "Tải MP4 (chưa có)"
+                  ),
+                  disabled: !video.mp4,
+                },
+                { type: "divider" as const },
+                {
+                  key: "delete",
+                  label: "Xóa video",
+                  danger: true,
+                  title: deleteBlock(video) ?? undefined,
+                  disabled: Boolean(deleteBlock(video)),
+                  onClick: remove,
+                },
+              ],
+            }}
+          >
+            <Button icon={<MoreOutlined />} aria-label="Thêm thao tác" style={{ minWidth: 44, ...TOUCH }} />
+          </Dropdown>
+        </Flex>
+      </Flex>
+
+      {problems.length > 0 && (
+        <div className="panel-card" style={{ marginBottom: 12 }} role="alert" data-testid="sansale-problems">
+          <Typography.Text strong>Cần xem lại ({problems.length})</Typography.Text>
+          <ul style={{ margin: "6px 0 0", paddingLeft: 0, listStyle: "none" }}>
+            {problems.map((problem) => (
+              <li key={`${problem.id}-${problem.field}`}>
+                <Button
+                  type="link"
+                  onClick={() => focusField(problem.field)}
+                  style={{ height: "auto", minHeight: 44, padding: "0 4px", whiteSpace: "normal", textAlign: "left" }}
+                  data-testid="sansale-problem"
+                  data-field={problem.field}
+                >
+                  {problem.message}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <Flex wrap gap={16} align="flex-start">
+        <Flex vertical gap={12} style={{ flex: "0 0 340px", maxWidth: "100%" }}>
+          <div
+            data-testid="sansale-preview"
+            style={{
+              position: "relative",
+              aspectRatio: "9 / 16",
+              width: "100%",
+              maxWidth: 340,
+              background: theme?.bg ?? "#050505",
+              border: `2px solid ${theme?.primary ?? "#888"}`,
+              borderRadius: 12,
+              overflow: "hidden",
+            }}
+          >
+            {video.mp4 && state.rendered ? (
+              <video
+                controls
+                preload="metadata"
+                src={`/api/videos/${id}/video.mp4`}
+                style={{ width: "100%", height: "100%" }}
+              >
+                <track kind="captions" />
+              </video>
+            ) : (
+              <Flex
+                vertical
+                justify="center"
+                align="center"
+                gap={6}
+                style={{ position: "absolute", inset: 0, padding: 16, textAlign: "center", fontWeight: 800 }}
+              >
+                {episode.hook.map((line, index) => (
+                  <span
+                    key={index}
+                    style={{
+                      color: [theme?.primary, theme?.secondary, theme?.highlight][index],
+                      fontSize: index === 2 ? 40 : 28,
+                      lineHeight: 1.1,
+                    }}
+                  >
+                    {line}
+                  </span>
+                ))}
+                <span style={{ color: theme?.secondary, fontSize: 14, marginTop: 24 }}>
+                  {episode.brand.replaceAll("*", "")}
+                </span>
+                <span style={{ color: theme?.highlight, fontSize: 22 }}>{money(episode.dealPrice)}</span>
+              </Flex>
+            )}
+            {!(video.mp4 && state.rendered) && (
+              <span
+                style={{
+                  position: "absolute",
+                  top: 8,
+                  left: 8,
+                  background: "rgba(0,0,0,.7)",
+                  color: "#fff",
+                  fontSize: 12,
+                  padding: "2px 8px",
+                  borderRadius: 999,
+                }}
+                data-testid="sansale-not-rendered"
+              >
+                Chưa render
+              </span>
+            )}
+          </div>
+          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+            15 giây · 1080×1920
+            {video.mp4 ? ` · render ${formatDateTime(video.mp4.rendered_at)}` : " · ảnh tĩnh của mẫu, chưa có MP4"}
+          </Typography.Text>
+          <Flex align="center" justify="space-between" gap={8} className="panel-card" data-testid="sansale-template">
+            <div style={{ minWidth: 0 }}>
+              <Typography.Text type="secondary" style={{ fontSize: 12, display: "block" }}>
+                Mẫu đang dùng
+              </Typography.Text>
+              <Typography.Text strong>
+                {look ? `Mẫu ${String(look.number).padStart(2, "0")}` : "Tuỳ chỉnh"} · {theme?.name} · {theme?.font}
+              </Typography.Text>
+            </div>
+            <Button onClick={() => setPicking(true)} style={TOUCH}>
+              Đổi mẫu
+            </Button>
+          </Flex>
+          <Typography.Text
+            type="secondary"
+            style={{ fontSize: 13, minHeight: 20 }}
+            aria-live="polite"
+            data-testid="sansale-save-status"
+          >
+            {savedText}
+          </Typography.Text>
+        </Flex>
+
+        <Flex vertical gap={12} style={{ flex: "1 1 420px", minWidth: 0 }}>
+          <Flex vertical gap={8} className="panel-card" data-testid="sansale-hook">
+            <Typography.Text strong>Hook mở đầu</Typography.Text>
+            <Flex wrap gap={8}>
+              {episode.hook.map((line, index) => (
+                <Field
+                  key={index}
+                  id={`sansale-hook-${index + 1}`}
+                  label={`Dòng ${index + 1}`}
+                  note={index === 2 ? "dòng nhấn" : undefined}
+                  bad={warned.has(`sansale-hook-${index + 1}`)}
+                >
+                  <Input
+                    id={`sansale-hook-${index + 1}`}
+                    value={line}
+                    onChange={(event) => editList("hook", index, event.target.value)}
+                    style={TOUCH}
+                  />
+                </Field>
+              ))}
+            </Flex>
+          </Flex>
+
+          <Flex vertical gap={8} className="panel-card" id="sansale-product-block" data-testid="sansale-product">
+            <Typography.Text strong>Sản phẩm và giá</Typography.Text>
+            <Flex wrap gap={8}>
+              <Field
+                id="sansale-brand"
+                label="Tên hiển thị"
+                note="từ trong *…* được tô màu"
+                bad={warned.has("sansale-brand")}
+              >
+                <Input
+                  id="sansale-brand"
+                  value={episode.brand}
+                  onChange={(event) => edit({ brand: event.target.value })}
+                  style={TOUCH}
+                />
+              </Field>
+              <Field id="sansale-stamp" label="Chữ trên tem">
+                <Input
+                  id="sansale-stamp"
+                  value={episode.stamp}
+                  onChange={(event) => edit({ stamp: event.target.value })}
+                  style={TOUCH}
+                />
+              </Field>
+            </Flex>
+            <Flex wrap gap={8}>
+              <Field id="sansale-price" label="Giá deal" bad={warned.has("sansale-price")}>
+                <InputNumber
+                  id="sansale-price"
+                  value={episode.dealPrice}
+                  min={1000}
+                  step={10000}
+                  controls={false}
+                  status={warned.has("sansale-price") ? "error" : undefined}
+                  formatter={(value) => `${value ?? ""}`.replace(/\B(?=(\d{3})+(?!\d))/g, ".")}
+                  parser={(value) => Number((value ?? "").replaceAll(".", ""))}
+                  onChange={(value) => typeof value === "number" && edit({ dealPrice: value })}
+                  style={{ width: "100%", ...TOUCH }}
+                  addonAfter="đ"
+                />
+              </Field>
+              <Field id="sansale-old-price" label="Giá tham khảo" bad={warned.has("sansale-price")}>
+                <InputNumber
+                  id="sansale-old-price"
+                  value={episode.oldPrice}
+                  min={1000}
+                  step={10000}
+                  controls={false}
+                  status={warned.has("sansale-price") ? "error" : undefined}
+                  formatter={(value) => `${value ?? ""}`.replace(/\B(?=(\d{3})+(?!\d))/g, ".")}
+                  parser={(value) => Number((value ?? "").replaceAll(".", ""))}
+                  onChange={(value) => typeof value === "number" && edit({ oldPrice: value })}
+                  style={{ width: "100%", ...TOUCH }}
+                  addonAfter="đ"
+                />
+              </Field>
+            </Flex>
+            <Flex wrap gap={8}>
+              {episode.specs.map((spec, index) => (
+                <Field
+                  key={index}
+                  id={`sansale-spec-${index + 1}`}
+                  label={`Thông số ${index + 1}`}
+                  bad={warned.has(`sansale-spec-${index + 1}`)}
+                >
+                  <Input
+                    id={`sansale-spec-${index + 1}`}
+                    value={spec}
+                    onChange={(event) => editList("specs", index, event.target.value)}
+                    style={TOUCH}
+                  />
+                </Field>
+              ))}
+            </Flex>
+          </Flex>
+
+          {video.kind === "sansale-review" && episode.review && (
+            <Flex vertical gap={8} className="panel-card" data-testid="sansale-review-block">
+              <Typography.Text strong>Đánh giá nhanh</Typography.Text>
+              <Flex wrap gap={8}>
+                {episode.review.pros.map((pro, index) => (
+                  <Field
+                    key={index}
+                    id={`sansale-pro-${index + 1}`}
+                    label={`Ưu điểm ${index + 1}`}
+                    bad={warned.has(`sansale-pro-${index + 1}`)}
+                  >
+                    <Input
+                      id={`sansale-pro-${index + 1}`}
+                      value={pro}
+                      onChange={(event) => editReviewList("pros", index, event.target.value)}
+                      style={TOUCH}
+                    />
+                  </Field>
+                ))}
+              </Flex>
+              <Flex wrap gap={8}>
+                {episode.review.cons.map((con, index) => (
+                  <Field
+                    key={index}
+                    id={`sansale-con-${index + 1}`}
+                    label={`Nhược điểm ${index + 1}`}
+                    bad={warned.has(`sansale-con-${index + 1}`)}
+                  >
+                    <Input
+                      id={`sansale-con-${index + 1}`}
+                      value={con}
+                      onChange={(event) => editReviewList("cons", index, event.target.value)}
+                      style={TOUCH}
+                    />
+                  </Field>
+                ))}
+              </Flex>
+              <Flex wrap gap={8}>
+                <Field id="sansale-fit" label="Hợp với" note="2–3 nhãn">
+                  <Select
+                    id="sansale-fit"
+                    mode="tags"
+                    maxCount={3}
+                    open={false}
+                    tokenSeparators={[","]}
+                    value={episode.review.fitFor}
+                    onChange={(value: string[]) => editReview({ fitFor: value })}
+                    style={{ width: "100%", minHeight: 44 }}
+                  />
+                </Field>
+                <Field id="sansale-score" label="Điểm /10">
+                  <InputNumber
+                    id="sansale-score"
+                    value={episode.review.score}
+                    min={0}
+                    max={10}
+                    step={0.5}
+                    onChange={(value) => typeof value === "number" && editReview({ score: value })}
+                    style={{ width: "100%", ...TOUCH }}
+                  />
+                </Field>
+              </Flex>
+              <Flex wrap gap={8}>
+                {episode.review.cta.map((line, index) => (
+                  <Field key={index} id={`sansale-cta-${index + 1}`} label={`Phần kết ${index + 1}`}>
+                    <Input
+                      id={`sansale-cta-${index + 1}`}
+                      value={line}
+                      onChange={(event) => editReviewList("cta", index, event.target.value)}
+                      style={TOUCH}
+                    />
+                  </Field>
+                ))}
+              </Flex>
+            </Flex>
+          )}
+
+          <Flex vertical gap={8} className="panel-card" data-testid="sansale-narration">
+            <Flex justify="space-between" align="center" gap={8} wrap>
+              <Typography.Text strong>Lời đọc và phụ đề</Typography.Text>
+              <Flex align="center" gap={8}>
+                <label htmlFor="sansale-voice" style={{ fontSize: 13 }}>
+                  Có giọng đọc
+                </label>
+                <Switch id="sansale-voice" disabled />
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  sắp có
+                </Typography.Text>
+              </Flex>
+            </Flex>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              Chưa có giọng đọc: bốn câu dưới đây là phụ đề, video dài 15 giây.
+            </Typography.Text>
+            {episode.captions.map((caption, index) => (
+              <Field key={index} id={`sansale-caption-${index + 1}`} label={`Phụ đề ${index + 1}`}>
+                <Input
+                  id={`sansale-caption-${index + 1}`}
+                  value={caption}
+                  onChange={(event) => editList("captions", index, event.target.value)}
+                  style={TOUCH}
+                />
+              </Field>
+            ))}
+          </Flex>
+
+          <Flex vertical gap={8} className="panel-card" data-testid="sansale-post">
+            <Typography.Text strong>Khi đăng</Typography.Text>
+            <Field id="sansale-post-title" label="Tiêu đề khi đăng" bad={warned.has("sansale-post-title")}>
+              <Input
+                id="sansale-post-title"
+                value={postTitle}
+                onChange={(event) => {
+                  setPostTitle(event.target.value);
+                  queue({}, event.target.value);
+                }}
+                style={TOUCH}
+              />
+            </Field>
+            <div id="sansale-affiliate" tabIndex={-1} style={{ fontSize: 13 }}>
+              <Typography.Text type={warned.has("sansale-affiliate") ? "danger" : "secondary"}>
+                Affiliate:{" "}
+                {video.affiliate_product_ids.length > 0
+                  ? `${video.affiliate_product_ids.length} sản phẩm`
+                  : "chưa gắn sản phẩm"}
+              </Typography.Text>
+            </div>
+          </Flex>
+        </Flex>
+      </Flex>
+
+      <Modal
+        open={picking}
+        title="Chọn mẫu video"
+        footer={null}
+        onCancel={() => setPicking(false)}
+        data-testid="sansale-look-picker"
+      >
+        <Flex wrap gap={8}>
+          {SANSALE_LOOKS.map((item) => {
+            const colours = SANSALE_THEMES[item.theme];
+            return (
+              <Button
+                key={item.id}
+                onClick={() => {
+                  setPicking(false);
+                  edit({
+                    theme: item.theme,
+                    variants: item.variants,
+                    fx: { ...episode.fx, transition: item.transition },
+                  });
+                }}
+                style={{ height: "auto", minHeight: 44, flex: "1 1 160px", textAlign: "left", padding: 8 }}
+                aria-pressed={look?.id === item.id}
+                data-testid="sansale-look"
+              >
+                <Flex align="center" gap={8}>
+                  <span
+                    aria-hidden
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 6,
+                      background: `linear-gradient(135deg, ${colours.bg} 40%, ${colours.primary} 40% 70%, ${colours.secondary} 70%)`,
+                      border: "1px solid #ccc",
+                    }}
+                  />
+                  <span>
+                    Mẫu {String(item.number).padStart(2, "0")} · {colours.name}
+                  </span>
+                </Flex>
+              </Button>
+            );
+          })}
+        </Flex>
+      </Modal>
+    </div>
+  );
+}

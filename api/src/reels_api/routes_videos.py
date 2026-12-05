@@ -6,7 +6,7 @@ import re
 import tempfile
 import time
 import unicodedata
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -57,6 +57,7 @@ from . import (
     qc_config,
     remote_media,
     review,
+    sansale,
     script_split,
     script_text,
     slot_comments,
@@ -211,6 +212,9 @@ class NewVideoBody(BaseModel):
     # "buildpc" ("Săn Sale Build PC"): the episode's data (buildpc.check_episode); no AI script, the scenes and their
     # narration come from it. Ignored by every other mode.
     episode: dict | None = None
+    # The video's kind (sansale.KINDS). "chia-canh" is the video made of scenes every other field here describes; a
+    # "sansale-*" kind is made from `episode` alone (sansale.check_episode): no scenes, no script, no job.
+    kind: Literal["chia-canh", "sansale-buildpc", "sansale-review"] = "chia-canh"
     # "buildpc" only: a product of the team's stock the episode is about (buildpc_product); its link goes in the comment
     # and its picture on the scenes that show one.
     product_id: int | None = None
@@ -353,6 +357,8 @@ def _enqueue(
 
 
 def _ensure_renderable(db: DbSession, video: Video) -> None:
+    if video.kind in sansale.SANSALE_KINDS:
+        raise ApiError(409, "sansale_render_soon", "Render video “Săn Sale” sắp có")
     if video.mode == "upload":  # "Xuất video": its texts and music over the sent file
         upload_mp4.ensure_exportable(db, video)
         return
@@ -417,6 +423,34 @@ def create_video(body: NewVideoBody, me: Session = Depends(current_member), db: 
     return _saved(db, start_video(body, me, db))
 
 
+def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
+    """A "Săn Sale" video: its episode checked and stored, nothing else made. It has no script and no scenes
+    (`has_script` stays false), so nothing that needs them can start; its MP4 will come from the template's render."""
+    if body.mode == "manual":
+        raise invalid("Video “Săn Sale” không viết tay, hãy nhập dữ liệu của tập")
+    episode = sansale.check_episode(body.episode, body.kind)
+    group = db.get(KnowledgeTopic, body.knowledge_topic_id) if body.knowledge_topic_id else None
+    if group is None:
+        raise invalid("Hãy chọn nhóm chủ đề")
+    topic = " ".join(body.topic.split()) or sansale.plain_brand(episode["brand"])
+    video = Video(
+        topic=topic[:MAX_TOPIC_LENGTH],
+        knowledge_topic_id=group.id,
+        has_script=False,
+        kind=body.kind,
+        sansale={
+            "episode": {**episode, "priced_at": datetime.now(UTC).isoformat()},
+            "post_title": "",
+            "rendered": None,
+        },
+        created_by_id=me.user_id,
+    )
+    video_options.apply_defaults(db, video, me.user_id)
+    db.add(video)
+    db.flush()
+    return video
+
+
 def start_video(
     body: NewVideoBody,
     me: Session,
@@ -432,6 +466,8 @@ def start_video(
     A "Tự viết" video's title scene and scenes are read from `topic` and `script`, or given as `hand`, already read.
     Every way of making a video comes here, so its mode is decided here: the one asked, else its group's "Kiểu video"
     on `on` (the day it is made for; today in Vietnam by default). The caller commits."""
+    if body.kind in sansale.SANSALE_KINDS:
+        return _start_sansale(body, me, db)
     manual = body.mode == "manual"
     episode, product, slot = None, None, None
     if body.video_mode == EPISODE_MODE:

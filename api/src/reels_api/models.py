@@ -501,6 +501,11 @@ class Video(Base):
     mode: Mapped[str] = mapped_column(String(16), default="slides", server_default="slides")
     # "Săn Sale Build PC" (mode "buildpc", buildpc.py): the episode's checked data; null for every other video.
     buildpc: Mapped[dict | None] = mapped_column(JSONB)
+    # The video's kind (sansale.KINDS): "chia-canh" is every video made of scenes; "sansale-buildpc" and "sansale-review"
+    # are made from one episode of remotion/sansale/, kept in `sansale` (the template's data, sansale.check_episode, and
+    # "rendered": the fingerprint of the data its last render used). Null `sansale` for a "chia-canh" video.
+    kind: Mapped[str] = mapped_column(String(20), default="chia-canh", server_default="chia-canh")
+    sansale: Mapped[dict | None] = mapped_column(JSONB)
     # "Loại nội dung": what kind of content a member says it is (Hướng dẫn, Mẹo nhanh...), free text; "" for none.
     content_type: Mapped[str] = mapped_column(String(40), default="", server_default="")
     variant_of_id: Mapped[int | None] = mapped_column(ForeignKey("videos.id", ondelete="SET NULL"))
