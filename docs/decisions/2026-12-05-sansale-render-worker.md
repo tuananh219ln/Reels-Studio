@@ -27,3 +27,13 @@ that [2026-12-04-remotion.md](2026-12-04-remotion.md) said wiring Remotion would
   Săn Sale video (the "Đăng bài" step), the review template, and a toggle in the page to choose the drawing over the photo.
 - **A person watches the sample MP4** ([AGENTS.md](../../AGENTS.md)): this PR changes the video template, so it is done
   only when someone has watched a render with and without a photo.
+
+## If the deploy fails: back to the old worker image
+
+The change is additive (a new job kind, a new column-free episode key), so the old worker image still runs everything else.
+1. Revert the merge commit of this PR on a branch (`git revert -m 1 <merge commit>`) and merge that PR; CI deploys the
+   previous Dockerfile. Or, faster, redeploy the previous worker image from Coolify's deployment history (the owner does
+   this by hand; agents never touch production).
+2. A `sansale_render` job queued meanwhile is failed by the old worker with "Loại job không hỗ trợ: sansale_render"; the
+   video keeps its data, and "Render" can be pressed again once the new image is back. Nothing else needs a rollback: no
+   migration, and videos of other kinds never use Remotion.
