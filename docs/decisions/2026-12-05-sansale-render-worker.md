@@ -7,10 +7,12 @@ that [2026-12-04-remotion.md](2026-12-04-remotion.md) said wiring Remotion would
 ## Decision
 
 - **`api/Dockerfile.worker` carries Remotion**: `npm ci` of the pinned `remotion/package-lock.json` (Remotion 4.0.548),
-  `npx remotion browser ensure` (the Chrome Headless Shell Remotion renders with, fetched at build time), and the
-  template `remotion/sansale` with its fonts and sounds. A render needs no network. The build ends with a smoke test
-  (`python -m reels_api.sansale_render`: the sample episode through the same code), so an image whose Chrome or packages
-  cannot render fails to build, as it does for HyperFrames.
+  `node_modules/.bin/remotion browser ensure` (the Chrome Headless Shell Remotion renders with, fetched at build time; the
+  image has no `npx`), and the template `remotion/sansale` with its fonts and sounds, owned by the app user from the start
+  (`COPY --chown`, no `chown -R` layer). A render needs no network. **The build renders nothing**, so deploys stay fast;
+  CI renders instead: after the image is built it runs `python -m reels_api.sansale_render` on the sample episode Mau01
+  in a container (a failed render fails the `api-image` job), keeps the MP4 as the artifact `sansale-mau01` for 7 days, and
+  writes the image size (and, on a PR, the size of the image `main`'s Dockerfile builds) into the job summary.
 - **A new job kind `sansale_render`** (`sansale_render.py`), queued by `POST /api/videos/{id}/render` for a
   `sansale-buildpc` video (the 409 `sansale_render_soon` stays for `sansale-review`, whose template is not made yet). It
   refuses data a render must not start with (`sansale.blocking`: empty text, deal price not under the reference price,
@@ -23,6 +25,8 @@ that [2026-12-04-remotion.md](2026-12-04-remotion.md) said wiring Remotion would
   `remotion/sansale/public/` as `photo-job-<id>.webp` for the render only and removes it after (even on failure), and the
   template (`Art`) shows it instead of the drawing, fitted whole inside the square. A product that lost its picture fails
   the job with the way out; it never silently falls back to the drawing. `photo` is part of the fingerprint.
+- **To look at later: two Chromes in the worker image** (HyperFrames' and Remotion's). Try Remotion with HyperFrames'
+  Chrome through `--browser-executable` (the `chrome-offline` wrapper or the plain binary) and drop the second download.
 - **Not done here**: a progress percentage (the job has no progress channel; the page says "Đang render…"), posting a
   Săn Sale video (the "Đăng bài" step), the review template, and a toggle in the page to choose the drawing over the photo.
 - **A person watches the sample MP4** ([AGENTS.md](../../AGENTS.md)): this PR changes the video template, so it is done

@@ -4,8 +4,8 @@ then given its finish by postfx.sh (bloom, vignette, loudness), and kept as the 
 The worker image carries Node, the pinned Remotion packages and the Chrome Remotion needs (api/Dockerfile.worker);
 fonts and sounds are in the repo (remotion/sansale/public), so a render needs no network. The product's photo, when the
 episode names one (`photo`, a stock product id), is copied from the app's own storage into public/ for the render and
-removed after it. `python -m reels_api.sansale_render <folder>` renders the sample episode, as the image build does to
-prove that Chrome starts.
+removed after it. `python -m reels_api.sansale_render <folder>` renders the sample episode Mau01 into <folder>/video.mp4; CI
+runs it in the built worker image and keeps the MP4 as an artifact.
 """
 
 import json
@@ -191,10 +191,11 @@ def save(
 
 
 def _main(folder: Path) -> None:
-    """The build's smoke test: the template's sample episode through the same code."""
+    """CI's check of the built image: the sample episode Mau01 through the same code, as `video.mp4` in `folder`."""
     samples = json.loads((template_dir() / "sansale" / "episodes.json").read_text(encoding="utf-8"))
+    sample = next(item for item in samples if item["id"] == COMPOSITION)
     folder.mkdir(parents=True, exist_ok=True)
-    out = render_file({"ep": samples[0]}, folder / "video.mp4")
+    out = render_file({"ep": sample}, folder / "video.mp4")
     print(f"ok {out.stat().st_size} bytes")
 
 
