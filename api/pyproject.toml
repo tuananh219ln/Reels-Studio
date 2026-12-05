@@ -16,6 +16,10 @@ dependencies = [
     "pwdlib[argon2]>=0.2",
     "python-multipart>=0.0.20",
     "anthropic>=2.3",
+    # opentelemetry-api 1.46.0 (pulled in by anthropic) breaks every FastAPI request: fastapi/telemetry/_asgi.py calls
+    # _logs.get_logger("fastapi", version, provider) and 1.46 takes one positional argument (tests/test_asgi_telemetry.py).
+    # Lift the cap when a fastapi release works with it.
+    "opentelemetry-api>=1.1,<1.46",
     # llm.py calls the OpenAI-compatible and Gemini APIs with it; anthropic does not bring it in.
     "httpx>=0.27",
     "cryptography>=44",
@@ -38,7 +42,7 @@ dev = ["pytest>=8", "pytest-xdist>=3.6", "httpx>=0.27", "psutil>=6", "ruff>=0.15
 where = ["src"]
 
 [tool.setuptools.package-data]
-reels_api = ["prompts/*.txt", "guides/*.md", "custom_link_template.xlsx"]
+reels_api = ["prompts/*.txt", "guides/*.md", "buildpc_themes/*.json", "custom_link_template.xlsx"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

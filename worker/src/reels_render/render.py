@@ -10,6 +10,7 @@ from . import ffmpeg
 from .captions import Word, after_hold, plan_captions, plan_word_captions
 from .cumulative import Step, known_words, narration_steps, plan_cumulative, render_cumulative
 from .errors import FFmpegError, InputError, MissingImagesError, OutputNotReplacedError
+from .grade import clip_yavg, compute_gamma, has_normalize, photo_yavg
 from .graph import (
     HOLD_FADE_SECONDS,
     MAX_CLIP_PIXELS,
@@ -61,6 +62,30 @@ DEFAULT_MUSIC_VOLUME = 0.25
 NEW_NAME_ATTEMPTS = 9
 
 
+def scene_gamma(
+    ffmpeg_path: str,
+    options: RenderOptions,
+    scene: Scene,
+    index: int,
+    image: Path,
+    video_start: float | None,
+    timeline,
+    on_warning: Callable[[str], None] | None,
+) -> float:
+    """The brightness fix for a scene ("Tự cân sáng"): 1 when it is off, or the scene could not be measured (the video
+    still renders, with a warning)."""
+    if not options.auto_brightness:
+        return 1.0
+    try:
+        if video_start is None:
+            return compute_gamma(photo_yavg(image))
+        return compute_gamma(clip_yavg(ffmpeg_path, image, video_start, timeline.scene_frames[index] / FPS))
+    except (FFmpegError, OSError, ValueError) as err:
+        if on_warning is not None:
+            on_warning(f"Không đo được độ sáng của {scene.label}: {err}")
+        return 1.0
+
+
 def render_video(
     script: Script,
     output: Path,
@@ -78,6 +103,11 @@ def render_video(
     """
     output = Path(output)
     tools = ffmpeg.find_tools()
+    if options.normalize_scenes and not has_normalize(tools.ffmpeg):
+        # An FFmpeg older than 4.3 has no `normalize`: the rest of "Hiệu ứng" still applies.
+        options = replace(options, normalize_scenes=False)
+        if on_warning is not None:
+            on_warning("FFmpeg trên máy này không có bộ lọc làm đều sáng; bỏ qua “Làm đều sáng giữa các cảnh”")
     if output.is_dir():
         raise InputError(f"Đường dẫn đầu ra là một thư mục, cần tên file .mp4: {output}")
     if isinstance(music_volume, bool) or not isinstance(music_volume, (int, float)) or not 0 <= music_volume <= 1:
@@ -290,6 +320,7 @@ def render_video(
                     blur=scene.video_blur if video_start is not None else (),
                     insets=tuple(insets),
                     text_hold=scene.text_hold,
+                    gamma=scene_gamma(tools.ffmpeg, options, scene, index, image, video_start, timeline, on_warning),
                     framed=FramedInput(fitted.picture, *fitted.box) if fitted.picture is not None else None,
                     motion_span=(
                         (scene_start - timeline.scene_frames[index], timeline.total_frames)

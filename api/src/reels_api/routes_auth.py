@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
+from . import avatars
 from .db import get_db
 from .errors import ApiError
 from .models import Session, User
@@ -48,7 +49,10 @@ def me_payload(user: User) -> dict:
         "email": user.email,
         "name": user.name,
         "initial": avatar_initial(user.name),
+        "avatar_url": avatars.url(user),
         "must_change_password": user.must_change_password,
+        "is_director": user.is_director,
+        "department_id": user.department_id,
         "changelog_seen_at": user.changelog_seen_at.isoformat() if user.changelog_seen_at else None,
     }
 

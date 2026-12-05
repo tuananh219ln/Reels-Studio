@@ -1464,6 +1464,25 @@ Planned:
 - **Knowledge Base documents:** edit each document and trigger "AI soạn nháp" (AI draft); the food
   bank table with draft or approved status and source links; approve rows.
 
+### Muse (`/muse`, 2026-12-02)
+
+The director's department ([decision](decisions/2026-12-02-muse-org-chart.md)). A switch **Sơ đồ | Danh sách | Theo Page**;
+the chart is for the director from 768px up, the list below that and for members.
+
+- **Chart** (grey `COLORS.muted` frame, scrolls sideways when narrow, every colour from `COLORS`, none of its own): the
+  director's box is a light card in the orange tint (`primaryBg` with a `primaryBorder` edge: crown, "GIÁM ĐỐC" in the
+  brand text colour, name, email, "N Page đang giữ", "N nhân viên" as white chips) with their own assistant, a white
+  card, to its right; a 2px `primaryBorder` branch down to one chair a member (216px, white, `primary` top edge and
+  label), two Page boxes under each chair, a dashed "Ghế trống · Thêm nhân viên" per seat left. The connection is a dot
+  and a word (`StatusText`: green "Đã kết nối", yellow "Chưa kết nối Muse", red "Hết hạn ngày …") with "dùng lần cuối …"
+  on a quieter second line. Touch targets are 44px; icon-only buttons have an `aria-label`.
+- **Chair**: avatar (picture or initial), "NHÂN VIÊN", the connection name or the account name, email, the connection
+  status (with "Cách kết nối" when not connected), one line
+  "X làm · Y hẹn · Z đăng", "Việc: a chờ · b đang làm · c xong" only when not all zero, "Giao việc", and a "⋯" menu
+  (Đổi tên kết nối, Bớt khỏi phòng with a confirmation).
+- Above the chart four tiles: Nhân viên n/seats, Đã kết nối Muse, Page đã giao, Video cả phòng 7 ngày. Below it
+  "Page của giám đốc chưa giao" with "Giao cho…". "Tạo phòng" is the main button only while there is no department.
+
 ## Video Template
 
 One template, derived from the reference channel (see [content.md](content.md#video-formula)),
@@ -2023,3 +2042,32 @@ a switch at the top picks it (Affiliate has "màn Affiliate" and "gắn link aff
 read like a document of Kho kiến thức: a text column of at most 760 px and, with three or more headings, a sticky "Trên
 trang này" outline. Affiliate (two guides), Kho kiến thức (one) and Video (two: creating and finding videos, and editing, rendering and posting one) have it.
 
+
+## "Săn Sale Build PC" video: the look of the scenes
+
+Every scene of this style (`buildpc.py`, `buildpc_scenes.py`) stands on the same four background layers, from the spec "Đặc tả bố cục,
+chuyển động, hình ảnh và giao diện" ([decision](decisions/2026-12-04-buildpc-visual-system.md)): the theme's `bg` (the default
+orange theme: #07070A, not pure black), a 72 px grid of 1 px white lines at 6%, a floor glow in the accent colour (a radial
+gradient centred below the frame, 28%–40%), and a vignette with 4% film grain. The layers never stop: the grid slides down
+15 px per second, the glow breathes every 3 seconds, 24 specks rise 20–40 px per second and the camera pushes in from 1.00 to 1.06
+over the scene, so no scene stands still. The same seeds give the same frames.
+
+The eight parts of the board (scenes "danh sách linh kiện" and "tiến độ") are tiles with a line icon: a part not hunted yet is
+dimmed (40%) with a padlock, the part this episode hunts has an accent border that blinks every 1.2 seconds, and a hunted part
+has a green border, its deal price and a SALE flag. The palette of the orange theme is `accent` #FF7A1A, `positive` #2BF5A0 (the
+deal), `warn` #FFC93C, `muted` #8A8F98 and `card` #121318. `red-hud` keeps its own colours.
+
+The big texts of the orange theme (prices, titles, the model, the brand watermark) are set in Bungee at weight 400, in PC Shopee's "Neon game"
+look: white, a dark outline, a cyan glow, and mint `#5EF2D0` for a marked word ([decision](decisions/2026-12-04-buildpc-neon-text.md)); labels, chips
+and tile names stay in Be Vietnam Pro. A Build PC scene draws no second on-screen text over its own graphic.
+
+The reference-price scene stacks the prices as cards that slide up one after another and then strikes through the stack with
+one accent line (the deal scene after it counts the price down from them).
+
+The product scene stands the product on a hologram base (two rings, the outer dashed, turning against each other at 20° a
+second, tipped flat to a 520×90 ellipse under it), floats it 6 px every 3.5 seconds, sways it 2.5° and puts the brand name
+behind it, 260 px at 6%, drifting sideways. A product photo that is a transparent PNG also gets a rim light (40 px, accent at 35%).
+
+Not done yet (the rest of the spec): scenes of 1.5–2.5 seconds, its name typed in letter by letter,
+chart-style scene transitions with sounds, word-timed events from the voice, CRF 18. A person has to watch a rendered sample
+against this page before the look counts as done.

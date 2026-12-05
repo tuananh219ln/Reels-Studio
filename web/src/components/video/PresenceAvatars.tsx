@@ -31,7 +31,7 @@ export default function PresenceAvatars({ others }: { others: PresentMember[] })
                   boxShadow: member.editing ? `0 0 0 2px ${EDITING_COLOR}` : undefined,
                 }}
               >
-                <UserAvatar initial={member.initial} size={24} />
+                <UserAvatar initial={member.initial} src={member.avatar_url} size={24} />
               </span>
             </Tooltip>
           );

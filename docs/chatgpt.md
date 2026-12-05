@@ -318,6 +318,10 @@ need a normal browser login. Listing has a maximum page size of 50; use `offset`
   extend the underlying login session, and the connection still ends with it.
 - All tickets/codes/access/refresh tokens are stored only as SHA-256 hashes. The resource URL is
   bound to the authorization and connection; changing the configured URL requires reconnecting.
+- **A name for each connection** (migration 0155, [decision](decisions/2026-12-02-mcp-connection-labels.md)): the consent
+  screen has an optional "Tên kết nối" (for example "Muse 1"), kept through refreshes; a member renames it on **Cài đặt →
+  Kết nối MCP** and the director renames a member's on **Muse**. `last_used_at` is set when a tool runs through the
+  connection, at most once a minute, and is shown as "Dùng lần cuối".
 - **Cài đặt → Kết nối MCP → Thu hồi kết nối** revokes one of your connections. Other members
   cannot list or revoke it. Signing out of its originating browser session, signing out every
   device, disabling the user, or forcing a password change also prevents further access. A job
@@ -465,6 +469,7 @@ and never a Page token.
   `voice_format.clean`); the tool asks the assistant to change it only when the member asked and named each role's voice.
 - `set_video_title` (`reels:write`): the title scene's text from a suggestion (`option`, from 1), typed (`text`), or
   `no_title` ("Không dùng tiêu đề"); exactly one. `update_scene` also takes `video_loop` ("Lặp clip").
+- `list_my_tasks` (`reels:read`): the tasks the director gave this member (`status`: `open` by default), each with its kind, body, count, Page and video; `update_my_task` (`reels:write`): the member starts (`doing`) or finishes (`done`, with a note) one of their own ([decision](decisions/2026-12-02-muse-tasks.md)).
 - `get_whats_new` (`reels:read`): "Có gì mới", the changes the web lists after each deploy (title, detail, kind, when
   merged and deployed, the screens and in-app guides they touched), newest first, optionally only after `since`. Read
   from the web's `changelog.json` (CHANGELOG_URL, else next to MCP_PUBLIC_URL); an error until the first deploy wrote it.

@@ -31,6 +31,8 @@ from . import (
     auto_photos,
     autoedit,
     brands,
+    buildpc_jobs,
+    buildpc_script,
     config,
     facebook,
     fanpages,
@@ -59,6 +61,7 @@ from . import (
     service_usage,
     slot_comments,
     source_keys,
+    stock_owner,
     text_looks,
     tiktok,
     tiktok_publish,
@@ -105,6 +108,7 @@ from .videos import (
     auto_seconds,
     blur_of,
     drawn_layers,
+    drawn_text,
     drop_original,
     half_layer,
     inset_fields,
@@ -270,8 +274,13 @@ def run_job(
         if job.kind == "render":
             review.after_render(db, job.video_id)
             auto_approve.settle(db, job.video_id)
-        if job.kind in ("script", "clone") or (job.kind == "learn" and _has_script(db, job)):
+        # An episode's photos come from its product and its own scenes, never from a keyword search.
+        if (job.kind in ("script", "clone") or (job.kind == "learn" and _has_script(db, job))) and not _is_episode(
+            db, job
+        ):
             _queue_photos(db, job)
+        if job.kind in ("voice", "motion"):
+            buildpc_jobs.after_job(db, job, storage)
 
 
 def _has_script(db: DbSession, job: Job) -> bool:
@@ -291,6 +300,11 @@ def _reopen_notes(db: DbSession, job: Job) -> None:
             .values(status="open")
         )
         db.commit()
+
+
+def _is_episode(db: DbSession, job: Job) -> bool:
+    video = db.get(Video, job.video_id) if job.video_id is not None else None
+    return video is not None and video.buildpc is not None
 
 
 def _queue_photos(db: DbSession, job: Job) -> None:
@@ -320,6 +334,8 @@ def run_script_job(
     db: DbSession, job: Job, call: Callable[[str, str], str] | None, storage: DirectoryStorage | None = None
 ) -> None:
     video = db.get(Video, job.video_id)
+    if video.buildpc is not None:
+        return write_buildpc_voices(db, job, video, call)
     # A retried job whose script was already saved has nothing to do: no new Claude call,
     # and nothing the members edited meanwhile is overwritten.
     if not video.has_script:
@@ -356,6 +372,36 @@ def run_script_job(
         outro.add(db, storage, video)
         affiliate_rounds.ask_after_script(db, video, job.created_by_id)
         db.commit()
+
+
+def write_buildpc_voices(db: DbSession, job: Job, video: Video, call: Callable[[str, str], str] | None) -> None:
+    """The script job of a "Săn Sale Build PC" episode: Claude writes the narration of its scenes, the caption, the
+    hashtags and the title options (buildpc_script.py). Only the narration of the episode's own scenes is replaced; what
+    the members typed on the scenes, their photos and timing stay. A retried job whose answer was already saved has nothing
+    to do, so a retry never spends a second call."""
+    episode = video.buildpc
+    if episode.get("written"):
+        return
+    topic = knowledge.topic_of(db, video)
+    banned = topic.banned_words if topic else []
+    call, count_call = _llm(db, job, call)
+    try:
+        written = buildpc_script.generate(episode, banned, f"job {job.id}", count_call, call)
+    except ClaudeError as err:
+        raise JobFailure(err.message, err.detail) from None
+    by_scene = {item["id"]: item["scene_id"] for item in episode["scenes"]}
+    for scene_id, voice in written.voices.items():
+        scene = db.get(Scene, by_scene[scene_id])
+        if scene is not None:
+            scene.voice_text = voice
+    if written.caption:
+        video.caption = written.caption
+    if written.hashtags:
+        video.hashtags = written.hashtags
+    if written.titles:
+        video.title_options = written.titles
+    video.buildpc = {**episode, "written": True}
+    db.commit()
 
 
 def script_prompt(
@@ -864,14 +910,14 @@ def run_render_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
             # No "keywords": every photo or clip is already chosen, the renderer must never search stock itself.
             if is_backdrop(video) and not scene.is_title:
                 # "Video xuyên suốt": the renderer lays the title scene's photo or clip under this scene.
-                data = {"text": scene.text, "seconds": scene.seconds}
+                data = {"text": drawn_text(video, scene), "seconds": scene.seconds}
             elif scene.video_key:
                 if not storage.exists(scene.video_key):
                     raise JobFailure(f"{label} chưa có video trong storage, hãy tải video lên lại rồi render")
                 extension = scene.video_key.rsplit(".", 1)[-1]
                 clip = storage.copy_to(scene.video_key, folder / f"clip-{index:02d}.{extension}")
                 data = {
-                    "text": scene.text,
+                    "text": drawn_text(video, scene),
                     "seconds": scene.seconds,
                     "video": clip.name,
                     "video_start": scene.video_start,
@@ -891,7 +937,7 @@ def run_render_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
                 image = storage.copy_to(
                     scene.image_key, folder / f"image-{index:02d}.{scene.image_key.rsplit('.', 1)[-1]}"
                 )
-                data = {"text": scene.text, "seconds": scene.seconds, "image": image.name}
+                data = {"text": drawn_text(video, scene), "seconds": scene.seconds, "image": image.name}
                 # "Khung ảnh" (reels_render.framing): a content scene's photo on a slide video; "cover" is the default.
                 if (fit := photo_fit(video, scene)) != "cover":
                     data["image_fit"] = fit
@@ -1005,6 +1051,7 @@ def run_upload_export(db: DbSession, job: Job, storage: DirectoryStorage, video:
         edits = upload_edits(video)
         source = storage.copy_to(source_key, folder / "source.mp4")
         output = folder / "video.mp4" if edits else None
+        warnings: list[str] = []
         started = time.monotonic()
         if output is not None:
             music = _checked_music(video, storage, folder)
@@ -1018,13 +1065,14 @@ def run_upload_export(db: DbSession, job: Job, storage: DirectoryStorage, video:
                     music=music,
                     music_volume=video.music_volume / 100,
                     music_start=video.music_start,
+                    on_warning=warnings.append,
                 )
             except FFmpegError as err:
                 raise JobFailure("FFmpeg lỗi khi ghép chữ và nhạc", err.stderr_tail) from None
             except RenderError as err:
                 raise JobFailure(str(err)) from None
         try:
-            upload_mp4.save_export(db, storage, video, output, source, time.monotonic() - started, signature)
+            upload_mp4.save_export(db, storage, video, output, source, time.monotonic() - started, signature, warnings)
         except ApiError as err:
             raise JobFailure(err.message) from None
     finally:
@@ -1329,7 +1377,12 @@ def queue_tiktok_posts(db: DbSession) -> None:
         if video is None or not video.mp4_key or page is None or page.owner_id is None or not page.tiktok_account_id:
             continue
         account = db.get(AffiliateAccount, page.tiktok_account_id)
-        if account is None or not account.active or account.platform != "tiktok" or account.owner_id != page.owner_id:
+        if (
+            account is None
+            or not account.active
+            or account.platform != "tiktok"
+            or account.owner_id != stock_owner.of_page(page)
+        ):
             continue
         if active_job(db, video.id) is not None:
             continue  # the next round tries again
@@ -1491,7 +1544,7 @@ def queue_youtube_auto_posts(db: DbSession) -> None:
         connection = youtube_connections.of_channel(db, page.youtube_channel_id)
         if (
             connection is None
-            or connection.owner_id != page.owner_id
+            or connection.owner_id != stock_owner.of_page(page)
             or youtube_connections.needs_reconnect(connection)
         ):
             continue

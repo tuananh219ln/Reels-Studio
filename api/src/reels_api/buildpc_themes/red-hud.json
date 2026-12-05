@@ -1,0 +1,35 @@
+{
+  "name": "red-hud",
+  "extends": null,
+  "colors": {
+    "bg": "#000000",
+    "accent": "#FF243E",
+    "line": "#EC2F48",
+    "positive": "#2BE38A",
+    "positiveGlow": "#94F1C4",
+    "text": "#F5F3F4",
+    "textDim": "rgba(245,243,244,.55)",
+    "card": "#111111",
+    "cardBorder": "rgba(255,255,255,.12)",
+    "brand": "#F2B705",
+    "warn": "#FFC93C",
+    "muted": "#8A8F98"
+  },
+  "motion": {
+    "in": {
+      "ease": "power3.out",
+      "dur": 0.5
+    },
+    "stagger": 0.12,
+    "countDur": 0.5
+  },
+  "styles": {
+    "glow": {
+      "blur": 24,
+      "opacity": 0.6
+    }
+  },
+  "fonts": {
+    "display": "Be Vietnam Pro"
+  }
+}

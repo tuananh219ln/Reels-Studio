@@ -124,10 +124,16 @@ STATUS_LABELS = {
     "failed": "Lỗi",
 }
 # How a video is built (Video.mode): each scene over its own photo or clip, or one backdrop ("Video xuyên suốt").
-MODES = {"slides": "Slide ảnh", "single": "Video xuyên suốt"}
+MODES = {"slides": "Slide ảnh", "single": "Video xuyên suốt", "buildpc": "Săn Sale Build PC"}
+# A video of this mode is made from an episode's data (buildpc.py) and is chosen per video, never by a group's switch
+# and never switched to or from.
+EPISODE_MODE = "buildpc"
 # A topic group's "Kiểu video" (KnowledgeTopic.video_mode): one of MODES, or by turns on the Vietnam calendar day.
 ALTERNATE = "alternate"
-GROUP_VIDEO_MODES = {**MODES, ALTERNATE: "Xen kẽ theo ngày (ngày lẻ: xuyên suốt, ngày chẵn: slide)"}
+GROUP_VIDEO_MODES = {
+    **{k: v for k, v in MODES.items() if k != EPISODE_MODE},
+    ALTERNATE: "Xen kẽ theo ngày (ngày lẻ: xuyên suốt, ngày chẵn: slide)",
+}
 PHOTO_LAYER_MISSING = "Cảnh có ảnh món nhưng chưa có ảnh: chọn ảnh cho cảnh hoặc tắt ảnh món"
 HALF_PHOTO_MISSING = "Cảnh có ảnh chèn nhưng chưa có ảnh: chọn ảnh cho cảnh hoặc xoá ảnh chèn"
 CARD_PHOTO_MISSING = "Cảnh có thẻ nhưng thẻ chưa có ảnh: gắn lại ảnh thẻ hoặc xoá thẻ"
@@ -821,11 +827,23 @@ def sound_payload(sound: SceneSound) -> dict:
     }
 
 
+def effects_of(video: Video) -> list | None:
+    """The video's "Hiệu ứng" (reels_render.grade) as they join an upload's fingerprint; None while all are off, so
+    uploads exported before they existed stay current."""
+    options = render_options(video)
+    if not options.graded:
+        return None
+    return [options.color_look, options.auto_brightness, options.normalize_scenes, options.grain, options.vignette]
+
+
 def upload_edits(video: Video) -> dict:
     """What a member added over an "MP4 tải lên" (upload_mp4.py): its texts with the look they are drawn in (the
     video's title look), and the music; empty while there is neither."""
     source = video.source_mp4 or {}
     edits: dict = {}
+    effects = effects_of(video)
+    if effects:
+        edits["effects"] = effects
     if source.get("texts"):
         options = render_options(video)
         look = [asdict(options.title_palette()), options.title_text_size, options.title_text_case]
@@ -1075,9 +1093,18 @@ def logo_warnings(video: Video, scenes: list[Scene]) -> list[Issue]:
     return warnings
 
 
+def drawn_text(video: Video, scene: Scene) -> str:
+    """The text the render lays over the scene: its own, except in a "Săn Sale Build PC" video, whose scenes draw their words
+    in the graphic (buildpc_scenes), so a second copy over it would only repeat them."""
+    return "" if video.buildpc else scene.text
+
+
 def tier_warnings(video: Video, title: Scene | None, scenes: list[Scene]) -> list[Issue]:
     """Yellow warnings for PC Shopee's compact text: a title line over 14 characters, a scene's main line over 16 or its
-    sub line over 4 words. The text still renders, shrunk to fit; the warning says which line to shorten."""
+    sub line over 4 words. The text still renders, shrunk to fit; the warning says which line to shorten. A Build PC video
+    draws no scene text, so it has none."""
+    if video.buildpc:
+        return []
     values = effective(video)
     warnings: list[Issue] = []
     try:
@@ -1847,6 +1874,26 @@ def layout_payload(video: Video) -> dict:
     }
 
 
+def buildpc_state(video: Video) -> dict | None:
+    """What the page shows of a "Săn Sale Build PC" video (buildpc_jobs.py keeps the state in `videos.buildpc["build"]`):
+    whether its scenes are being made, how many are left, and the reason one stopped the chain; None for any other video."""
+    if video.mode != EPISODE_MODE or not video.buildpc:
+        return None
+    from .buildpc_scenes import NEEDS_PHOTO
+
+    build = video.buildpc.get("build")
+    error = build.get("error") if build else None
+    return {
+        # The scenes that show the product's photo; the others are graphics with no picture to find.
+        "photo_scene_ids": [s["scene_id"] for s in video.buildpc.get("scenes") or [] if s["id"] in NEEDS_PHOTO],
+        "episode": video.buildpc.get("episode"),
+        "part": video.buildpc.get("part"),
+        "building": build is not None and not error,
+        "left": len(build.get("todo") or []) if build else 0,
+        "error": error,
+    }
+
+
 def video_payload(db: DbSession, video: Video) -> dict:
     from . import review  # review.py reads this module's checks, so it cannot be imported at the top
 
@@ -1870,6 +1917,7 @@ def video_payload(db: DbSession, video: Video) -> dict:
         "title_review": title_review(video, title),
         "has_script": video.has_script,
         "hand_written": video.hand_written,
+        "buildpc": buildpc_state(video),
         # Where a "Tự viết" script came from (the imported file's name, a source video's link); "" when unsaid.
         "source_note": video.source_note,
         "title_options": video.title_options,

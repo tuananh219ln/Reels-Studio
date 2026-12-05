@@ -435,6 +435,7 @@ test("the menu is four headed groups in the order of the work, with no Bình lu�
   expect(items.map((item) => item.trim())).toEqual([
     "Video",
     "Bài viết",
+    "Cấu hình Build PC",
     "Bài đăng",
     "Thống kê",
     "Quản lý kênh",

@@ -79,7 +79,12 @@ function Users() {
   }
 
   const columns: ColumnsType<UserRow> = [
-    { title: "Ảnh", key: "avatar", width: 64, render: (_, row) => <UserAvatar initial={row.initial} /> },
+    {
+      title: "Ảnh",
+      key: "avatar",
+      width: 64,
+      render: (_, row) => <UserAvatar initial={row.initial} src={row.avatar_url} />,
+    },
     { title: "Email", dataIndex: "email" },
     { title: "Tên", dataIndex: "name", width: 200 },
     {

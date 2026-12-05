@@ -413,10 +413,13 @@ def save_export(
     source: Path,
     elapsed: float,
     signature: str,
+    notes: list[str] | None = None,
 ) -> None:
-    """The exported file becomes the video's MP4; with no `output` (texts and music removed) the sent file does."""
+    """The exported file becomes the video's MP4; with no `output` (texts and music removed) the sent file does.
+    `notes` are what the export could not do ("Hiệu ứng" that was skipped), shown with the file's own findings."""
     path = output or source
     info, checks = inspect(path)
+    checks += [{"label": "Hiệu ứng", "status": "warn", "detail": note} for note in notes or []]
     source_key = video.source_mp4["storage_key"]
     old_mp4, old_thumbnail = video.mp4_key, video.thumbnail_key
     if output is None:

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 
 /** Another member with the same video open. */
-export type PresentMember = { id: number; name: string; initial: string; editing: boolean };
+export type PresentMember = { id: number; name: string; initial: string; avatar_url: string | null; editing: boolean };
 
 // The api drops a page that has not reported for 30 s, so a report every 10 s survives two lost ones.
 const REPORT_MS = 10_000;

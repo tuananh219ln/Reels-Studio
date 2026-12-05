@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
-from . import page_queue, plans, schedule_tz
+from . import page_queue, plans, schedule_tz, stock_owner
 from .db import get_db
 from .errors import ApiError
 from .models import Fanpage, KnowledgeTopic, PageQueueItem, Session, Video
@@ -71,7 +71,7 @@ def _page_payload(db: DbSession, page: Fanpage, me: Session) -> dict:
         "id": page.id,
         "name": page.name,
         "owner": {"id": page.owner.id, "name": page.owner.name} if page.owner else None,
-        "mine": page.owner_id == me.user_id,
+        "mine": stock_owner.may_act(page, me.user_id),
         "topic": {"id": topic.id, "name": topic.name} if topic else None,
         "post_times": page_queue.post_times(db, page),
         "own_times": bool(page.post_times),
@@ -103,7 +103,7 @@ def _owned_page(db: DbSession, page_id: int, me: Session) -> Fanpage:
     page = db.scalar(select(Fanpage).where(Fanpage.id == page_id).with_for_update())
     if page is None or not page.active:
         raise ApiError(404, "fanpage_not_found", "Không tìm thấy Fanpage đang dùng")
-    if page.owner_id != me.user_id:
+    if not stock_owner.may_act(page, me.user_id):
         raise ApiError(403, "not_page_owner", "Chỉ chủ của Fanpage mới đổi được hàng chờ của Page")
     return page
 
@@ -120,7 +120,7 @@ def _page_for(db: DbSession, video: Video, body: AddBody, me: Session) -> Fanpag
         raise ApiError(409, "no_topic", "Video chưa thuộc nhóm chủ đề nào, hãy chọn Page")
     mine = db.scalars(
         select(Fanpage)
-        .where(Fanpage.active, Fanpage.owner_id == me.user_id, Fanpage.knowledge_topic_id == topic.id)
+        .where(Fanpage.active, stock_owner.acts_on(me.user_id), Fanpage.knowledge_topic_id == topic.id)
         .order_by(Fanpage.id)
     ).all()
     if not mine:
@@ -144,7 +144,7 @@ def video_item(video_id: int, me: Session = Depends(current_member), db: DbSessi
     pages = (
         db.scalars(
             select(Fanpage).where(
-                Fanpage.active, Fanpage.owner_id == me.user_id, Fanpage.knowledge_topic_id == video.knowledge_topic_id
+                Fanpage.active, stock_owner.acts_on(me.user_id), Fanpage.knowledge_topic_id == video.knowledge_topic_id
             )
         ).all()
         if item is None and video is not None and video.knowledge_topic_id
@@ -197,7 +197,7 @@ def remove(item_id: int, me: Session = Depends(current_member), db: DbSession = 
     item = db.get(PageQueueItem, item_id)
     if item is None:
         raise ApiError(404, "queue_item_not_found", "Video không còn trong hàng chờ, có thể đã được lên lịch")
-    if me.user_id not in (item.added_by_id, item.fanpage.owner_id):
+    if me.user_id != item.added_by_id and not stock_owner.may_act(item.fanpage, me.user_id):
         raise ApiError(403, "not_queue_owner", "Chỉ người thêm video hoặc chủ Fanpage mới bỏ được video khỏi hàng chờ")
     db.delete(item)
     db.commit()

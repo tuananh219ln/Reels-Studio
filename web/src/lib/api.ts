@@ -15,9 +15,127 @@ export type Me = {
   email: string;
   name: string;
   initial: string;
+  /** The member's picture (api `avatars.url`); null shows the initial. */
+  avatar_url: string | null;
   must_change_password: boolean;
+  /** The director makes and runs departments; `department_id` is the one the member works in (/muse). */
+  is_director: boolean;
+  department_id: number | null;
   /** "Có gì mới": when the newest change they were shown was merged (components/WhatsNew). */
   changelog_seen_at: string | null;
+};
+
+/** A department as /muse shows it (api routes_departments `_overview`): a member's card is their Pages and counts. */
+export type DepartmentPage = {
+  id: number;
+  name: string;
+  picture_url: string | null;
+  active: boolean;
+  token: "ok" | "error" | "unchecked";
+  token_error: string | null;
+  checked_at: string | null;
+  followers: number | null;
+};
+export type DepartmentConnection = {
+  id: number;
+  app: string;
+  label: string;
+  expires_at: string;
+  last_used_at: string | null;
+};
+export type DepartmentMember = {
+  id: number;
+  name: string;
+  email: string;
+  initial: string;
+  avatar_url: string | null;
+  is_active: boolean;
+  pages: DepartmentPage[];
+  tasks: { pending: number; doing: number; done: number };
+  /** Of the videos they made in the last 30 days, how many Muse made; `percent` is null with none. */
+  muse_use: { videos: number; muse: number; percent: number | null };
+  connections: DepartmentConnection[];
+  videos: { made: number; rendered: number; scheduled: number; published: number };
+};
+/** One row of a department's Page map (api departments `page_map`). */
+export type DepartmentPageRow = {
+  id: number;
+  name: string;
+  picture_url: string | null;
+  active: boolean;
+  owner: { id: number; name: string } | null;
+  group: string | null;
+  token: "ok" | "error" | "unchecked";
+  token_error: string | null;
+  followers: number | null;
+  queue: number;
+  slots: number;
+  posted_today: number;
+  scheduled_today: number;
+  use_percent: number | null;
+};
+export type MuseTaskKind = "make_videos" | "fill_footage" | "fix_video" | "custom";
+export type MuseTaskStatus = "pending" | "doing" | "done" | "cancelled";
+/** A job the director gave a member of a department (api muse_tasks `payload`). */
+export type MuseTask = {
+  id: number;
+  assignee: { id: number; name: string };
+  kind: MuseTaskKind;
+  kind_label: string;
+  body: string;
+  count: number | null;
+  fanpage: { id: number; name: string } | null;
+  video_id: number | null;
+  status: MuseTaskStatus;
+  result: string;
+  created_at: string;
+  started_at: string | null;
+  done_at: string | null;
+};
+/** The director's box on the chart; the Pages, assistant connections and totals only come to the director. */
+export type DepartmentDirector = {
+  id: number;
+  name: string;
+  email: string;
+  initial: string;
+  avatar_url: string | null;
+  /** The picture of their own Muse assistant (the "Trợ lý riêng" box). */
+  assistant_avatar_url?: string | null;
+  pages?: number;
+  connections?: DepartmentConnection[];
+};
+export type DepartmentTotals = {
+  members: number;
+  connected: number;
+  pages_given: number;
+  pages_all: number;
+  published_7d: number;
+};
+export type Department = {
+  id: number;
+  name: string;
+  page_limit: number;
+  seats: number;
+  members: DepartmentMember[];
+  director: DepartmentDirector | null;
+  /** The director's own Pages not given to anyone, and the numbers over the department: director only. */
+  director_pages?: DepartmentPage[];
+  totals?: DepartmentTotals;
+};
+export type Departments = { is_director: boolean; departments: Department[] };
+/** What the director reads before a Page changes hands (GET .../pages/{id}/handover). */
+export type PageHandover = {
+  page: string;
+  from: string | null;
+  to: string;
+  /** Open Facebook posts of the Page, and videos waiting in its queue: both stay as they are. */
+  scheduled: number;
+  queued: number;
+  /** The old owner's own accounts on the Page, cleared by the move. */
+  cleared: string[];
+  /** Videos and articles on or waiting for the Page whose Shopee products are not the new owner's stock. */
+  affected_total: number;
+  affected: { kind: "video" | "article"; id: number; title: string; products: string[] }[];
 };
 
 export type UserRow = {
@@ -25,6 +143,7 @@ export type UserRow = {
   email: string;
   name: string;
   initial: string;
+  avatar_url: string | null;
   is_active: boolean;
   last_login_at: string | null;
   active_sessions: number;
@@ -590,6 +709,16 @@ export type VideoDetail = VideoRow & {
   /** Where text, captions and the logo go, as the render lays them (api videos.layout_payload). */
   layout: VideoLayout;
   has_script: boolean;
+  /** "Săn Sale Build PC": whether its scenes are being made, how many are left, why the chain stopped; null for any other video. */
+  buildpc: {
+    episode: number;
+    part: string;
+    building: boolean;
+    left: number;
+    error: string | null;
+    /** The scenes that show the product's photo: the other scenes are graphics and need none. */
+    photo_scene_ids: number[];
+  } | null;
   /** "Tự viết": a member wrote the script; no AI wrote it or reviewed its safety. */
   hand_written: boolean;
   /** Where a "Tự viết" script came from (the imported file's name, a source video's link); "" when unsaid. */
@@ -1233,7 +1362,7 @@ export type PageContent = {
 export type VideoMode = "slides" | "single";
 
 /** A video's own mode: a built one, or "upload", a finished MP4 sent in whole (api upload_mp4): no scenes, never rendered. */
-export type VideoRowMode = VideoMode | "upload";
+export type VideoRowMode = VideoMode | "upload" | "buildpc";
 
 /** A topic group's "Kiểu video" (api videos.GROUP_VIDEO_MODES): a mode, or "alternate" (odd Vietnam days "single",
  * even days "slides"). A finished MP4 ("upload") is chosen per video, never by a group. */
@@ -1325,6 +1454,27 @@ export type VideoOptions = {
    * trên/dưới", px (0–300), for those that set none of their own. */
   inset_width_pct: number;
   inset_gap_px: number;
+  /** "Hiệu ứng" (api reels_render.grade): the colour look, "Tự cân sáng", "Làm đều sáng giữa các cảnh", film grain and a
+   * vignette. All off in a new video. */
+  color_look: ColorLook;
+  auto_brightness: boolean;
+  normalize_scenes: boolean;
+  grain: GrainLevel;
+  vignette: boolean;
+};
+
+export type ColorLook = "none" | "product_true" | "lookbook_warm" | "editorial_clean" | "vintage_film";
+export type GrainLevel = "off" | "light" | "medium" | "strong";
+
+/** One of the team's "Hiệu ứng" styles (Cài đặt, shared); a video copies its values. */
+export type EffectPreset = {
+  id: string;
+  name: string;
+  color_look: ColorLook;
+  auto_brightness: boolean;
+  normalize_scenes: boolean;
+  grain: GrainLevel;
+  vignette: boolean;
 };
 
 /** One of the team's text box styles (Cài đặt, shared); a video copies its colours. */
@@ -3102,3 +3252,34 @@ export type VideoStory = {
   /** The whole card as plain text, for "Sao chép hồ sơ video". */
   text: string;
 };
+
+/** One part of a Cấu hình of the Build PC series (api buildpc_config.payload). */
+export type BuildpcSlot = {
+  id: number;
+  /** 1..8, the episode number. */
+  position: number;
+  part: string;
+  label: string;
+  /** Its share of the budget, VND. */
+  planned: number;
+  product: { id: number; name: string; price: number; image: string | null } | null;
+  reference_price: number | null;
+  video_id: number | null;
+};
+
+export type BuildpcConfig = {
+  id: number;
+  name: string;
+  platform: string;
+  purpose: string;
+  budget: number;
+  knowledge_topic_id: number;
+  created_by_id: number | null;
+  can_edit: boolean;
+  slots: BuildpcSlot[];
+};
+
+export type BuildpcConfigSummary = Pick<
+  BuildpcConfig,
+  "id" | "name" | "platform" | "purpose" | "budget" | "knowledge_topic_id" | "can_edit"
+> & { chosen: number; made: number; total: number };

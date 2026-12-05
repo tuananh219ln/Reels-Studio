@@ -26,7 +26,10 @@ def test_login_sets_http_only_lax_cookie_for_30_days(client, db):
         "email": "an@doi.vn",
         "name": "Nguyễn Văn An",
         "initial": "A",
+        "avatar_url": None,
         "must_change_password": False,
+        "is_director": False,
+        "department_id": None,
         "changelog_seen_at": None,
     }
 

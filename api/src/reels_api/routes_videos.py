@@ -34,6 +34,9 @@ from . import (
     auto_photos,
     autoedit,
     brands,
+    buildpc,
+    buildpc_config,
+    buildpc_product,
     clips,
     edit_log,
     facebook,
@@ -59,6 +62,7 @@ from . import (
     slot_comments,
     source_keys,
     stock_clips,
+    stock_owner,
     text_looks,
     tts,
     upload_mp4,
@@ -111,6 +115,7 @@ from .uploads import (
     read_limited,
 )
 from .videos import (
+    EPISODE_MODE,
     JOB_KINDS,
     LIVE_POST_STATUSES,
     MAX_VOICE_BYTES,
@@ -202,7 +207,19 @@ class NewVideoBody(BaseModel):
     ai_effects: bool = False  # "AI gợi ý hiệu ứng": the script call also picks each scene's effects (AI scripts only)
     # How the video is built (videos.MODES): "slides", or "single" ("Video xuyên suốt", one backdrop). None: its
     # group's "Kiểu video" (videos.resolve_video_mode).
-    video_mode: Literal["slides", "single"] | None = None
+    video_mode: Literal["slides", "single", "buildpc"] | None = None
+    # "buildpc" ("Săn Sale Build PC"): the episode's data (buildpc.check_episode); no AI script, the scenes and their
+    # narration come from it. Ignored by every other mode.
+    episode: dict | None = None
+    # "buildpc" only: a product of the team's stock the episode is about (buildpc_product); its link goes in the comment
+    # and its picture on the scenes that show one.
+    product_id: int | None = None
+    # "buildpc" only: a part of a Cấu hình (buildpc_config.py). It sets the episode's number, part and place in the series,
+    # the group and the product, and the part keeps the video.
+    slot_id: int | None = None
+    # "buildpc" only: "Để Claude viết lời đọc" (buildpc_script.py). The scenes start with the template's narration and a
+    # script job replaces it with the handbook-style one; when the call fails the template's narration stays.
+    ai_script: bool = False
 
 
 class VideoPatchBody(BaseModel):
@@ -416,6 +433,23 @@ def start_video(
     Every way of making a video comes here, so its mode is decided here: the one asked, else its group's "Kiểu video"
     on `on` (the day it is made for; today in Vietnam by default). The caller commits."""
     manual = body.mode == "manual"
+    episode, product, slot = None, None, None
+    if body.video_mode == EPISODE_MODE:
+        if manual:
+            raise invalid("Video “Săn Sale Build PC” không viết tay, hãy nhập dữ liệu của tập")
+        raw = body.episode
+        if body.slot_id is not None:
+            slot = buildpc_config.slot_for_episode(db, body.slot_id)
+            if not isinstance(raw, dict):
+                raise buildpc.invalid("Hãy nhập dữ liệu của tập")
+            raw = buildpc_config.episode_of(db, slot, raw)
+            body = body.model_copy(
+                update={"knowledge_topic_id": slot.config.knowledge_topic_id, "product_id": slot.product_id}
+            )
+        episode = buildpc.check_episode(raw)
+        body = body.model_copy(update={"topic": body.topic.strip() or buildpc.default_topic(episode)})
+        if body.product_id is not None:  # refused before anything is made: a video is never left without its product
+            product = buildpc_product.load(db, body.product_id)
     title, scenes = None, []
     if manual:
         title, scenes = hand or (script_text.parse_title(body.topic), hand_written_scenes(body.script))
@@ -427,7 +461,7 @@ def start_video(
     group = db.get(KnowledgeTopic, body.knowledge_topic_id) if body.knowledge_topic_id else None
     if group is None:
         raise invalid("Hãy chọn nhóm chủ đề")
-    if not manual and not group.script_prompt:
+    if not manual and episode is None and not group.script_prompt:
         raise invalid(f"Nhóm chủ đề “{group.name}” chưa có prompt viết kịch bản")
     if title and len(title.voice) > MAX_VOICE_LENGTH:
         raise invalid(f"Lời đọc cảnh tiêu đề dài quá {MAX_VOICE_LENGTH} ký tự")
@@ -435,7 +469,8 @@ def start_video(
     video = Video(
         topic=topic,
         knowledge_topic_id=group.id,
-        has_script=manual,
+        has_script=manual or episode is not None,
+        buildpc=episode,
         created_by_id=me.user_id,
         ai_effects=body.ai_effects and not manual,
         mode=resolve_video_mode(body.video_mode, group, on),
@@ -449,7 +484,25 @@ def start_video(
     apply_default_music(db, video, get_storage(), me.user_id)
     if idea is not None:
         idea.video_id = video.id
-    if title:
+    if episode is not None:
+        # No AI script and no job: the scenes and their narration come from the episode, and members edit them.
+        plan = buildpc.scene_plan(episode)
+        _write_by_hand(
+            db,
+            video,
+            ScriptScene(text=plan[0]["text"], voice=plan[0]["voice"]),
+            [ScriptScene(text=s["text"], voice=s["voice"]) for s in plan[1:]],
+        )
+        db.flush()
+        rows = db.scalars(select(Scene).where(Scene.video_id == video.id).order_by(Scene.position)).all()
+        video.buildpc = {**episode, "scenes": [{"scene_id": r.id, "id": s["id"]} for r, s in zip(rows, plan)]}
+        if product is not None:
+            buildpc_product.attach(db, get_storage(), video, [(r, s["id"]) for r, s in zip(rows, plan)], product)
+        if slot is not None:
+            slot.video_id = video.id
+        if body.ai_script:
+            _enqueue(db, video, "script", me)
+    elif title:
         _write_by_hand(db, video, title, scenes)
         autoedit.apply_default(db, video)
         outro.add(db, get_storage(), video)
@@ -612,6 +665,8 @@ def patch_video(
             raise ApiError(409, "upload_video", "Video “MP4 tải lên” không đổi sang kiểu video khác được")
         if body.mode not in MODES:
             raise invalid("Kiểu video không có trong danh sách")
+        if EPISODE_MODE in (body.mode, video.mode) and body.mode != video.mode:
+            raise ApiError(409, "episode_video", "Video “Săn Sale Build PC” không đổi sang kiểu khác và ngược lại")
         video.mode = body.mode
     if "content_type" in fields and body.content_type is not None:
         kind = " ".join(unicodedata.normalize("NFC", body.content_type).split())
@@ -2808,7 +2863,7 @@ def my_topic_ids(db: DbSession, user_id: int) -> set[int]:
     return set(
         db.scalars(
             select(Fanpage.knowledge_topic_id).where(
-                Fanpage.owner_id == user_id, Fanpage.active.is_(True), Fanpage.knowledge_topic_id.is_not(None)
+                stock_owner.acts_on(user_id), Fanpage.active.is_(True), Fanpage.knowledge_topic_id.is_not(None)
             )
         )
     )

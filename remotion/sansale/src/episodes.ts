@@ -1,0 +1,125 @@
+// Mỗi tập chỉ cần điền 1 object ở đây. GIÁ DƯỚI ĐÂY LÀ DỮ LIỆU MẪU — thay bằng giá thật trước khi đăng.
+export type Art = 'main' | 'cpu' | 'ram' | 'ssd';
+export type Owned = {slot: string; name: string; price: number; saved: number; art: Art};
+
+export type Episode = {
+  id: string;
+  tap: number;
+  theme: string;
+  variants: {hook: 'slam' | 'slide' | 'scramble' | 'depth'; product: 'tilt' | 'specs' | 'orbit' | 'blueprint'; price: 'slot' | 'bars' | 'tag'; outro: 'teaser' | 'poll'};
+  dims?: [string, string]; // kích thước cho kiểu 'blueprint'
+  fx?: {transition: 'glitch' | 'stripes' | 'iris' | 'blinds'; rays?: boolean; sparks?: boolean; flare?: boolean; chroma?: boolean};
+  slot: string;            // ô linh kiện được mở trong tập này
+  art: Art;
+  hook: [string, string, string];
+  brand: string;           // dòng tên sản phẩm (từ được bọc *...* sẽ tô màu)
+  shortName: string;       // tên ngắn hiện trong ô tiến độ
+  callout: {label: string; sub: string};
+  specs: string[];         // 3 thông số cho kiểu 'specs'
+  oldPrice: number;
+  dealPrice: number;
+  stamp: string;
+  owned: Owned[];          // các món đã săn ở tập trước
+  next: string;            // tập sau săn gì (teaser)
+  poll: [string, string];  // 2 lựa chọn bình chọn (poll)
+  captions: [string, string, string, string];
+};
+
+const MAIN: Owned = {slot: 'MAINBOARD', name: 'TUF B760M', price: 2700000, saved: 700000, art: 'main'};
+const CPU: Owned = {slot: 'CPU', name: 'i5-12400F', price: 2350000, saved: 550000, art: 'cpu'};
+const RAM: Owned = {slot: 'RAM', name: 'DDR4 16GB', price: 790000, saved: 310000, art: 'ram'};
+
+export const EPISODES: Episode[] = [
+  {
+    id: 'Tap02-CPU', tap: 2, theme: 'cyberTim',
+    variants: {hook: 'slide', product: 'specs', price: 'bars', outro: 'poll'},
+    slot: 'CPU', art: 'cpu',
+    hook: ['CPU 6 NHÂN', 'GIẢM', '550K?!'],
+    brand: 'INTEL CORE *I5-12400F*',
+    shortName: 'i5-12400F',
+    callout: {label: 'LGA1700', sub: 'KHỚP MAIN TUF B760M'},
+    specs: ['6 NHÂN / 12 LUỒNG', 'BOOST 4.4 GHZ', 'SOCKET LGA1700'],
+    oldPrice: 2900000, dealPrice: 2350000, stamp: 'GIÁ SỐC',
+    owned: [MAIN], next: 'RAM', poll: ['RAM', 'SSD'],
+    captions: [
+      'CPU sáu nhân mà giảm tận 550 nghìn?',
+      'Core i5 12400F, sáu nhân mười hai luồng, khớp luôn main TUF',
+      'Sàn khác 2,9 triệu, deal này chỉ 2,35 triệu',
+      'Mở khoá món thứ hai. Tập sau săn RAM hay SSD? Bình luận nhé!',
+    ],
+  },
+  {
+    id: 'Tap03-RAM', tap: 3, theme: 'hoPhach',
+    variants: {hook: 'slam', product: 'tilt', price: 'slot', outro: 'teaser'},
+    fx: {transition: 'stripes', rays: true, sparks: true, flare: true, chroma: true},
+    slot: 'RAM', art: 'ram',
+    hook: ['RAM 16GB', 'DƯỚI', '800K?!'],
+    brand: 'RAM *DDR4 16GB* 3200MHZ',
+    shortName: 'DDR4 16GB',
+    callout: {label: '2 x 8GB', sub: 'CHẠY KÊNH ĐÔI'},
+    specs: ['16GB (2X8GB)', 'DDR4 3200MHZ', 'TẢN NHIỆT NHÔM'],
+    oldPrice: 1100000, dealPrice: 790000, stamp: 'DEAL HIẾM',
+    owned: [MAIN, CPU], next: 'SSD', poll: ['SSD', 'GPU'],
+    captions: [
+      'RAM 16GB mà dưới 800 nghìn?',
+      'DDR4 16GB bus 3200, hai thanh chạy kênh đôi',
+      'Sàn khác 1,1 triệu, deal này rẻ hơn 310 nghìn',
+      'Đã có ba món. Tập sau săn SSD!',
+    ],
+  },
+  {
+    id: 'Tap04-SSD', tap: 4, theme: 'bangLanh',
+    variants: {hook: 'slide', product: 'specs', price: 'slot', outro: 'poll'},
+    fx: {transition: 'iris', rays: true, sparks: true, flare: true, chroma: true},
+    slot: 'SSD', art: 'ssd',
+    hook: ['SSD 1TB', 'GEN4 CHỈ', '1,45 TRIỆU'],
+    brand: 'SSD *NVME 1TB* GEN4',
+    shortName: 'NVMe 1TB',
+    callout: {label: 'M.2 2280', sub: 'PCIE GEN4 X4'},
+    specs: ['ĐỌC 5000 MB/S', 'GHI 4200 MB/S', 'M.2 NVME GEN4'],
+    oldPrice: 1900000, dealPrice: 1450000, stamp: 'HÀNG HOT',
+    owned: [MAIN, CPU, RAM], next: 'GPU', poll: ['GPU', 'PSU'],
+    captions: [
+      'SSD 1TB Gen4 chỉ 1,45 triệu?',
+      'Đọc 5000 MB mỗi giây, khe M.2 có sẵn trên main',
+      'Sàn khác 1,9 triệu, deal này rẻ hơn 450 nghìn',
+      'Bốn trên tám món. Tập sau săn GPU hay PSU?',
+    ],
+  },
+];
+
+// ===== 10 MẪU: cùng dữ liệu tập 01 (main TUF), khác màu + chuyển động =====
+const BASE01: Omit<Episode, 'id' | 'theme' | 'variants' | 'fx'> = {
+  tap: 1, slot: 'MAINBOARD', art: 'main',
+  hook: ['MAIN TUF', 'CHỈ', '2,7 TRIỆU?!'],
+  brand: 'ASUS *TUF* GAMING B760M-PLUS',
+  shortName: 'TUF B760M',
+  callout: {label: 'INTEL LGA1700', sub: 'GEN 12 / 13 / 14'},
+  specs: ['SOCKET LGA1700', '4 KHE RAM DDR4', 'WIFI 6 + BLUETOOTH'],
+  dims: ['244 MM', '244 MM'],
+  oldPrice: 3400000, dealPrice: 2700000, stamp: 'DEAL HIẾM',
+  owned: [], next: 'CPU', poll: ['CPU', 'RAM'],
+  captions: [
+    'Main TUF chỉ 2,7 triệu?',
+    'Asus TUF Gaming B760M, socket LGA1700',
+    'Sàn khác bán 3,4 triệu, deal này rẻ hơn 700 nghìn',
+    'Mở khoá món đầu tiên. Tập sau săn gì?',
+  ],
+};
+type V = Episode['variants'];
+const ALLFX = {rays: true, sparks: true, flare: true, chroma: true};
+const mk = (n: number, theme: string, v: V, transition: NonNullable<Episode['fx']>['transition']): Episode =>
+  ({...BASE01, id: `Mau${String(n).padStart(2, '0')}`, theme, variants: v, fx: {transition, ...ALLFX}});
+
+export const TEMPLATES: Episode[] = [
+  mk(1, 'doNeon',    {hook: 'slam',     product: 'tilt',      price: 'slot', outro: 'teaser'}, 'glitch'),
+  mk(2, 'cyberTim',  {hook: 'slide',    product: 'specs',     price: 'bars', outro: 'poll'},   'iris'),
+  mk(3, 'hoPhach',   {hook: 'scramble', product: 'orbit',     price: 'tag',  outro: 'teaser'}, 'stripes'),
+  mk(4, 'bangLanh',  {hook: 'depth',    product: 'blueprint', price: 'slot', outro: 'poll'},   'blinds'),
+  mk(5, 'synthwave', {hook: 'slam',     product: 'orbit',     price: 'bars', outro: 'teaser'}, 'stripes'),
+  mk(6, 'matrix',    {hook: 'scramble', product: 'blueprint', price: 'slot', outro: 'poll'},   'glitch'),
+  mk(7, 'vangDen',   {hook: 'depth',    product: 'tilt',      price: 'tag',  outro: 'teaser'}, 'iris'),
+  mk(8, 'hoangHon',  {hook: 'slide',    product: 'orbit',     price: 'slot', outro: 'poll'},   'blinds'),
+  mk(9, 'aurora',    {hook: 'scramble', product: 'specs',     price: 'tag',  outro: 'teaser'}, 'iris'),
+  mk(10, 'tokyo',    {hook: 'depth',    product: 'blueprint', price: 'bars', outro: 'poll'},   'stripes'),
+];

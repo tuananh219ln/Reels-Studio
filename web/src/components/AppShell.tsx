@@ -14,6 +14,7 @@ import {
   MobileOutlined,
   MenuOutlined,
   MenuUnfoldOutlined,
+  DesktopOutlined,
   EditOutlined,
   FacebookOutlined,
   FileTextOutlined,
@@ -21,6 +22,7 @@ import {
   QuestionCircleOutlined,
   SettingOutlined,
   ShoppingOutlined,
+  SolutionOutlined,
   TeamOutlined,
   UnorderedListOutlined,
 } from "@ant-design/icons";
@@ -48,6 +50,7 @@ const NAV: { key: string; label: string; children: { key: string; icon: React.Re
     children: [
       { key: "/videos", icon: <PlaySquareOutlined />, label: "Video" },
       { key: "/articles", icon: <FileTextOutlined />, label: "Bài viết" },
+      { key: "/buildpc", icon: <DesktopOutlined />, label: "Cấu hình Build PC" },
     ],
   },
   {
@@ -57,6 +60,7 @@ const NAV: { key: string; label: string; children: { key: string; icon: React.Re
       { key: "/posts", icon: <UnorderedListOutlined />, label: "Bài đăng" },
       { key: "/stats", icon: <BarChartOutlined />, label: "Thống kê" },
       { key: "/fanpages", icon: <FacebookOutlined />, label: "Quản lý kênh" },
+      { key: "/muse", icon: <SolutionOutlined />, label: "Muse" },
       { key: "/affiliate", icon: <ShoppingOutlined />, label: "Affiliate" },
     ],
   },
@@ -173,6 +177,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  // "Muse" is for the director and the members of a department (docs/decisions/2026-12-02-departments.md).
+  const shown = (item: { key: string }) => item.key !== "/muse" || me.is_director || me.department_id !== null;
   const pageItem = (item: { key: string; icon: React.ReactNode; label: string }) => ({
     key: item.key,
     // On a rail only the icon shows, so the icon is the link (new tab, right-click); a plain click is the Menu's.
@@ -233,7 +239,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       mode="inline"
       selectedKeys={[selected]}
       style={{ border: "none", padding: "0 6px" }}
-      items={NAV.map((group) => ({ type: "group" as const, ...group, children: group.children.map(pageItem) }))}
+      items={NAV.map((group) => ({
+        type: "group" as const,
+        ...group,
+        children: group.children.filter(shown).map(pageItem),
+      }))}
       onClick={({ key, domEvent }) => {
         setDrawerOpen(false);
         // A rail shows only the icons: the click on one is the link (Ctrl/Cmd/Shift-click is the link's own).
@@ -283,7 +293,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           justifyContent: rail ? "center" : "flex-start",
         }}
       >
-        <UserAvatar initial={me.initial} />
+        <UserAvatar initial={me.initial} src={me.avatar_url} />
         {/* A phone keeps only the avatar, so the logo and the menu button fit beside it. */}
         {screens.sm !== false && !rail && (
           <span

@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import aliased
 
-from . import changelog, config, page_queue, plans, review, routes_guides, telegram, telegram_links
+from . import changelog, config, page_queue, plans, review, routes_guides, stock_owner, telegram, telegram_links
 from .analytics import VIETNAM
 from .errors import ApiError
 from .models import (
@@ -137,7 +137,7 @@ def today(db: DbSession, user: User, at: datetime | None = None) -> str:
             Publication.status == "scheduled",
             Publication.scheduled_at >= start,
             Publication.scheduled_at < start + timedelta(days=1),
-            (Video.created_by_id == user.id) | (page.owner_id == user.id),
+            (Video.created_by_id == user.id) | stock_owner.acts_on(user.id, page.owner_id),
         )
         .order_by(Publication.scheduled_at)
         .limit(15)
@@ -278,7 +278,7 @@ def queue_pages(db: DbSession, user: User, video: Video) -> list[Fanpage]:
             select(Fanpage)
             .where(
                 Fanpage.active.is_(True),
-                Fanpage.owner_id == user.id,
+                stock_owner.acts_on(user.id),
                 Fanpage.knowledge_topic_id == video.knowledge_topic_id,
             )
             .order_by(Fanpage.name)

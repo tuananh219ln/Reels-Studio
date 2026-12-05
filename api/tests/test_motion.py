@@ -141,7 +141,7 @@ def test_the_job_renders_the_markup_into_the_scenes_clip(committed, storage, fak
         assert (scene.seconds, scene.seconds_auto, scene.motion["pending"]) == (3.0, False, False)
         assert motion_payload(scene) == {"html": GOOD, "seconds": 3.0, "pending": False}
     report = json.loads(fake_hyperframes.read_text(encoding="utf-8"))
-    assert report["assets"] == ["BeVietnamPro-Black.ttf", "gsap.min.js", "photo.jpg"]
+    assert report["assets"] == ["BeVietnamPro-Black.ttf", "Bungee-Regular.ttf", "gsap.min.js", "photo.jpg"]
     assert f'data-duration="{round(3.0 + 2 * CROSSFADE_SIDE_SECONDS + motion.SPARE_SECONDS, 2):g}"' in report["html"]
     assert GOOD in report["html"]
     assert report["https_proxy"] == motion.DEAD_PROXY and "127.0.0.1" in report["no_proxy"]

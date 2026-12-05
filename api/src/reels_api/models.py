@@ -75,7 +75,57 @@ class User(Base):
     telegram_link_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     telegram_muted: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
 
+    # The director (migration 0154, docs/decisions/2026-12-02-departments.md): set by `python -m reels_api set-director`,
+    # makes and runs departments. The department the member works in, if any: one at most.
+    is_director: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), index=True)
+    # The member's picture (migration 0158, docs/decisions/2026-12-02-member-avatar.md): a storage key, null for none.
+    avatar_key: Mapped[str | None] = mapped_column(Text)
+    # The picture of the member's own Muse assistant, the director's box on the chart (same migration).
+    assistant_avatar_key: Mapped[str | None] = mapped_column(Text)
+
     sessions: Mapped[list["Session"]] = relationship(back_populates="user")
+    department: Mapped["Department | None"] = relationship(foreign_keys=[department_id])
+
+
+class MuseTask(Base):
+    """A job the director gives a member of a department (muse_tasks.py): "make 3 videos about X for Page A", fill a
+    video's footage, fix a video. The member's assistant reads its own through MCP and reports back."""
+
+    __tablename__ = "muse_tasks"
+    __table_args__ = (Index("ix_muse_tasks_assignee_status", "assignee_id", "status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id", ondelete="CASCADE"), index=True)
+    assignee_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    fanpage_id: Mapped[int | None] = mapped_column(ForeignKey("fanpages.id", ondelete="SET NULL"))
+    video_id: Mapped[int | None] = mapped_column(ForeignKey("videos.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(16))  # make_videos | fill_footage | fix_video | custom
+    body: Mapped[str] = mapped_column(Text, default="", server_default="")
+    count: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(10), default="pending", server_default="pending")
+    result: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    assignee: Mapped[User] = relationship(foreign_keys=[assignee_id])
+    fanpage: Mapped["Fanpage | None"] = relationship(foreign_keys=[fanpage_id])
+
+
+class Department(Base):
+    """A group of members (the director's "muse") that the director runs from /muse; each member has at most
+    `departments.PAGE_LIMIT` Pages (departments.py)."""
+
+    __tablename__ = "departments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Chairs drawn on the department chart; a member needs one (migration 0157).
+    seats: Mapped[int] = mapped_column(default=5, server_default="5")
 
 
 class Session(Base):
@@ -126,6 +176,8 @@ class McpAuthorization(Base):
     # The callback this grant goes back to: one the client registered (a loopback one on this session's port).
     # Empty on grants made before Claude could connect, which used the client's only callback.
     redirect_uri: Mapped[str] = mapped_column(Text, server_default="")
+    # The name the member gave the connection on the consent screen (migration 0155); "" for none.
+    label: Mapped[str] = mapped_column(String(60), default="", server_default="")
     code_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
@@ -145,6 +197,10 @@ class McpConnection(Base):
     access_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Its name ("Muse 1") from the consent screen, kept when the tokens rotate, and when a tool last ran through it
+    # (mcp_auth.touch, at most once a minute) (migration 0155).
+    label: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     client: Mapped[McpClient] = relationship()
 
@@ -443,6 +499,8 @@ class Video(Base):
     # Switching keeps every photo, clip and layer, so switching back loses nothing. "upload" is a finished MP4 sent in
     # whole: no scenes, never rendered (videos.UPLOAD).
     mode: Mapped[str] = mapped_column(String(16), default="slides", server_default="slides")
+    # "Săn Sale Build PC" (mode "buildpc", buildpc.py): the episode's checked data; null for every other video.
+    buildpc: Mapped[dict | None] = mapped_column(JSONB)
     # "Loại nội dung": what kind of content a member says it is (Hướng dẫn, Mẹo nhanh...), free text; "" for none.
     content_type: Mapped[str] = mapped_column(String(40), default="", server_default="")
     variant_of_id: Mapped[int | None] = mapped_column(ForeignKey("videos.id", ondelete="SET NULL"))
@@ -2165,3 +2223,41 @@ class CompetitorReport(Base):
     pain_points: Mapped[list] = mapped_column(JSONB, default=list)
     recommendations: Mapped[list] = mapped_column(JSONB, default=list)
     markdown: Mapped[str] = mapped_column(Text, default="")
+
+
+class BuildpcConfig(Base):
+    """A "Cấu hình" of the Build PC series: one PC built from eight products of a group's Shopee stock, one episode a
+    day (docs/decisions/2026-12-04-buildpc-config.md)."""
+
+    __tablename__ = "buildpc_configs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    platform: Mapped[str] = mapped_column(String(80), default="", server_default="")  # "AMD AM5 · DDR5 · ATX"
+    purpose: Mapped[str] = mapped_column(String(80), default="", server_default="")  # "Game + edit video"
+    budget: Mapped[int] = mapped_column(Integer)  # VND, for the whole PC
+    knowledge_topic_id: Mapped[int] = mapped_column(ForeignKey("knowledge_topics.id"))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    slots: Mapped[list["BuildpcSlot"]] = relationship(
+        back_populates="config", order_by="BuildpcSlot.position", cascade="all, delete-orphan"
+    )
+
+
+class BuildpcSlot(Base):
+    """One part of a configuration, in the order its episode comes: the product chosen for it, the reference price and
+    the episode made from it."""
+
+    __tablename__ = "buildpc_slots"
+    __table_args__ = (UniqueConstraint("config_id", "position", name="uq_buildpc_slots_position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    config_id: Mapped[int] = mapped_column(ForeignKey("buildpc_configs.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer)  # 1..8, the episode number
+    part: Mapped[str] = mapped_column(String(16))  # a key of buildpc_config.PARTS
+    planned: Mapped[int] = mapped_column(Integer)  # the part's share of the budget, VND
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("affiliate_products.id", ondelete="SET NULL"))
+    reference_price: Mapped[int | None] = mapped_column(Integer)  # the price elsewhere, VND (the stock holds one)
+    video_id: Mapped[int | None] = mapped_column(ForeignKey("videos.id", ondelete="SET NULL"))
+    config: Mapped[BuildpcConfig] = relationship(back_populates="slots")
+    product: Mapped["AffiliateProduct | None"] = relationship()

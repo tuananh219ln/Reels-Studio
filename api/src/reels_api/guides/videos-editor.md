@@ -3,6 +3,18 @@
 
 Trang một video (`/videos/<số>`) tự cập nhật khi có job chạy và khi đồng đội sửa cùng lúc.
 
+## Video “Săn Sale Build PC”: Dựng cảnh
+Video tạo bằng **Tạo tập Build PC** có nút **Dựng cảnh** ở đầu trang. Trước khi bấm:
+- Chỉ ba cảnh **sản phẩm**, **tính năng** và **hợp với** cần ảnh; các cảnh còn lại (giá, bảng linh kiện, tiến độ…) là đồ họa thuần, không cần tìm ảnh. Thanh trạng thái “Ảnh” và nút “Lấy ảnh Google” chỉ tính ba cảnh đó.
+- Gắn **ảnh sản phẩm** cho các cảnh **sản phẩm**, **tính năng** và **hợp với** (ảnh nền trong càng đẹp); cảnh thiếu ảnh vẫn dựng nhưng khung ảnh để trống.
+- Ảnh **PNG tách nền** (nền trong suốt) tìm trên Google rồi dán vào cảnh sẽ được dùng đúng như vậy: ở cảnh **sản phẩm** nó đứng trên bệ hologram và có viền sáng màu nhấn quanh hình. Ảnh có nền (JPG) vẫn dùng được nhưng không có viền sáng.
+- Sửa lời đọc nếu cần. Lời đọc được điền sẵn từ dữ liệu của tập.
+- Ô **Chữ trên màn hình** của cảnh Build PC chỉ để bạn nhận ra cảnh: video **không vẽ** chữ đó lên hình vì mỗi cảnh đã có chữ đồ họa riêng (giá, tên model, tính năng…). Muốn đổi chữ trong cảnh thì sửa dữ liệu của tập.
+
+Bấm **Dựng cảnh**: app tạo giọng đọc trước (nếu còn thiếu, tốn tiền giọng một lần cho mỗi đoạn), rồi dựng từng cảnh thành cảnh động, lần lượt cảnh này sau cảnh kia. Nút ghi “Đang dựng, còn N cảnh”; trong lúc đó video có một việc đang chạy nên chưa lưu được chỗ khác. Mỗi cảnh dài theo lời đọc của nó, và âm thanh hiệu ứng của mẫu được đặt sẵn lên cảnh (âm thanh bạn tự thêm vẫn giữ).
+
+Nếu một cảnh không dựng được (ví dụ cảnh **tính năng** quá ngắn cho số tính năng), việc dựng dừng lại và báo lý do; sửa rồi bấm **Dựng cảnh** lần nữa, app dựng lại từ cảnh đầu. Sau khi dựng xong, render và đăng như video khác.
+
 ## Vị trí chữ, phụ đề và logo
 Mọi video dùng chung các mốc này khi bạn chưa tự kéo: **tiêu đề và chữ cảnh** bắt đầu cách mép trên 290 px, **phụ đề** nằm gần mép dưới, **logo** ở góc trên bên phải, phía trên chữ. Cỡ chữ, phông và kiểu chữ vẫn theo cài đặt của video và của nhóm chủ đề.
 - **Vùng an toàn** (tab Thiết lập): **TikTok, Facebook** (mặc định) cho bài đăng thường; **Mọi nền tảng** khi đăng cả YouTube Shorts, Instagram hoặc chạy quảng cáo (phụ đề cao hơn, lề phải rộng hơn).
@@ -19,6 +31,15 @@ Bật **Ảnh chèn** ở thẻ cảnh: ảnh của cảnh nằm **hết bề ng
 - Muốn đặt tay: bấm **Chỉnh vị trí chữ & ảnh chèn** rồi kéo ảnh, hoặc sửa **Mép trên**. Đã đặt tay thì đổi chữ ảnh không nhảy; **Vị trí gốc** đưa về tự căn.
 - Cảnh báo vàng hiện khi chữ đặt quá thấp (ảnh không đủ chỗ) hoặc ảnh quá nhỏ (phóng to hơn 2 lần sẽ mờ).
 - **Cảnh cuối** cũng nằm full ngang như các cảnh khác. **Ảnh chèn đã bật từ trước** giữ hình vuông; muốn đổi, bấm **Dùng bố cục full ngang**.
+
+## Hiệu ứng (mẫu màu, hạt phim, tự cân sáng)
+Mục **Hiệu ứng** nằm dưới **Nhạc nền** (tab **Thiết lập** của video dựng từ cảnh, cột giữa của video MP4 tải lên); mặc định tắt hết, video cũ không đổi.
+- **Mẫu màu:** **Chuẩn màu SP** (màu vải đúng, hợp video bán hàng), **Lookbook ấm** (áo dài, đồ truyền thống), **Editorial trong** (đồ công sở, váy sáng), **Vintage film** (hoài cổ, không nên dùng cho clip chốt đơn vì lệch màu sản phẩm). Chọn một mẫu thì **Tự cân sáng** tự bật theo.
+- **Tự cân sáng:** đưa từng cảnh tối hoặc sáng về cùng một độ sáng chuẩn, nên các cảnh ra đồng đều. **Làm đều sáng giữa các cảnh** dùng khi một cảnh có chỗ sáng chỗ tối chênh nhiều.
+- **Hạt phim** (Nhẹ, Vừa, Rõ) và **Viền tối nhẹ** làm hình bớt "nhựa". Hạt phim làm file xuất nặng hơn một chút.
+- Hiệu ứng chỉ phủ lên hình, **chữ giữ nguyên màu**. Bản xem trước trong trình sửa chưa hiện hiệu ứng; xem trên file MP4 xuất ra.
+- **Lưu thành kiểu của đội:** lưu bộ hiệu ứng đang dùng với một tên (ví dụ "Áo dài – Hồ Gươm"); video khác chọn kiểu đó là điền sẵn cả bộ. Sửa hoặc xoá kiểu không làm đổi video đã dùng.
+- Đổi hiệu ứng thì video báo cần xuất lại.
 
 ## Phông chữ của hộp chữ
 Tab **Thiết lập** có ô **Phông chữ**: **Be Vietnam Pro** (chữ gốc) hoặc **Bungee** (chữ to, vuông, kiểu game). Áp cho chữ tiêu đề và chữ các cảnh. Muốn cả nhóm (như Sức khỏe) dùng Bungee, chọn ở thẻ **Chữ & phụ đề** của nhóm đó trong Kho kiến thức; video mới của nhóm sẽ bắt đầu bằng phông đó.
@@ -40,6 +61,7 @@ Video dựng sẵn (Muse tải lên, hoặc **Import MP4**) không có cảnh ha
 - **Xem trước:** chữ hiện ngay trên video đúng như lúc xuất, đúng giây của nó. **Kéo chữ** trên video để đặt chỗ (ô vị trí đổi thành *Đã kéo*; bấm Trên, Giữa hay Dưới để bỏ chỗ đã kéo).
 - **Thiết lập chữ:** kiểu hộp chữ, màu chữ, chữ đánh dấu, nền, độ trong, cỡ, dạng chữ, phông và vùng an toàn, như cảnh tiêu đề. Áp dụng cho mọi chữ của video đó.
 - **Nhạc nền:** chọn từ thư viện hoặc tải MP3, chỉnh âm lượng và giây bắt đầu của bài. Tiếng có sẵn trong video được giữ, nhạc phát bên dưới.
+- **Hiệu ứng** (dưới Nhạc nền): mẫu màu, tự cân sáng, hạt phim, viền tối, như mục “Hiệu ứng” bên dưới. Hiệu ứng chỉ phủ lên hình, chữ thêm vào vẫn giữ màu kiểu; bấm **Xuất video** để áp. Bản xem trước bên cạnh chưa hiện hiệu ứng.
 - Bấm **Xuất video**, đợi xong rồi xem ở **Bản đã xuất** (nghe được nhạc ở đây) và **Duyệt**. Sửa chữ, kiểu chữ hoặc nhạc sau đó thì phải xuất và duyệt lại.
 - Bỏ hết chữ và nhạc rồi xuất: video trở về đúng file gốc. **Thay MP4** giữ nguyên chữ và nhạc, bạn chỉ cần xuất lại.
 
