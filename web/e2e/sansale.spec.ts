@@ -78,3 +78,30 @@ test("a price not under the reference price is kept and named, and the template 
   await page.getByTestId("sansale-look").filter({ hasText: "Mẫu 03" }).click();
   await expect(page.getByTestId("sansale-template")).toContainText("Mẫu 03 · Hổ Phách");
 });
+
+test("a review (Review đơn) has the same main button, Render", async ({ page }) => {
+  await loginAsSeed(page);
+  const knowledge = await (await page.request.get("/api/knowledge")).json();
+  const group = knowledge.topics.find((topic: { name: string }) => topic.name === "Sức khỏe").id;
+  const { tap, slot, art, shortName, callout, next, poll, ...common } = EPISODE;
+  void [tap, slot, art, shortName, callout, next, poll];
+  const made = await page.request.post("/api/videos", {
+    data: {
+      topic: "",
+      knowledge_topic_id: group,
+      kind: "sansale-review",
+      episode: {
+        ...common,
+        variants: { ...EPISODE.variants, outro: "cta" },
+        review: { pros: ["Chạy mát"], cons: ["Hơi ồn"], fit: ["Game", "Đồ hoạ"], score: 8.5 },
+        cta: ["LINK DEAL", "Ở BÌNH LUẬN"],
+      },
+    },
+    headers: { Origin: new URL(page.url()).origin },
+  });
+  expect(made.ok()).toBe(true);
+  await page.goto(`/videos/${(await made.json()).id}`);
+  await expect(page.getByTestId("sansale-primary")).toBeEnabled();
+  await expect(page.getByTestId("sansale-primary")).toHaveText("Render");
+  await expect(page.getByTestId("sansale-render-note")).toContainText("Tạo MP4");
+});

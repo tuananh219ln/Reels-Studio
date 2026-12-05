@@ -365,8 +365,6 @@ def _enqueue(
 
 def _ensure_renderable(db: DbSession, video: Video) -> None:
     if video.kind in sansale.SANSALE_KINDS:
-        if video.kind != "sansale-buildpc":  # the review template is not made yet
-            raise ApiError(409, "sansale_render_soon", "Render video review “Săn Sale” sắp có")
         blocking = sansale.blocking(video.sansale["episode"], video.kind)
         if blocking:
             raise ApiError(409, "sansale_blocked", f"Chưa render được: {blocking[0]['message']}")
