@@ -214,6 +214,11 @@ jobs:
         run: |
           node --experimental-strip-types --no-warnings ../remotion/sansale/export-episodes.ts > ../remotion/sansale/episodes.json
           git diff --exit-code -- ../remotion/sansale/episodes.json
+      # The same for the colour sets and looks the web app's "Mẫu đang dùng" card reads.
+      - name: Sansale looks JSON is up to date
+        run: |
+          node --experimental-strip-types --no-warnings ../remotion/sansale/export-looks.ts > src/components/video/sansaleTemplates.json
+          git diff --exit-code -- src/components/video/sansaleTemplates.json
       - name: Cloudflare build
         env:
           API_URL: https://api.invalid

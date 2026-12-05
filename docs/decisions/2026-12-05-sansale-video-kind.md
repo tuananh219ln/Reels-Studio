@@ -40,7 +40,14 @@ The owner's answers on 2026-12-05 settled the three points where the spec met ea
   while typing and named in `problems` (`empty`, `price_order`); a wrong colour set, a wrong number of lines or a price that is
   not a number is refused (422). A price change sets `priced_at`; "giá đã quá 24 giờ" counts from it.
 
+## Slice 3: the page
+
+- `SansaleReview` draws a "Săn Sale" video's page (docs/ux-guidelines.md, "A Săn Sale video's page").
+- **The colour sets and the ten looks come from the template, not a copy**: `remotion/sansale/export-looks.ts` writes
+  `web/src/components/video/sansaleTemplates.json` (THEMES and TEMPLATES), `sansaleTemplates.ts` reads it, and a second step
+  of the "web" job fails when the committed JSON differs from the export, as for `episodes.json`.
+
 ## Not done yet
 
-- The page (compact review, "Tạo tập n" on the Cấu hình page), the voice and music block, the guide in the app, and the
-  render job. The "Render" and "Đăng bài" buttons for these videos depend on the worker's MP4.
+- "Tạo tập n" on the Cấu hình page (PR 3), the voice and music block, "Nhân bản", and the render job. The "Render" and
+  "Đăng bài" buttons for these videos depend on the worker's MP4.
