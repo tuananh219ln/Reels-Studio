@@ -105,3 +105,43 @@ test("a review (Review đơn) has the same main button, Render", async ({ page }
   await expect(page.getByTestId("sansale-primary")).toHaveText("Render");
   await expect(page.getByTestId("sansale-render-note")).toContainText("Tạo MP4");
 });
+
+test("Tạo video Review: locked with its reason until there is a product, a higher reference price and, for a long name, a display name", async ({
+  page,
+}) => {
+  await loginAsSeed(page);
+  const product = (id: number, name: string, price: number) => ({ id, name, price });
+  // The stock list only; the api's own checks and the video it makes are covered by api/tests/test_sansale_video.py.
+  await page.route("**/api/affiliate-products/page**", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          product(1, "Chuột Logitech G304", 450_000),
+          product(2, "Bàn phím cơ Aula AU75 | Gasket, hot-swap | Bản 3 mode, bảo hành 12 tháng", 1_119_000),
+        ],
+      },
+    }),
+  );
+  await page.goto("/videos");
+  await page.getByTestId("new-review-button").click();
+  const reason = page.getByTestId("review-reason");
+  const make = page.getByTestId("review-make");
+  await expect(reason).toHaveText("Chưa chọn sản phẩm trong kho.");
+  await expect(make).toBeDisabled();
+  await page.getByTestId("review-product").click();
+  await page.getByText("Chuột Logitech G304", { exact: false }).click();
+  await expect(reason).toHaveText("Chưa nhập giá tham khảo sàn khác.");
+  await page.locator("#review-reference").fill("450000");
+  await expect(reason).toHaveText("Giá deal phải thấp hơn giá tham khảo.");
+  await page.locator("#review-reference").fill("600000");
+  await expect(make).toBeEnabled(); // a short name: the display name is optional
+  await expect(page.getByTestId("review-display")).toBeVisible();
+  // A long name with "|": the display name is required.
+  await page.getByTestId("review-product").click();
+  await page.getByText("Bàn phím cơ Aula AU75", { exact: false }).click();
+  await page.locator("#review-reference").fill("1400000");
+  await expect(reason).toHaveText("Chưa nhập tên hiển thị trong video.");
+  await expect(make).toBeDisabled();
+  await page.getByTestId("review-display").fill("Aula AU75 3 mode");
+  await expect(make).toBeEnabled();
+});

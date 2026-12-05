@@ -15,6 +15,13 @@ Bấm **Tạo video**. Hộp thoại có:
 
 Xong thì app mở trang chỉnh sửa video (xem hướng dẫn "chỉnh sửa, render và đăng video").
 
+## Tạo video Review
+Nút **Tạo video Review** (cạnh **Tạo video**) làm một video review một sản phẩm trong kho Shopee:
+1. Chọn **sản phẩm đã duyệt trong kho**. **Giá deal** và ảnh sản phẩm tự điền.
+2. Nhập **giá tham khảo sàn khác** (phải cao hơn giá deal).
+3. **Tên hiển thị trong video**: không bắt buộc, nhưng **bắt buộc** khi tên sản phẩm có dấu | hoặc dài quá 40 ký tự (ghi rõ phiên bản ứng với giá deal).
+Bấm **Tạo video Review**, app chuyển thẳng sang trang video. Hook, thông số và phụ đề là bản nháp ghép từ tên và giá; **ưu điểm, nhược điểm và “hợp với” để trống**, bạn viết ở trang video (khối **Cần xem lại** nhắc, và chưa render được khi còn ô trống). **Điểm** bắt đầu ở 8 là số tạm, hãy sửa thành điểm của bạn. Link affiliate của sản phẩm được gắn sẵn vào video.
+
 ## Tạo tập Build PC
 Nút **Tạo tập Build PC** (cạnh **Tạo video**) mở màn **Cấu hình Build PC**: tập Build PC giờ tạo từ một món của cấu hình (xem hướng dẫn của màn đó), không còn hộp nhập tay ở đây. Phần dưới đây chỉ dành cho các video Build PC kiểu cũ đã tạo trước đây.
 Video “Săn Sale Build PC” kiểu cũ: một video đồ họa chuyển động dọc khoảng 40 giây, mỗi tập một linh kiện, làm từ **dữ liệu của tập**, không có AI viết kịch bản và không tốn AI.

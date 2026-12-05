@@ -258,3 +258,15 @@ def test_a_photo_is_a_product_id_and_changes_the_fingerprint():
         assert "photo" not in sansale.check_episode({**deepcopy(BUILD), "photo": bad}, "sansale-buildpc")
     plain = sansale.check_episode(deepcopy(BUILD), "sansale-buildpc")
     assert sansale.signature(kept, "sansale-buildpc") != sansale.signature(plain, "sansale-buildpc")
+
+
+def test_a_review_draft_from_a_product_is_kept_and_only_its_texts_are_missing():
+    from reels_api.models import AffiliateProduct
+    from reels_api.sansale_review import episode_for_product
+
+    product = AffiliateProduct(id=7, name="Bàn phím cơ Aula AU75", price=1_119_000, image_key="x")
+    kept = sansale.check_episode(episode_for_product(product, 1_399_000), "sansale-review", draft=True)
+    assert (kept["photo"], kept["series"], kept["variants"]["outro"], kept["art"]) == (7, "review", "cta", "none")
+    assert kept["hook"][2] == "280K?!" and "*AU75*" in kept["brand"]
+    found = sansale.problems(kept, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True)
+    assert {item["id"] for item in found} == {"empty"}

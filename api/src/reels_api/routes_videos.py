@@ -59,6 +59,7 @@ from . import (
     review,
     sansale,
     sansale_buildpc,
+    sansale_review,
     script_split,
     script_text,
     slot_comments,
@@ -222,6 +223,8 @@ class NewVideoBody(BaseModel):
     look: int | None = None
     # "sansale-buildpc" from a part: how the product is named in the video (required for a long name or one with "|").
     display_name: str | None = None
+    # "sansale-review" from a product of the stock (`product_id`): the reference price typed in the dialog (sansale_review).
+    reference_price: int | None = None
     # "buildpc" only: a product of the team's stock the episode is about (buildpc_product); its link goes in the comment
     # and its picture on the scenes that show one.
     product_id: int | None = None
@@ -438,7 +441,7 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
     (`has_script` stays false), so nothing that needs them can start; its MP4 will come from the template's render."""
     if body.mode == "manual":
         raise invalid("Video “Săn Sale” không viết tay, hãy nhập dữ liệu của tập")
-    slot = None
+    slot = product = None
     if body.slot_id is not None:
         if body.kind != "sansale-buildpc":
             raise invalid("Chỉ tập Build PC được tạo từ một ô của cấu hình")
@@ -446,6 +449,14 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
         body = body.model_copy(update={"knowledge_topic_id": slot.config.knowledge_topic_id})
         episode = sansale.check_episode(
             sansale_buildpc.episode_for_slot(db, slot, body.look, body.display_name), body.kind
+        )
+    elif body.kind == "sansale-review" and body.product_id is not None:
+        product = sansale_review.product_for_review(db, body.product_id)
+        body = body.model_copy(update={"knowledge_topic_id": body.knowledge_topic_id or product.knowledge_topic_id})
+        episode = sansale.check_episode(
+            sansale_review.episode_for_product(product, body.reference_price, body.look, body.display_name),
+            body.kind,
+            draft=True,
         )
     else:
         episode = sansale.check_episode(body.episode, body.kind)
@@ -468,6 +479,8 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
     video_options.apply_defaults(db, video, me.user_id)
     db.add(video)
     db.flush()
+    if product is not None:
+        db.add(VideoAffiliateProduct(video_id=video.id, product_id=product.id))
     if slot is not None:
         # The part keeps the video, and its product goes on the video as on any video (its link is in the comment).
         db.add(VideoAffiliateProduct(video_id=video.id, product_id=slot.product_id))
