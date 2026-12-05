@@ -5,7 +5,7 @@ by posting its whole episode to `POST /api/videos` (no screen did).
 
 ## Decision
 
-- **A button "Tạo video Review" on the Video page** opens a dialog: a product of the approved Shopee stock, the reference
+- **A button "Tạo Review đơn" on the Video page** (not "Tạo video Review": the e2e tests find "Tạo video" by name) opens a dialog: a product of the approved Shopee stock, the reference
   price of another shop, and the name shown in the video. It makes the video and goes to its page.
 - **The api fills the episode in** (`sansale_review.episode_for_product`): `photo` (the product's picture, when it has one),
   the deal price (the product's), the reference price (the dialog's, which must be above the deal price), a first draft of the

@@ -424,7 +424,7 @@ function Videos() {
               Tạo tập Build PC
             </Link>
             <Button onClick={() => setReviewing(true)} data-testid="new-review-button">
-              Tạo video Review
+              Tạo Review đơn
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => startFrom(null)}>
               Tạo video
