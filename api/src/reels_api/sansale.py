@@ -129,6 +129,9 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
         }
     if episode["dealPrice"] >= episode["oldPrice"] and not draft:
         raise invalid("Giá deal phải thấp hơn giá tham khảo")
+    photo = raw.get("photo")  # a stock product's id (AffiliateProduct): its picture replaces the drawing in the video
+    if isinstance(photo, int) and not isinstance(photo, bool) and photo > 0:
+        episode["photo"] = photo
     if raw.get("priced_at"):
         episode["priced_at"] = _moment(raw["priced_at"])
     return episode
@@ -176,7 +179,19 @@ def _moment(value) -> str:
 
 # What the render reads, so a fix to a field the render ignores (the stamp time) never asks for a new render.
 RENDER_FIELDS = ("tap", "theme", "variants", "fx", "slot", "art", "hook", "brand", "shortName", "callout", "specs")
-RENDER_FIELDS += ("dims", "oldPrice", "dealPrice", "stamp", "owned", "next", "poll", "captions", "review", "voice")
+RENDER_FIELDS += (
+    "photo",
+    "dims",
+    "oldPrice",
+    "dealPrice",
+    "stamp",
+    "owned",
+    "next",
+    "poll",
+    "captions",
+    "review",
+    "voice",
+)
 
 
 def signature(episode: dict, kind: str) -> str:
@@ -261,6 +276,16 @@ def problems(
     if not has_affiliate:
         add("no_affiliate", "sansale-affiliate", "Chưa gắn link affiliate.")
     return found
+
+
+# The problems that stop a render (the others only warn): a render never takes empty or impossible data.
+BLOCKING = ("empty", "price_order", "hook_long", "spec_long")
+
+
+def blocking(episode: dict, kind: str) -> list[dict]:
+    """The problems of the episode itself that a render must not start with."""
+    found = problems(episode, kind, now=datetime.now(UTC), rendered=None, post_title="x", has_affiliate=True)
+    return [item for item in found if item["id"] in BLOCKING]
 
 
 def merged(old: dict, patch: dict) -> dict:

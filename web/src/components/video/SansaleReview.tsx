@@ -168,6 +168,21 @@ export default function SansaleReview({
       ),
   );
   const buildPc = video.kind === "sansale-buildpc";
+  const busy = Boolean(video.active_job) && video.active_job?.kind === "sansale_render";
+  const rendered = Boolean(video.mp4);
+  async function renderNow() {
+    try {
+      // What was typed in the last moments is saved first, so the render takes it.
+      if (timer.current) {
+        clearTimeout(timer.current);
+        send();
+      }
+      await chain.current;
+      onChange(await api<VideoDetail>(`/videos/${id}/render`, "POST"));
+    } catch (err) {
+      message.error(errorMessage(err));
+    }
+  }
   const kindLine = buildPc ? `Build PC · Tập ${episode.tap ?? "?"} / 8` : "Review đơn";
 
   function remove() {
@@ -232,25 +247,47 @@ export default function SansaleReview({
           </span>
         </Flex>
         <Flex wrap gap={8} align="flex-start">
-          {/* One main button, for the step the video is at. Render is the step until there is an MP4; it is not
-              wired to the render machine yet, so it says so beside itself instead of only turning grey. */}
+          {/* One main button, for the step the video is at: Render until there is an MP4, Render lại once the data
+              changed after it. The review template is not made yet, so its button says so beside itself. */}
           <Flex vertical gap={4} align="flex-end" id="sansale-render-area" tabIndex={-1}>
             <Button
               type="primary"
-              disabled
+              disabled={!buildPc || busy || (rendered && !state.outdated)}
+              loading={busy}
+              onClick={renderNow}
               style={TOUCH}
               aria-describedby="sansale-render-note"
               data-testid="sansale-primary"
             >
-              Render · Sắp có
+              {!buildPc
+                ? "Render · Sắp có"
+                : video.active_job?.status === "queued"
+                  ? "Chờ render…"
+                  : busy
+                    ? "Đang render…"
+                    : rendered
+                      ? state.outdated
+                        ? "Render lại"
+                        : "Đã render"
+                      : "Render"}
             </Button>
             <Typography.Text
               type="secondary"
               style={{ fontSize: 12, maxWidth: 260, textAlign: "right" }}
               id="sansale-render-note"
-              data-testid="sansale-render-soon"
+              data-testid="sansale-render-note"
             >
-              Khuôn video chưa nối vào máy render, nên chưa tạo được MP4.
+              {!buildPc
+                ? "Khuôn video review chưa có, nên chưa tạo được MP4."
+                : busy
+                  ? "Máy render đang làm, thường mất vài phút."
+                  : video.failed_job && !rendered
+                    ? `Lần render trước lỗi: ${video.failed_job.error ?? "không rõ"}`
+                    : rendered && state.outdated
+                      ? "Dữ liệu đã đổi sau lần render trước."
+                      : rendered
+                        ? "MP4 đã khớp với dữ liệu."
+                        : "Tạo MP4 từ dữ liệu của tập."}
             </Typography.Text>
           </Flex>
           <Dropdown

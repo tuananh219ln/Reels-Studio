@@ -1703,8 +1703,10 @@ rows: made (green number, product, deal and reference price, "Chưa render"/"Đ�
 A video of kind `sansale-buildpc` or `sansale-review` has no scenes, so `/videos/[id]` draws `SansaleReview` instead of the
 scenes page. A white header bar: back arrow (`aria-label` "Quay lại Cấu hình Build PC" or "Danh sách video"), "Tên nội
 bộ · Build PC · Tập n / 8" (or "Review đơn") over the name, the status (said here only), the one main button and "⋯"
-(Tải MP4, Xóa video). The main button is "Render · Sắp có", disabled, with a line beside it saying why (not only greyed
-out). Under the header, when `sansale.problems` is not empty, a "Cần xem lại" box: one row per problem with its words and
+(Tải MP4, Xóa video). The main button is the step the video is at: "Render" (a Build PC episode), "Đang render…" / "Chờ render…" (disabled,
+the page polls), "Render lại" when the data changed after the MP4, "Đã render" (disabled) when it matches; a review
+episode keeps "Render · Sắp có" (its template is not made yet). A line beside it says why or what happened (the last error
+when a render failed). The header has no progress percentage: the job reports none. Under the header, when `sansale.problems` is not empty, a "Cần xem lại" box: one row per problem with its words and
 a link that scrolls to and focuses the input (`data-field`). Two columns that wrap (stacked on a phone): left 340 px, the
 9:16 preview (the template's still: its colours and the hook lines, "Chưa render" until there is an MP4), "15 giây ·
 1080×1920", "Mẫu đang dùng" with "Đổi mẫu" (a dialog of the ten looks) and the save line ("Đang lưu…", "Đã lưu"); right,

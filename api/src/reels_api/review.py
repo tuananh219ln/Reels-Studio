@@ -155,7 +155,7 @@ def approve(db: DbSession, video: Video, user_id: int, via: str, acknowledge_qc:
             else "Video đã bị bỏ, hãy khôi phục trước khi duyệt",
         )
     job = active_job(db, video.id)
-    if not video.mp4_key or (job is not None and job.kind == "render"):
+    if not video.mp4_key or (job is not None and job.kind in ("render", "sansale_render")):
         raise ApiError(409, "render_not_done", "Video chưa render xong, hãy đợi bản render rồi duyệt")
     report = qc_report(db, video)
     blockers = [item for item in report["items"] if item["level"] == "blocker"]

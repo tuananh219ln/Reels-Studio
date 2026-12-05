@@ -82,6 +82,7 @@ const JOB_NAMES = {
   clone: "Nhân bản",
   learn: "Học từ video mẫu",
   render: "Render",
+  sansale_render: "Render",
   publish: "Đăng Facebook",
   unpublish: "Gỡ bài Facebook",
   check: "Kiểm tra bài Facebook",

@@ -188,6 +188,7 @@ JOB_KINDS = {
     "script": "Viết kịch bản",
     "clone": "Nhân bản",
     "render": "Render",
+    "sansale_render": "Render",
     "publish": "Đăng Facebook",
     "unpublish": "Gỡ bài Facebook",
     "check": "Kiểm tra bài Facebook",
@@ -271,7 +272,7 @@ def ensure_unlocked(db: DbSession, video: Video) -> None:
     job = active_job(db, video.id)
     if job is None:
         return
-    if job.kind == "render":
+    if job.kind in ("render", "sansale_render"):
         raise ApiError(409, "video_locked", "Video đang render, chưa lưu")
     if job.kind == "publish":
         raise ApiError(409, "video_locked", "Video đang đăng lên Facebook, chưa lưu")
@@ -1170,6 +1171,7 @@ def _status(db: DbSession, video: Video, job: Job | None, failed: Job | None) ->
     elif job is not None:
         code = {
             "render": "rendering",
+            "sansale_render": "rendering",
             "publish": "publishing",
             "tiktok_publish": "publishing",
             "youtube_publish": "publishing",
@@ -1700,7 +1702,10 @@ def _labels(video: Video, title: Scene | None, scenes: list[Scene], job: Job | N
         "media_cleaned_at": video.media_cleaned_at.isoformat() if video.media_cleaned_at else None,
         "mp4_outdated": bool(video.mp4_key) and video.rendered_signature != render_signature(video, title, scenes),
         # A failed re-render keeps the old MP4 and the "Xong" status, with this extra label.
-        "rerender_failed": job is None and bool(video.mp4_key) and failed is not None and failed.kind == "render",
+        "rerender_failed": job is None
+        and bool(video.mp4_key)
+        and failed is not None
+        and failed.kind in ("render", "sansale_render"),
     }
 
 

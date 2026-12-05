@@ -34,14 +34,15 @@ async function sansaleVideo(page: Page): Promise<number> {
   return (await made.json()).id;
 }
 
-test("a Săn Sale video has its own page: one disabled main button that says why, and no scenes", async ({ page }) => {
+test("a Săn Sale video has its own page: one main button, Render, and no scenes", async ({ page }) => {
   await loginAsSeed(page);
   const id = await sansaleVideo(page);
   await page.goto(`/videos/${id}`);
   await expect(page.getByTestId("sansale-page")).toBeVisible();
-  await expect(page.getByTestId("sansale-primary")).toBeDisabled();
-  await expect(page.getByTestId("sansale-primary")).toHaveText("Render · Sắp có");
-  await expect(page.getByTestId("sansale-render-soon")).toContainText("chưa nối vào máy render");
+  // A Build PC episode can be rendered (the e2e stack has no Remotion, so it is not clicked here).
+  await expect(page.getByTestId("sansale-primary")).toBeEnabled();
+  await expect(page.getByTestId("sansale-primary")).toHaveText("Render");
+  await expect(page.getByTestId("sansale-render-note")).toContainText("Tạo MP4");
   await expect(page.getByTestId("sansale-not-rendered")).toHaveText("Chưa render");
   await expect(page.getByTestId("scene")).toHaveCount(0);
   await expect(page.getByTestId("scene-count")).toHaveCount(0);

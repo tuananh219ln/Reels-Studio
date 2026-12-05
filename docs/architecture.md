@@ -38,7 +38,7 @@ generation run in the worker (Knowledge Base drafting will too).
   instead of photos.
 - **No MoviePy compositing:** MoviePy composites frames in Python and is the speed bottleneck. A
   native FFmpeg filter graph is faster, and porting the backend to Go would add no further speed.
-- **Remotion:** allowed since 2026-12-04 ([decision](decisions/2026-12-04-remotion.md)) while 3 or fewer people use the tool (paid Company License from 4); present in `remotion/`, not in the render path.
+- **Remotion:** allowed since 2026-12-04 ([decision](decisions/2026-12-04-remotion.md)) while 3 or fewer people use the tool (paid Company License from 4); present in `remotion/`; the worker renders "Săn Sale" videos with it ([decision](decisions/2026-12-05-sansale-render-worker.md)).
 
 ## Components
 
@@ -397,7 +397,9 @@ A "Cảnh động" ([motion.py](../api/src/reels_api/motion.py)) is a scene whos
 assistant writes through the MCP tool `set_scene_motion`. The worker renders it with the HyperFrames CLI
 (heygen-com/hyperframes, Apache-2.0, pinned in [api/Dockerfile.worker](../api/Dockerfile.worker) with GSAP and
 its headless Chrome) into a 1080×1920, 30 fps MP4, which becomes the scene's clip like an upload. FFmpeg then makes
-the video as before: HyperFrames never renders the whole video, and Remotion is not wired into the render yet.
+the video as before: HyperFrames never renders the whole video. A "Săn Sale" video is not made of scenes and takes another path: the
+`sansale_render` job ([sansale_render.py](../api/src/reels_api/sansale_render.py)) runs `remotion render` on its episode, then
+`postfx.sh`, and keeps the MP4 like any render.
 
 - **The markup is a fragment** placed inside a 1080×1920 root of the scene's seconds (1–10, plus the crossfades and
   0.2 s so the clip never ends on a held frame). The page loads the image's GSAP from `assets/`, defines a paused

@@ -5,7 +5,7 @@ Trang một video (`/videos/<số>`) tự cập nhật khi có job chạy và kh
 
 ## Video kiểu “Săn Sale” (Build PC hoặc Review đơn)
 Video tạo từ một **tập** (không chia cảnh) có trang gọn riêng, không có danh sách cảnh:
-- **Một nút cam theo bước.** Hiện là **Render · Sắp có**: khuôn video chưa nối vào máy render nên chưa tạo được MP4. Các ô vẫn sửa và lưu được.
+- **Một nút cam theo bước.** Tập Build PC: **Render** tạo MP4 (thường vài phút, nút ghi **Đang render…**); sau khi sửa dữ liệu nút thành **Render lại**, và **Đã render** khi MP4 đã khớp dữ liệu. Nếu lần render lỗi, dòng bên cạnh nút ghi lỗi gì. Tập Review đơn vẫn ghi **Render · Sắp có** vì khuôn review chưa làm xong. Trong lúc render không sửa được dữ liệu.
 - **Tự lưu nháp:** sửa xong khoảng nửa giây thì app lưu, góc trái ghi **Đang lưu…** rồi **Đã lưu**. Ô còn trống hoặc giá deal chưa thấp hơn giá tham khảo vẫn được lưu, nhưng khối **Cần xem lại** sẽ nhắc.
 - **Cần xem lại:** mỗi dòng nói rõ lỗi gì (giá quá 24 giờ, hook hoặc thông số quá dài, thiếu tiêu đề khi đăng, thiếu link affiliate…). Bấm vào dòng để nhảy tới đúng ô cần sửa.
 - **Mẫu đang dùng:** bấm **Đổi mẫu** để chọn một trong 10 mẫu (bộ màu và kiểu chuyển động). Khung xem trước là ảnh tĩnh của mẫu, ghi **Chưa render** cho tới khi có MP4.

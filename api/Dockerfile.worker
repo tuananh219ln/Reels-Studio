@@ -1,6 +1,7 @@
 # Production image for the worker (script and render jobs), built by Coolify from the repo root
 # (base directory /, Dockerfile /api/Dockerfile.worker). Same packages as the api image plus FFmpeg,
-# and HyperFrames (Node, its headless Chrome and GSAP) for "Cảnh động" (api/src/reels_api/motion.py).
+# HyperFrames (Node, its headless Chrome and GSAP) for "Cảnh động" (api/src/reels_api/motion.py), and Remotion with its
+# own Chrome for the "Săn Sale" videos (api/src/reels_api/sansale_render.py).
 # Coolify sets DATABASE_URL, ANTHROPIC_API_KEY, PIXABAY_API_KEY, ELEVENLABS_API_KEY and STORAGE_DIR.
 FROM node:22-slim AS node
 
@@ -49,12 +50,19 @@ RUN python -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1
     && echo "$TEXT_DETECT_SHA256  $TEXT_DETECT_MODEL_PATH" | sha256sum -c - \
     && chmod a+r "$TEXT_DETECT_MODEL_PATH"
 
+# "Săn Sale" videos: the pinned Remotion packages (remotion/package-lock.json), the Chrome Headless Shell Remotion renders
+# with, and the template with its fonts and sounds (remotion/sansale), so a render needs no network.
+COPY remotion/package.json remotion/package-lock.json remotion/
+RUN cd remotion && npm ci --no-fund --no-audit && npx remotion browser ensure && chmod -R a+rX /app/remotion
+COPY remotion/sansale remotion/sansale
+ENV REMOTION_DIR=/app/remotion
+
 COPY worker/pyproject.toml worker/
 COPY worker/src worker/src
 COPY api/pyproject.toml api/
 COPY api/src api/src
 RUN pip install ./worker "./api[inpaint]" && useradd --system --uid 10001 app && mkdir -p /data/storage && chown app /data/storage \
-    && chown -R app /opt/hyperframes/cache
+    && chown -R app /opt/hyperframes/cache /app/remotion
 
 USER app
 # A short scene through the same code the motion job runs, so a build whose Chrome cannot start fails here.
@@ -62,6 +70,9 @@ RUN mkdir -p /tmp/motion-check && HOME=/tmp python -m reels_api.motion /tmp/moti
 # A box erased by LaMa and words found by the text detector, through the same code the image_edit and image_marks jobs
 # run, so a build whose models or onnxruntime cannot load fails here.
 RUN python -m reels_api.image_edit
+# The template's sample episode through the same code the sansale_render job runs (Remotion, then postfx.sh), so a build
+# whose Chrome, fonts or packages cannot render fails here.
+RUN mkdir -p /tmp/sansale-check && HOME=/tmp python -m reels_api.sansale_render /tmp/sansale-check && rm -rf /tmp/sansale-check
 
 # Only one worker takes jobs (Postgres advisory lock): during a deploy the new container waits until
 # the old one has stopped. SIGTERM kills the running job; the next worker marks it failed.

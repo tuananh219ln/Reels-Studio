@@ -217,3 +217,19 @@ def test_a_look_is_picked_that_differs_from_the_episode_before():
     assert number != 3 and theme != previous["theme"] and variants != previous["variants"]
     with pytest.raises(ApiError):
         sansale.look(11)
+
+
+def test_blocking_lists_only_what_a_render_must_not_start_with():
+    assert sansale.blocking(deepcopy(BUILD), "sansale-buildpc") == []
+    empty = {**deepcopy(BUILD), "brand": ""}
+    cut = sansale.check_episode(empty, "sansale-buildpc", draft=True)
+    assert [item["id"] for item in sansale.blocking(cut, "sansale-buildpc")] == ["empty"]
+
+
+def test_a_photo_is_a_product_id_and_changes_the_fingerprint():
+    kept = sansale.check_episode({**deepcopy(BUILD), "photo": 7}, "sansale-buildpc")
+    assert kept["photo"] == 7
+    for bad in (None, 0, -1, True, "7"):
+        assert "photo" not in sansale.check_episode({**deepcopy(BUILD), "photo": bad}, "sansale-buildpc")
+    plain = sansale.check_episode(deepcopy(BUILD), "sansale-buildpc")
+    assert sansale.signature(kept, "sansale-buildpc") != sansale.signature(plain, "sansale-buildpc")

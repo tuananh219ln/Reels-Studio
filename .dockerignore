@@ -6,5 +6,8 @@
 !api/migrations
 !worker/pyproject.toml
 !worker/src
+!remotion/package.json
+!remotion/package-lock.json
+!remotion/sansale
 **/__pycache__
 **/*.egg-info
