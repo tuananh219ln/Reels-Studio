@@ -253,28 +253,26 @@ export default function SansaleReview({
         </Flex>
         <Flex wrap gap={8} align="flex-start">
           {/* One main button, for the step the video is at: Render until there is an MP4, Render lại once the data
-              changed after it. The review template is not made yet, so its button says so beside itself. */}
+              changed after it. */}
           <Flex vertical gap={4} align="flex-end" id="sansale-render-area" tabIndex={-1}>
             <Button
               type="primary"
-              disabled={!buildPc || busy || (rendered && !state.outdated)}
+              disabled={busy || (rendered && !state.outdated)}
               loading={busy}
               onClick={renderNow}
               style={TOUCH}
               aria-describedby="sansale-render-note"
               data-testid="sansale-primary"
             >
-              {!buildPc
-                ? "Render · Sắp có"
-                : video.active_job?.status === "queued"
-                  ? "Chờ render…"
-                  : busy
-                    ? "Đang render…"
-                    : rendered
-                      ? state.outdated
-                        ? "Render lại"
-                        : "Đã render"
-                      : "Render"}
+              {video.active_job?.status === "queued"
+                ? "Chờ render…"
+                : busy
+                  ? "Đang render…"
+                  : rendered
+                    ? state.outdated
+                      ? "Render lại"
+                      : "Đã render"
+                    : "Render"}
             </Button>
             <Typography.Text
               type="secondary"
@@ -282,17 +280,15 @@ export default function SansaleReview({
               id="sansale-render-note"
               data-testid="sansale-render-note"
             >
-              {!buildPc
-                ? "Khuôn video review chưa có, nên chưa tạo được MP4."
-                : busy
-                  ? "Máy render đang làm, thường mất vài phút."
-                  : video.failed_job && !rendered
-                    ? `Lần render trước lỗi: ${video.failed_job.error ?? "không rõ"}`
-                    : rendered && state.outdated
-                      ? "Dữ liệu đã đổi sau lần render trước."
-                      : rendered
-                        ? "MP4 đã khớp với dữ liệu."
-                        : "Tạo MP4 từ dữ liệu của tập."}
+              {busy
+                ? "Máy render đang làm, thường mất vài phút."
+                : video.failed_job && !rendered
+                  ? `Lần render trước lỗi: ${video.failed_job.error ?? "không rõ"}`
+                  : rendered && state.outdated
+                    ? "Dữ liệu đã đổi sau lần render trước."
+                    : rendered
+                      ? "MP4 đã khớp với dữ liệu."
+                      : "Tạo MP4 từ dữ liệu của tập."}
             </Typography.Text>
           </Flex>
           <Dropdown

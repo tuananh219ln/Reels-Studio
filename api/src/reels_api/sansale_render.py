@@ -134,8 +134,8 @@ def run(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
     from .jobs import work_dir
 
     video = db.get(Video, job.video_id)
-    if video.kind != "sansale-buildpc" or not video.sansale:
-        raise SansaleRenderError("Khuôn render cho kiểu video này chưa có")
+    if video.kind not in sansale.SANSALE_KINDS or not video.sansale:
+        raise SansaleRenderError("Video này không phải kiểu Săn Sale")
     episode = video.sansale["episode"]
     if stopped := sansale.blocking(episode, video.kind):
         raise SansaleRenderError(f"Chưa render được: {stopped[0]['message']}")

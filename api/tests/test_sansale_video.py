@@ -61,16 +61,14 @@ def test_a_video_of_scenes_is_still_chia_canh(an, db):
     assert body["kind"] == "chia-canh" and body["sansale"] is None
 
 
-def test_a_build_pc_episode_queues_the_sansale_render_job_and_a_review_cannot_yet(an, db):
-    video_id = make(an, db).json()["id"]
+@pytest.mark.parametrize(("kind", "episode"), [("sansale-buildpc", BUILD), ("sansale-review", REVIEW)])
+def test_both_kinds_queue_the_sansale_render_job(an, db, kind, episode):
+    video_id = make(an, db, kind=kind, episode=episode).json()["id"]
     response = an.post(f"/api/videos/{video_id}/render")
     assert response.status_code == 200, response.text
     job = db.scalar(select(Job).where(Job.video_id == video_id))
     assert (job.kind, job.status) == ("sansale_render", "queued")
     assert response.json()["status"] == "queued"
-    review = make(an, db, kind="sansale-review", episode=REVIEW).json()["id"]
-    refused = an.post(f"/api/videos/{review}/render")
-    assert refused.status_code == 409 and refused.json()["code"] == "sansale_render_soon"
 
 
 def test_an_episode_that_is_not_filled_in_is_not_rendered(an, db):

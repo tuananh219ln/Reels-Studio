@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 from conftest import first_topic, needs_ffmpeg
-from test_sansale import BUILD
+from test_sansale import BUILD, REVIEW
 from worker_helpers import add_user, committed, job_row  # noqa: F401  (committed is a fixture)
 
 from reels_api import jobs, product_images, sansale, sansale_render
@@ -60,16 +60,18 @@ def remotion(tmp_path, monkeypatch):
     return seen
 
 
-def queue(factory, storage, photo=None, user=None):
+def queue(factory, storage, photo=None, user=None, kind="sansale-buildpc"):
     user = user or add_user(factory)
     with factory() as db:
-        episode = {**BUILD, "photo": photo} if photo else dict(BUILD)
+        episode = dict(BUILD if kind == "sansale-buildpc" else REVIEW)
+        if photo:
+            episode["photo"] = photo
         video = Video(
             topic="x",
             knowledge_topic_id=first_topic(db).id,
             created_by_id=user.id,
-            kind="sansale-buildpc",
-            sansale={"episode": sansale.check_episode(episode, "sansale-buildpc"), "post_title": "t", "rendered": None},
+            kind=kind,
+            sansale={"episode": sansale.check_episode(episode, kind), "post_title": "t", "rendered": None},
         )
         db.add(video)
         db.flush()
@@ -173,3 +175,18 @@ def test_a_failed_render_leaves_the_video_without_an_mp4(committed, storage, rem
     assert (job.status, job.error, job.error_detail) == ("failed", "Remotion render lỗi", "boom")
     with committed() as db:
         assert db.get(Video, video_id).mp4_key is None
+
+
+@needs_ffmpeg
+def test_a_review_is_rendered_with_its_own_shape_as_the_template_reads_it(committed, storage, remotion):  # noqa: F811
+    video_id, job_id = queue(committed, storage, kind="sansale-review")
+    jobs.run_job(job_id, committed, storage)
+    assert job_row(committed, job_id).status == "done", job_row(committed, job_id).error_detail
+    props = remotion["props"]["ep"]
+    assert (
+        props["series"] == "review" and props["cta"] == REVIEW["cta"] and props["review"]["fit"] == ["Game", "Đồ hoạ"]
+    )
+    assert props["id"] == f"Video{video_id}" and "photo" not in props
+    with committed() as db:
+        video = db.get(Video, video_id)
+        assert video.mp4_key and video.sansale["rendered"] == sansale.signature(video.sansale["episode"], video.kind)

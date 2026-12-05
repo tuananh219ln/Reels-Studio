@@ -21,8 +21,8 @@ yet").
 - **No migration**: counted on production by the owner (read-only, `default_transaction_read_only=on`) at 23:20 on 2026-12-05, Vietnam time: `SELECT count(*) FROM videos WHERE kind = 'sansale-review'` returned 0, so the
   old `fitFor` shape is not stored anywhere that matters. A review made from the first version, if one exists, would be
   refused on its next save for having no `fit`; nothing is converted.
-- **A review video still cannot be rendered from the app**: the endpoint keeps answering 409 `sansale_render_soon` for
-  `sansale-review`. Turning a stored review into the template's props (`id`, and a photo file for the picture)
+- **(Superseded by [2026-12-06-sansale-review-render.md](2026-12-06-sansale-review-render.md))** A review video still
+  cannot be rendered from the app: the endpoint keeps answering 409 `sansale_render_soon` for `sansale-review`. Turning a stored review into the template's props (`id`, and a photo file for the picture)
   is its own PR, after a person has watched the sample. The template's props are now exactly what is stored (plus `id`).
 - **CI renders the sample**: the `api-image` job's render step now also renders `Review-AulaAU75` and keeps the MP4 in the
   `sansale-samples` artifact. Per [AGENTS.md](../../AGENTS.md) a person watches it before this is done.
