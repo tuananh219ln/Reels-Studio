@@ -58,6 +58,8 @@ from . import (
     qc_config,
     remote_media,
     review,
+    sansale,
+    sansale_features,
     script_text,
     shuffle,
     slot_comments,
@@ -1574,6 +1576,43 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             return changed(videos.patch_scene(title.id, body, me, db, get_storage()))
 
         return await run_in_threadpool(invoke, operation, write=True)
+
+    @tool("Sửa cảnh tính năng của tập Build PC", read=False)
+    async def update_sansale_features(
+        video_id: int,
+        features: Annotated[
+            list[sansale_features.Feature] | None,
+            Field(
+                max_length=sansale.FEATURES_MAX,
+                description=(
+                    "Các cảnh Tính năng, tối đa 3, nằm giữa cảnh giá và bảng tiến độ; mỗi cảnh một tính năng. Danh sách "
+                    "này THAY cả danh sách cũ (đọc sansale.episode.features bằng Đọc video để sửa một cảnh); [] bỏ hết"
+                ),
+            ),
+        ] = None,
+        fit: Annotated[
+            sansale_features.Fit | None,
+            Field(description='Cảnh "Hợp với ai": chỉ các trường truyền vào được đổi; tags rỗng thì bỏ cảnh'),
+        ] = None,
+        feature_style: Annotated[
+            Literal["zoom", "callout", "split"] | None,
+            Field(
+                description="Kiểu của mọi cảnh tính năng: zoom (mặc định), callout (ảnh đứng yên, chỉ phủ màu), split"
+            ),
+        ] = None,
+    ) -> dict:
+        """Ghi các cảnh Tính năng và "Hợp với ai" của video Săn Sale Build PC, như mục tương ứng trên trang video (kiểm tra
+        và lưu y hệt, kể cả bản nháp). Giới hạn: tối đa 3 tính năng; chữ lớn 1–16 ký tự; dòng phụ tối đa 4 từ; phụ đề tối
+        đa 20 từ; icon là wifi, ram, vrm, m2, pcie, fan, size, power hoặc none; vùng nhấn (focus) có x, y, w, h trong
+        0–1; tối đa 3 chip "hợp với" (mỗi chip 16 ký tự). Mỗi cảnh tính năng dài 3,2 giây (4,0 giây nếu phụ đề trên 12
+        từ), cảnh "hợp với" 3,0 giây; tổng hơn 14 giây thì có cảnh báo extras_long. Lỗi báo theo tính năng ("Tính năng
+        2: …"). Sửa xong MP4 thành bản cũ (outdated), cần render lại; công cụ này không render. Chỉ dùng cho video
+        Build PC; Review đơn không có các cảnh này."""
+        return await run_in_threadpool(
+            invoke,
+            lambda db, me: video_link(sansale_features.save(db, me, video_id, features, fit, feature_style)),
+            write=True,
+        )
 
     @tool("Sửa nội dung đăng", read=False)
     async def update_video(

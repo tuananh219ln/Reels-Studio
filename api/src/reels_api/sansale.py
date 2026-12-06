@@ -248,17 +248,20 @@ def _features(raw, draft: bool) -> list[dict]:
     if not isinstance(raw, list) or len(raw) > FEATURES_MAX:
         raise invalid(f"Tối đa {FEATURES_MAX} tính năng")
     found = []
-    for item in raw:
+    for number, item in enumerate(raw, start=1):
         item = item if isinstance(item, dict) else {}
-        found.append(
-            {
-                "label": _text(item.get("label"), "chữ lớn của tính năng", FEATURE_LABEL_MAX, empty=draft).upper(),
-                "sub": _feature_text(item.get("sub"), "dòng phụ của tính năng", 40, FEATURE_SUB_WORDS, True),
-                "caption": _feature_text(item.get("caption"), "phụ đề của tính năng", 160, CAPTION_WORDS, True),
-                "focus": _focus(item.get("focus")),
-                "icon": _choice(item.get("icon", "none"), FEATURE_ICONS, "biểu tượng"),
-            }
-        )
+        try:
+            found.append(
+                {
+                    "label": _text(item.get("label"), "chữ lớn của tính năng", FEATURE_LABEL_MAX, empty=draft).upper(),
+                    "sub": _feature_text(item.get("sub"), "dòng phụ của tính năng", 40, FEATURE_SUB_WORDS, True),
+                    "caption": _feature_text(item.get("caption"), "phụ đề của tính năng", 160, CAPTION_WORDS, True),
+                    "focus": _focus(item.get("focus")),
+                    "icon": _choice(item.get("icon", "none"), FEATURE_ICONS, "biểu tượng"),
+                }
+            )
+        except ApiError as err:  # say which one, so a tool that sent three knows where to look
+            raise invalid(f"Tính năng {number}: {err.message[0].lower()}{err.message[1:]}") from None
     return found
 
 

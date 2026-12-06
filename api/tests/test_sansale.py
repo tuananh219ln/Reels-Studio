@@ -225,7 +225,7 @@ def test_features_are_checked_clamped_and_change_the_fingerprint():
         ({"features": [{**FEATURE, "sub": "một hai ba bốn năm"}]}, "tối đa 4 từ"),
         ({"features": [{**FEATURE, "caption": " ".join(["từ"] * 21)}]}, "tối đa 20 từ"),
         ({"features": [{**FEATURE, "icon": "rocket"}]}, "không có trong danh sách"),
-        ({"features": [{**FEATURE, "focus": {"x": 0.1, "y": 0.1, "w": 0}}]}, "Vùng nhấn"),
+        ({"features": [{**FEATURE, "focus": {"x": 0.1, "y": 0.1, "w": 0}}]}, "Tính năng 1: vùng nhấn"),
         ({"fit": {"tags": ["a", "b", "c", "d"], "note": "", "caption": ""}}, "Tối đa 3 chip"),
         ({"fit": {"tags": ["A" * 17], "note": "", "caption": ""}}, "dài quá 16"),
     ],

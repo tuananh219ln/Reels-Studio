@@ -40,3 +40,13 @@ is the data, api and render half; the page to edit them is the next PR.
   in, slowly over the whole scene, so three scenes in a row do not share one frame. `callout` stands still.
 - **Sansale draws no logo yet.** When it does, it uses the Page's logo (the brand tied to the video), shown only in the title
   scene and the closing scene; never the logo of the product's maker. Not part of this work.
+
+## MCP tool (before the page)
+
+- **`update_sansale_features`** writes `features`, `fit` and `variants.features` of a `sansale-buildpc` video through the same save
+  as the page (`routes_sansale.patch_episode`: the same checks, the draft rule, the "chưa render lại" fingerprint). Its schema
+  carries the limits (3 features, 16 characters, the icons, `focus` 0–1, 3 chips), so most refusals come back by field; the rest
+  come from the page's check and now name the feature ("Tính năng 2: …"). A list of features replaces the old list, `fit` changes
+  only the fields sent, `[]` and empty `tags` take the scenes away. It does not render; a review is refused (409 `not_buildpc`).
+- **"Đọc video" already returns them** (`sansale.episode.features`, `fit`, `variants.features`): a test reads them back.
+- The `x` of the `KHE RAM` box of `Features-ShopPhoto` moves from 0.70 to 0.72, off the ASUS lettering.
