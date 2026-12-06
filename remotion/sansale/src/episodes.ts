@@ -216,7 +216,7 @@ export const FEATURE_SAMPLES: Episode[] = [
     photo: 'main.png',
     variants: {...FEATURES_03.variants, features: 'zoom'},
     features: [
-      {label: 'KHE RAM', sub: 'BỐN KHE DDR4', caption: 'Bốn khe RAM ngay đây.', focus: {x: 0.7, y: 0.07, w: 0.25, h: 0.62}, icon: 'ram'},
+      {label: 'KHE RAM', sub: 'BỐN KHE DDR4', caption: 'Bốn khe RAM ngay đây.', focus: {x: 0.72, y: 0.07, w: 0.25, h: 0.62}, icon: 'ram'},
       {label: 'KHỐI TẢN VRM', sub: 'ĐẦY ĐẶN', caption: 'Tản VRM đầy đặn.', focus: {x: 0.12, y: 0.08, w: 0.25, h: 0.45}, icon: 'vrm'},
       {label: 'KHE M.2', sub: 'GẮN SSD NVME', caption: 'Một khe M.2 cho SSD.', focus: {x: 0.3, y: 0.78, w: 0.4, h: 0.14}, icon: 'm2'},
     ],
