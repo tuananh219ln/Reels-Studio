@@ -522,7 +522,7 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
           <Sequence from={HOOK_FRAMES + PRODUCT_FRAMES} durationInFrames={PRICE_FRAMES}>{V.price === 'slot' ? <PriceSlot ep={ep} /> : V.price === 'bars' ? <PriceBars ep={ep} /> : <PriceTag ep={ep} t={theme} fx={fx} after={<SavingsAndStamp ep={ep} top={1070} xpStart={985} xpRise={1.2} />} />}</Sequence>
           {extras.map((x) => (
             <Sequence key={x.from} from={x.from} durationInFrames={x.frames}>
-              {x.kind === 'feature' ? <FeatureScene ep={ep} feat={ep.features![x.index]} t={theme} frames={x.frames} /> : <FitScene ep={ep} t={theme} frames={x.frames} />}
+              {x.kind === 'feature' ? <FeatureScene ep={ep} feat={ep.features![x.index]} t={theme} frames={x.frames} index={x.index} /> : <FitScene ep={ep} t={theme} frames={x.frames} />}
             </Sequence>
           ))}
           <Sequence from={PRICE_END + E} durationInFrames={150}>{ep.series === 'review' ? <ReviewVerdict ep={ep} t={theme} fx={fx} /> : <Progress ep={ep} />}</Sequence>

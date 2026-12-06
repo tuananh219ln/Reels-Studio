@@ -31,7 +31,7 @@ const Icon: React.FC<{kind: FeatureIcon; color: string; size: number}> = ({kind,
 
 // Vùng nhấn trên ảnh: zoom về tâm vùng (z ≈ 60% bề ngang khung), phủ màu nhấn rồi nháy một lần.
 const STAGE_W = 900;
-export const FeatureScene: React.FC<{ep: Ep; feat: Feature; t: Theme; frames: number}> = ({ep, feat, t, frames}) => {
+export const FeatureScene: React.FC<{ep: Ep; feat: Feature; t: Theme; frames: number; index: number}> = ({ep, feat, t, frames, index}) => {
   const f = useCurrentFrame();
   const {fps} = useVideoConfig();
   const variant = ep.variants.features ?? 'zoom';
@@ -39,16 +39,21 @@ export const FeatureScene: React.FC<{ep: Ep; feat: Feature; t: Theme; frames: nu
   const top = variant === 'split' ? 300 : 270;
   const art = <Art kind={ep.art} slot={ep.slot} photo={ep.photo} accent={t.primary} size={variant === 'split' ? 900 : STAGE_W} />;
   const focus = feat.focus;
-  const zoomTo = variant === 'callout' ? 1 : focus ? Math.min(3, Math.max(1, 0.6 / Math.max(focus.w, 0.05))) : 1.08;
+  // Không có vùng nhấn: ba cảnh liền nhau không được giống hệt nhau, nên chuyển động đổi theo thứ tự (0 lia sang trái, 1 lia sang
+  // phải, 2 zoom vào giữa), chậm suốt cả cảnh. `callout` đứng yên, chỉ có lớp phủ.
+  const slow = !focus && variant !== 'callout';
+  const pan = slow && index % 3 !== 2;
+  const zoomTo = variant === 'callout' ? 1 : focus ? Math.min(3, Math.max(1, 0.6 / Math.max(focus.w, 0.05))) : pan ? 1.14 : 1.12;
   const enter = interpolate(f, [0, 12], [0.92, 1], {...clamp, easing: Easing.out(Easing.cubic)});
-  const p = interpolate(f, [9, 33], [0, 1], {...clamp, easing: ease});
-  const z = enter * (1 + (zoomTo - 1) * p);
+  const p = slow ? interpolate(f, [0, frames], [0, 1], {...clamp, easing: Easing.inOut(Easing.quad)}) : interpolate(f, [9, 33], [0, 1], {...clamp, easing: ease});
+  const z = pan ? enter * zoomTo : enter * (1 + (zoomTo - 1) * p);
   const cx = focus ? focus.x + focus.w / 2 : 0.5;
   const cy = focus ? focus.y + focus.h / 2 : 0.5;
   // Dời để tâm vùng nhấn nằm giữa khung, không để lộ mép ngoài ảnh.
   const W = STAGE_W, H = stageH;
-  const tx = Math.min(0, Math.max(W - W * z, (W / 2 - cx * W * z) * p));
-  const ty = Math.min(0, Math.max(H - H * z, (H / 2 - cy * H * z) * p));
+  const reach = W - W * z; // dời tối đa sang trái (âm): mép phải của ảnh chạm mép khung
+  const tx = pan ? reach * (index % 3 === 0 ? p : 1 - p) : Math.min(0, Math.max(reach, (W / 2 - cx * W * z) * p));
+  const ty = pan ? (H - H * z) / 2 : Math.min(0, Math.max(H - H * z, (H / 2 - cy * H * z) * p));
   const wash = interpolate(f, [24, 36], [0, 0.45], clamp) * (f > 60 && f < 66 ? 0.4 : 1);
   const labelTop = top + stageH + 70;
   const inK = spring({frame: f - 34, fps, config: {damping: 14}});
