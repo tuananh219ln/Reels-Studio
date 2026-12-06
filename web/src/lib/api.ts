@@ -723,6 +723,8 @@ export type SansaleProblem = { id: string; field: string; message: string };
 
 export type SansaleState = {
   episode: SansaleEpisode;
+  /** How long the video will be (the scenes after the price counted); absent in older answers. */
+  seconds?: number;
   post_title: string;
   /** The data changed after the last render (or there is no render yet). */
   outdated: boolean;

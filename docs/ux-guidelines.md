@@ -1708,7 +1708,7 @@ bộ · Build PC · Tập n / 8" (or "Review đơn") over the name, the status (
 the page polls), "Render lại" when the data changed after the MP4, "Đã render" (disabled) when it matches. A line beside it says why or what happened (the last error
 when a render failed). The header has no progress percentage: the job reports none. Under the header, when `sansale.problems` is not empty, a "Cần xem lại" box: one row per problem with its words and
 a link that scrolls to and focuses the input (`data-field`). Two columns that wrap (stacked on a phone): left 340 px, the
-9:16 preview (the template's still: its colours and the hook lines, "Chưa render" until there is an MP4), "15 giây ·
+9:16 preview (the template's still: its colours and the hook lines, "Chưa render" until there is an MP4), "15 giây" (the api's `sansale.seconds`: 28.4 with three feature scenes and the fit scene) ·
 1080×1920", "Mẫu đang dùng" with "Đổi mẫu" (a dialog of the ten looks) and the save line ("Đang lưu…", "Đã lưu"); right,
 "Hook mở đầu", "Sản phẩm và giá" (a warned input has a red label with "· cần kiểm tra"), "Đánh giá nhanh" (review only),
 "Lời đọc và phụ đề" (the voice switch is disabled, "sắp có"), "Khi đăng". Every change is sent 600 ms after the last key.

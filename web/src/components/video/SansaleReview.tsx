@@ -19,6 +19,8 @@ type Patch = Partial<Record<keyof SansaleEpisode, unknown>>;
 type Saving = "idle" | "saving" | "saved" | "error";
 
 const money = (value: number) => `${value.toLocaleString("vi-VN")}đ`;
+// "15 giây", or "28,4 giây" with the scenes after the price; the api's `seconds`, 15 for an answer that has none.
+const lengthText = (seconds = 15) => `${seconds.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} giây`;
 
 /** Brings an input into view and focuses it: what a warning's link does. "render" is the render button's own area. */
 function focusField(field: string) {
@@ -411,7 +413,7 @@ export default function SansaleReview({
             )}
           </div>
           <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-            15 giây · 1080×1920
+            {lengthText(state.seconds)} · 1080×1920
             {video.mp4 ? ` · render ${formatDateTime(video.mp4.rendered_at)}` : " · ảnh tĩnh của mẫu, chưa có MP4"}
           </Typography.Text>
           <Flex align="center" justify="space-between" gap={8} className="panel-card" data-testid="sansale-template">
@@ -627,7 +629,7 @@ export default function SansaleReview({
               </Flex>
             </Flex>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              Chưa có giọng đọc: bốn câu dưới đây là phụ đề, video dài 15 giây.
+              Chưa có giọng đọc: bốn câu dưới đây là phụ đề, video dài {lengthText(state.seconds)}.
             </Typography.Text>
             {episode.captions.map((caption, index) => (
               <Field key={index} id={`sansale-caption-${index + 1}`} label={`Phụ đề ${index + 1}`}>

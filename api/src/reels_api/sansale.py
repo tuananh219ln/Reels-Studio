@@ -292,6 +292,14 @@ def extra_frames(episode: dict) -> int:
     return total + (FIT_FRAMES if fit and fit["tags"] else 0)
 
 
+BASE_FRAMES = 450  # the 15 seconds of hook, product, price and progress (the template's own length)
+
+
+def seconds(episode: dict) -> float:
+    """How long the video will be, the scenes after the price counted (the MP4 itself runs a tenth of a second longer)."""
+    return round((BASE_FRAMES + extra_frames(episode)) / 30, 1)
+
+
 def _moment(value) -> str:
     try:
         moment = datetime.fromisoformat(str(value))
