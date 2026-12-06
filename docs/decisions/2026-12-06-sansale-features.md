@@ -38,6 +38,5 @@ is the data, api and render half; the page to edit them is the next PR.
 
 - **A feature scene without a `focus` moves in a way set by its order**: the first pans left, the second right, the third zooms
   in, slowly over the whole scene, so three scenes in a row do not share one frame. `callout` stands still.
-- **The Sansale template draws no brand logo yet** (the logo of [2026-11-28-logo-top-corner](2026-11-28-logo-top-corner.md) belongs to
-  the scene videos). Until it does, CI keeps a copy of `Features-TufB760M` with a red box where a logo would sit (top right, y
-  120–220, a guess of its x), to see that the pictures (from y about 255) and texts stay clear of it.
+- **Sansale draws no logo yet.** When it does, it uses the Page's logo (the brand tied to the video), shown only in the title
+  scene and the closing scene; never the logo of the product's maker. Not part of this work.

@@ -177,9 +177,6 @@ jobs:
           for sample in Mau01 Mau03 Review-AulaAU75 Features-TufB760M Features-Focus Features-ShopPhoto; do
             docker run --rm -e HOME=/tmp -v "$PWD/sansale-out:/out" reels-worker:ci python -m reels_api.sansale_render /out "$sample"
           done
-          # Where a brand logo would sit (top right, y 120–220 from the safe layout; the template draws none yet): a red box
-          # over a copy of the Tính năng sample, to see that its picture frame (y about 255) and texts stay clear of it.
-          docker run --rm -e HOME=/tmp -v "$PWD/sansale-out:/out" reels-worker:ci ffmpeg -v error -y -i /out/Features-TufB760M.mp4             -vf "drawbox=x=920:y=120:w=100:h=100:color=red@0.85:t=fill" -c:a copy /out/Features-TufB760M-logo-zone.mp4
           ls -l sansale-out
       - name: Keep the sample MP4s
         uses: actions/upload-artifact@v4
