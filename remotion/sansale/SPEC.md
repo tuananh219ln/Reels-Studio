@@ -70,6 +70,7 @@ sansale/
 | 1. Hook | 0 – 77 | 0 – 2,6 | 3 dòng chữ hook, xuất hiện ở frame **5 / 22 / 38** |
 | 2. Sản phẩm | 77 – 180 | 2,6 – 6 | Ảnh linh kiện + tên gõ chữ + thông số |
 | 3. Giá | 180 – 300 | 6 – 10 | Giá cũ → giá deal → tiết kiệm → tem |
+| 3b. Tính năng (buildpc, tuỳ chọn) | 300 – … | +3,2 s mỗi cảnh | 0–3 cảnh một tính năng (4,0 s nếu phụ đề dài hơn 12 từ), rồi cảnh "Hợp với ai" 3,0 s |
 | 4. Tiến độ (buildpc) | 300 – 418 | 10 – 14 | Bảng 8 ô, mở khoá ô của tập, thanh nhiệm vụ |
 | 4. Đánh giá (review) | 300 – 418 | 10 – 14 | Ưu điểm, nhược điểm, "hợp với", vòng điểm /10 |
 | 5. Kết | 418 – 450 | 14 – 15 | Teaser tập sau hoặc bình chọn |
@@ -81,6 +82,7 @@ sansale/
 - Trong cảnh Giá (frame cục bộ, 0 = frame 180): gạch giá cũ 28–38, giá deal vào 42, **giá chốt 76** (= 256 toàn cục), thanh tiết kiệm 82–112, tem **92** (= 272).
 - Trong cảnh Tiến độ (0 = frame 300): ổ khoá rung 33–55, **mở khoá 55** (= 355), thanh nhiệm vụ 68–92, kết bắt đầu 118 (= 418).
 - Trong cảnh Đánh giá (0 = frame 300): ưu điểm vào ở 10/20/30, nhược điểm 42, "hợp với" 50–60, **điểm chốt 55** (= 355, vòng điểm chạy từ 33), kết 118.
+- Có cảnh chèn (tổng `E` frame, `extraFrames` trong `episodes.ts`): mọi mốc từ frame 300 trở đi dời `E` frame, `GLITCHES` thêm một mốc trước mỗi cảnh chèn, độ dài video = 450 + `E` (`calculateMetadata` trong `Root.tsx`), nhạc nền lặp.
 - Phụ đề karaoke: 4 khung `[2–74] [80–176] [184–296] [304–446]`, mỗi khung 1 câu, chữ sáng lần lượt chia đều thời gian.
 
 > Lưu ý: trong `<Sequence from={X}>`, `useCurrentFrame()` trả về frame **cục bộ** (bắt đầu từ 0).

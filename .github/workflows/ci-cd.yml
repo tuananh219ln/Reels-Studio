@@ -168,13 +168,13 @@ jobs:
             bash -o pipefail -c "ffmpeg -version | head -1 && pip install -q pytest httpx psutil &&
               python -m pytest -q -rs -p no:cacheprovider tests/test_render_parity.py | tee /tmp/parity.log &&
               ! grep -q SKIPPED /tmp/parity.log"
-      # "Săn Sale" videos: sample episodes of the template (Mau01; Mau03, the price-tag look; Review-AulaAU75, a single-product review) through Remotion and postfx.sh in
+      # "Săn Sale" videos: sample episodes of the template (Mau01; Mau03, the price-tag look; Review-AulaAU75, a single-product review; Features-TufB760M, Features-Focus and Features-ShopPhoto, the Tính năng scenes) through Remotion and postfx.sh in
       # the built image (the build itself renders nothing, so deploys stay fast). A failed render fails the job; the MP4s are
       # kept 7 days for a person to watch.
       - name: Sansale render in the worker image
         run: |
           mkdir -m 777 sansale-out
-          for sample in Mau01 Mau03 Review-AulaAU75; do
+          for sample in Mau01 Mau03 Review-AulaAU75 Features-TufB760M Features-Focus Features-ShopPhoto; do
             docker run --rm -e HOME=/tmp -v "$PWD/sansale-out:/out" reels-worker:ci python -m reels_api.sansale_render /out "$sample"
           done
           ls -l sansale-out

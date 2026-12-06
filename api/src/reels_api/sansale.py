@@ -38,6 +38,16 @@ VARIANTS = {
     "outro": ("teaser", "poll", "cta"),
 }
 TRANSITIONS = ("glitch", "stripes", "iris", "blinds")
+# The "Tính năng" scenes of a Build PC episode (docs/decisions/2026-12-06-sansale-features.md; episodes.ts holds the same frames).
+FEATURE_STYLES = ("zoom", "callout", "split")
+FEATURE_ICONS = ("wifi", "ram", "vrm", "m2", "pcie", "fan", "size", "power", "none")
+FEATURES_MAX = 3
+FEATURE_LABEL_MAX = 16
+FEATURE_SUB_WORDS = 4
+CAPTION_WORDS = 20
+FIT_TAGS_MAX = 3
+FEATURE_FRAMES, FEATURE_LONG_FRAMES, FIT_FRAMES = 96, 120, 90
+EXTRA_MAX_FRAMES = 14 * 30  # the scenes between the price and the progress board: longer than this only warns
 ARTS = (
     "main",
     "cpu",
@@ -126,6 +136,13 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
         if raw.get("dims") is not None:
             episode["dims"] = _list(raw.get("dims"), "kích thước", 2, 16, empty=draft)
         episode["owned"] = _owned(raw.get("owned"), draft)
+        # The scenes after the price: absent, the video is what it was before they existed (nothing is stored for them).
+        if features := _features(raw.get("features"), draft):
+            episode["features"] = features
+            if variants.get("features") is not None:
+                episode["variants"]["features"] = _choice(variants["features"], FEATURE_STYLES, "kiểu cảnh tính năng")
+        if (fit := _fit(raw.get("fit"))) is not None and fit["tags"]:
+            episode["fit"] = fit
     else:
         # A review has no part of a series: what the template reads for one is fixed here, so every stored episode has the
         # template's own shape (`series`, `review.fit`, a top-level `cta`) and the samples are checked as they are.
@@ -195,6 +212,83 @@ def _review(raw, draft: bool = False) -> dict:
     }
 
 
+def _words(text: str) -> int:
+    return len(text.split())
+
+
+def _feature_text(value, what: str, longest: int, words: int | None, draft: bool) -> str:
+    text = _text(value, what, longest, empty=draft)
+    if words is not None and _words(text) > words:
+        raise invalid(f"{what[0].upper() + what[1:]} tối đa {words} từ")
+    return text
+
+
+def _unit(value) -> float:
+    """A fraction of the picture, kept inside 0…1."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise invalid("Vùng nhấn phải là số từ 0 đến 1")
+    return min(1.0, max(0.0, float(value)))
+
+
+def _focus(raw) -> dict | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise invalid("Vùng nhấn phải có x, y, w, h")
+    box = {key: _unit(raw.get(key)) for key in ("x", "y", "w", "h")}
+    box["w"], box["h"] = min(box["w"], 1 - box["x"]), min(box["h"], 1 - box["y"])
+    if box["w"] <= 0 or box["h"] <= 0:
+        raise invalid("Vùng nhấn không được rỗng")
+    return box
+
+
+def _features(raw, draft: bool) -> list[dict]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or len(raw) > FEATURES_MAX:
+        raise invalid(f"Tối đa {FEATURES_MAX} tính năng")
+    found = []
+    for item in raw:
+        item = item if isinstance(item, dict) else {}
+        found.append(
+            {
+                "label": _text(item.get("label"), "chữ lớn của tính năng", FEATURE_LABEL_MAX, empty=draft).upper(),
+                "sub": _feature_text(item.get("sub"), "dòng phụ của tính năng", 40, FEATURE_SUB_WORDS, True),
+                "caption": _feature_text(item.get("caption"), "phụ đề của tính năng", 160, CAPTION_WORDS, True),
+                "focus": _focus(item.get("focus")),
+                "icon": _choice(item.get("icon", "none"), FEATURE_ICONS, "biểu tượng"),
+            }
+        )
+    return found
+
+
+def _fit(raw) -> dict | None:
+    """The "Hợp với ai" scene; no tags, no scene (the page keeps the line the member typed in `note` and `caption`)."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise invalid("Phần “Hợp với ai” phải có chip, lưu ý và phụ đề")
+    tags = raw.get("tags") if isinstance(raw.get("tags"), list) else []
+    tags = [_text(tag, "chip “hợp với”", FEATURE_LABEL_MAX, empty=True).upper() for tag in tags]
+    tags = [tag for tag in tags if tag]
+    if len(tags) > FIT_TAGS_MAX:
+        raise invalid(f"Tối đa {FIT_TAGS_MAX} chip “hợp với”")
+    return {
+        "tags": tags,
+        "note": _text(raw.get("note"), "lưu ý của cảnh “hợp với”", 40, empty=True),
+        "caption": _feature_text(raw.get("caption"), "phụ đề của cảnh “hợp với”", 160, CAPTION_WORDS, True),
+    }
+
+
+def extra_frames(episode: dict) -> int:
+    """How many frames the Tính năng and "Hợp với ai" scenes add to the 15 seconds (episodes.ts `extraFrames`)."""
+    total = sum(
+        FEATURE_LONG_FRAMES if _words(item["caption"]) > 12 else FEATURE_FRAMES for item in episode.get("features", [])
+    )
+    fit = episode.get("fit")
+    return total + (FIT_FRAMES if fit and fit["tags"] else 0)
+
+
 def _moment(value) -> str:
     try:
         moment = datetime.fromisoformat(str(value))
@@ -229,6 +323,8 @@ RENDER_FIELDS += (
     "next",
     "poll",
     "captions",
+    "features",
+    "fit",
     "review",
     "voice",
 )
@@ -310,9 +406,18 @@ def problems(
     if episode["dealPrice"] >= episode["oldPrice"]:
         add("price_order", "sansale-price", "Giá deal phải thấp hơn giá tham khảo.")
     # A review's part fields (slot, next, poll) are empty on purpose.
-    checked = {k: v for k, v in episode.items() if not (kind == "sansale-review" and k in ("slot", "next", "poll"))}
+    # The sub line, the caption and the icon of a feature, and the note and caption of "Hợp với ai", may be empty.
+    skipped = ("slot", "next", "poll") if kind == "sansale-review" else ()
+    checked = {k: v for k, v in episode.items() if k not in skipped + ("features", "fit")}
+    checked["features"] = [item["label"] for item in episode.get("features", [])]
     if not _filled(checked):
         add("empty", "sansale-brand", "Còn ô trống trong dữ liệu tập, hãy điền đủ trước khi render.")
+    if extra_frames(episode) > EXTRA_MAX_FRAMES:
+        add(
+            "extras_long",
+            "sansale-features",
+            "Các cảnh tính năng và “hợp với” dài quá 14 giây, nên bớt một cảnh hoặc rút phụ đề.",
+        )
     if kind == "sansale-review" and episode["review"].get("score") is None:
         add("no_score", "sansale-score", "Chưa có điểm.")
     if not post_title.strip():

@@ -70,7 +70,8 @@ def test_every_sample_episode_of_the_template_is_accepted_and_kept_whole():
         kept = sansale.check_episode(
             sample, "sansale-review" if sample.get("series") == "review" else "sansale-buildpc"
         )
-        lost = set(sample) - set(kept) - {"id"}
+        # `photo` of a sample is a file name in the template's public/ (Features-ShopPhoto); the api stores a product id there.
+        lost = set(sample) - set(kept) - {"id", "photo"}
         assert not lost, f"{sample['id']}: sansale.py drops {sorted(lost)}"
         assert kept["variants"] == sample["variants"] and kept["hook"] == sample["hook"]
 
@@ -175,6 +176,105 @@ def test_a_new_review_look_is_aurora_without_a_review_before_and_differs_from_th
     assert {k: v for k, v in variants.items() if k != "outro"} != {
         k: v for k, v in aurora["variants"].items() if k != "outro"
     }
+
+
+FEATURE = {
+    "label": "wi-fi 6",
+    "sub": "KẾT NỐI KHÔNG DÂY",
+    "caption": "Có sẵn wifi, khỏi mua card rời.",
+    "focus": {"x": 0.08, "y": 0.1, "w": 0.3, "h": 0.55},
+    "icon": "wifi",
+}
+
+
+def test_an_episode_without_features_or_fit_is_stored_as_before_and_keeps_its_fingerprint():
+    kept = sansale.check_episode(BUILD, "sansale-buildpc")
+    assert "features" not in kept and "fit" not in kept and "features" not in kept["variants"]
+    # Empty ones are not stored either, so a video saved without scenes keeps the fingerprint of its last render.
+    empty = sansale.check_episode(
+        {**BUILD, "features": [], "fit": {"tags": [], "note": "", "caption": ""}}, "sansale-buildpc"
+    )
+    assert empty == kept and sansale.signature(empty, "sansale-buildpc") == sansale.signature(kept, "sansale-buildpc")
+
+
+def test_features_are_checked_clamped_and_change_the_fingerprint():
+    kept = sansale.check_episode(
+        {**BUILD, "features": [FEATURE], "fit": {"tags": ["build pc mới", ""], "note": "", "caption": ""}},
+        "sansale-buildpc",
+    )
+    assert kept["features"][0]["label"] == "WI-FI 6" and kept["features"][0]["focus"] == FEATURE["focus"]
+    assert kept["fit"] == {"tags": ["BUILD PC MỚI"], "note": "", "caption": ""}
+    off = sansale.check_episode(
+        {**BUILD, "features": [{**FEATURE, "focus": {"x": 0.8, "y": -1, "w": 0.9, "h": 2}}]}, "sansale-buildpc"
+    )
+    assert off["features"][0]["focus"] == {"x": 0.8, "y": 0.0, "w": pytest.approx(0.2), "h": 1.0}
+    assert sansale.signature(kept, "sansale-buildpc") != sansale.signature(
+        sansale.check_episode(BUILD, "sansale-buildpc"), "sansale-buildpc"
+    )
+    split = sansale.check_episode(
+        {**BUILD, "features": [FEATURE], "variants": {**BUILD["variants"], "features": "split"}}, "sansale-buildpc"
+    )
+    assert split["variants"]["features"] == "split"
+
+
+@pytest.mark.parametrize(
+    "change, said",
+    [
+        ({"features": [FEATURE] * 4}, "Tối đa 3 tính năng"),
+        ({"features": [{**FEATURE, "label": "A" * 17}]}, "dài quá 16"),
+        ({"features": [{**FEATURE, "sub": "một hai ba bốn năm"}]}, "tối đa 4 từ"),
+        ({"features": [{**FEATURE, "caption": " ".join(["từ"] * 21)}]}, "tối đa 20 từ"),
+        ({"features": [{**FEATURE, "icon": "rocket"}]}, "không có trong danh sách"),
+        ({"features": [{**FEATURE, "focus": {"x": 0.1, "y": 0.1, "w": 0}}]}, "Vùng nhấn"),
+        ({"fit": {"tags": ["a", "b", "c", "d"], "note": "", "caption": ""}}, "Tối đa 3 chip"),
+        ({"fit": {"tags": ["A" * 17], "note": "", "caption": ""}}, "dài quá 16"),
+    ],
+)
+def test_features_that_do_not_fit_are_refused_by_field(change, said):
+    assert said in refused({**BUILD, **change})
+
+
+def test_a_feature_may_have_no_sub_caption_or_icon_but_needs_its_label_and_a_review_ignores_them():
+    bare = {"label": "4 KHE RAM", "sub": "", "caption": "", "focus": None}
+    kept = sansale.check_episode({**BUILD, "features": [bare]}, "sansale-buildpc")
+    assert kept["features"][0]["icon"] == "none"
+    found = sansale.problems(kept, "sansale-buildpc", now=NOW, rendered=None, post_title="t", has_affiliate=True)
+    assert "empty" not in {item["id"] for item in found}
+    nameless = sansale.check_episode({**BUILD, "features": [{**bare, "label": ""}]}, "sansale-buildpc", draft=True)
+    found = sansale.problems(nameless, "sansale-buildpc", now=NOW, rendered=None, post_title="t", has_affiliate=True)
+    assert "empty" in {item["id"] for item in found}
+    assert "features" not in sansale.check_episode({**REVIEW, "features": [FEATURE]}, "sansale-review")
+
+
+def test_the_scenes_after_the_price_add_their_frames_and_warn_when_too_long():
+    one = sansale.check_episode({**BUILD, "features": [FEATURE]}, "sansale-buildpc")
+    assert sansale.extra_frames(one) == 96
+    long_caption = {**FEATURE, "caption": " ".join(["từ"] * 13)}
+    fit = {"tags": ["GAMING"], "note": "", "caption": ""}
+    assert (
+        sansale.extra_frames(
+            sansale.check_episode({**BUILD, "features": [long_caption], "fit": fit}, "sansale-buildpc")
+        )
+        == 120 + 90
+    )
+    full = sansale.check_episode({**BUILD, "features": [long_caption] * 3, "fit": fit}, "sansale-buildpc")
+    assert sansale.extra_frames(full) == 3 * 120 + 90
+    found = sansale.problems(full, "sansale-buildpc", now=NOW, rendered=None, post_title="t", has_affiliate=True)
+    assert "extras_long" in {item["id"] for item in found}
+    assert "extras_long" not in {
+        item["id"]
+        for item in sansale.problems(one, "sansale-buildpc", now=NOW, rendered=None, post_title="t", has_affiliate=True)
+    }
+    assert "extras_long" not in {item["id"] for item in sansale.blocking(full, "sansale-buildpc")}
+
+
+def test_the_template_and_the_api_agree_on_the_frames_of_the_extra_scenes():
+    samples = {item["id"]: item for item in json.loads(SAMPLES.read_text(encoding="utf-8"))}
+    full = sansale.check_episode(samples["Features-TufB760M"], "sansale-buildpc")
+    assert sansale.extra_frames(full) == 96 + 120 + 96 + 90  # the second caption has 13 words
+    source = (SAMPLES.parent / "src" / "episodes.ts").read_text(encoding="utf-8")
+    for name, value in (("FEATURE_FRAMES", 96), ("FEATURE_LONG_FRAMES", 120), ("FIT_FRAMES", 90)):
+        assert f"export const {name} = {value};" in source
 
 
 def test_the_fingerprint_follows_only_what_the_render_reads():
