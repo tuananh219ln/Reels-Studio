@@ -1912,6 +1912,7 @@ def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
     post_title = video.sansale.get("post_title") or ""
     return {
         "episode": episode,
+        "seconds": sansale.seconds(episode),
         "post_title": post_title,
         "outdated": sansale.is_outdated(episode, video.kind, rendered),
         "rendered": rendered is not None,

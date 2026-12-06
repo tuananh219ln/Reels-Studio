@@ -268,6 +268,15 @@ def test_the_scenes_after_the_price_add_their_frames_and_warn_when_too_long():
     assert "extras_long" not in {item["id"] for item in sansale.blocking(full, "sansale-buildpc")}
 
 
+def test_the_length_of_an_episode_counts_the_scenes_after_the_price():
+    plain = sansale.check_episode(BUILD, "sansale-buildpc")
+    assert sansale.seconds(plain) == 15.0
+    long_caption = {**FEATURE, "caption": " ".join(["từ"] * 13)}
+    fit = {"tags": ["GAMING"], "note": "", "caption": ""}
+    full = sansale.check_episode({**BUILD, "features": [FEATURE, long_caption, FEATURE], "fit": fit}, "sansale-buildpc")
+    assert sansale.seconds(full) == 28.4  # 450 + 96 + 120 + 96 + 90 frames at 30 per second
+
+
 def test_the_template_and_the_api_agree_on_the_frames_of_the_extra_scenes():
     samples = {item["id"]: item for item in json.loads(SAMPLES.read_text(encoding="utf-8"))}
     full = sansale.check_episode(samples["Features-TufB760M"], "sansale-buildpc")

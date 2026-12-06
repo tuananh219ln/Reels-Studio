@@ -41,6 +41,14 @@ def test_an_episode_makes_a_video_with_no_scenes_no_script_and_no_job(an, db):
     assert set(problems(response)) == {"no_title", "no_affiliate"}
 
 
+def test_the_page_is_told_how_long_the_video_will_be(an, db):
+    plain = make(an, db)
+    assert plain.json()["sansale"]["seconds"] == 15.0
+    feature = {"label": "WI-FI 6", "sub": "", "caption": "Có sẵn wifi.", "focus": None, "icon": "wifi"}
+    saved = patch(an, plain.json()["id"], episode={"features": [feature, feature]})
+    assert saved.json()["sansale"]["seconds"] == 21.4  # 15 s and two scenes of 3.2 s
+
+
 def test_a_review_is_made_the_same_way_with_its_review_block(an, db):
     response = make(an, db, kind="sansale-review", episode=REVIEW)
     assert response.status_code == 201, response.text
