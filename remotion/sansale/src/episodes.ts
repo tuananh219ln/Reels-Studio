@@ -209,16 +209,16 @@ const FEATURES_03: Episode = {
 export const FEATURE_SAMPLES: Episode[] = [
   FEATURES_03,
   // Ảnh thật nhỏ + vùng nhấn hẹp để ép zoom mạnh (w 0,25 → 2,4 lần): lộ lỗi vỡ ảnh ngay ở CI. Ảnh là main.png của mẫu (800×800,
-  // đúng cỡ ảnh shop nhỏ), không phải ảnh shop của sản phẩm 515 (ảnh đó nằm ở production, không đưa vào repo).
+  // đúng cỡ ảnh shop nhỏ), không phải ảnh shop của sản phẩm 515. Vùng nhấn khớp ảnh: khe RAM bên phải, khối tản VRM bên trái, tản M.2 dưới. (ảnh đó nằm ở production, không đưa vào repo).
   {
     ...FEATURES_03,
     id: 'Features-ShopPhoto',
     photo: 'main.png',
     variants: {...FEATURES_03.variants, features: 'zoom'},
     features: [
-      {label: 'KHE RAM', sub: 'BỐN KHE DDR4', caption: 'Bốn khe RAM ngay đây.', focus: {x: 0.55, y: 0.2, w: 0.25, h: 0.3}, icon: 'ram'},
-      {label: 'KHỐI TẢN VRM', sub: 'ĐẦY ĐẶN', caption: 'Tản VRM đầy đặn.', focus: {x: 0.1, y: 0.6, w: 0.4, h: 0.3}, icon: 'vrm'},
-      {label: 'KHE M.2', sub: 'GẮN SSD NVME', caption: 'Một khe M.2 cho SSD.', focus: {x: 0.3, y: 0.1, w: 0.35, h: 0.35}, icon: 'm2'},
+      {label: 'KHE RAM', sub: 'BỐN KHE DDR4', caption: 'Bốn khe RAM ngay đây.', focus: {x: 0.7, y: 0.07, w: 0.25, h: 0.62}, icon: 'ram'},
+      {label: 'KHỐI TẢN VRM', sub: 'ĐẦY ĐẶN', caption: 'Tản VRM đầy đặn.', focus: {x: 0.12, y: 0.08, w: 0.25, h: 0.45}, icon: 'vrm'},
+      {label: 'KHE M.2', sub: 'GẮN SSD NVME', caption: 'Một khe M.2 cho SSD.', focus: {x: 0.3, y: 0.78, w: 0.4, h: 0.14}, icon: 'm2'},
     ],
   },
   {

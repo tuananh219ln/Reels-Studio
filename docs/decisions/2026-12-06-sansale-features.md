@@ -33,3 +33,11 @@ is the data, api and render half; the page to edit them is the next PR.
   the same; compare `Mau01` and `Mau03` with the 15 s MP4s of the earlier PRs.
 - **CI renders three new samples** (`Features-TufB760M`: three features and the fit scene, about 27 s; `Features-Focus`: a `split`
   scene with a `focus`; `Features-ShopPhoto`: a small 800 px picture and a narrow `focus` (w 0.25, zoom 2.4×) to show a blurred zoom) for a person to watch before this is merged (AGENTS.md).
+
+## Follow-up (after the first MP4s were watched)
+
+- **A feature scene without a `focus` moves in a way set by its order**: the first pans left, the second right, the third zooms
+  in, slowly over the whole scene, so three scenes in a row do not share one frame. `callout` stands still.
+- **The Sansale template draws no brand logo yet** (the logo of [2026-11-28-logo-top-corner](2026-11-28-logo-top-corner.md) belongs to
+  the scene videos). Until it does, CI keeps a copy of `Features-TufB760M` with a red box where a logo would sit (top right, y
+  120–220, a guess of its x), to see that the pictures (from y about 255) and texts stay clear of it.
