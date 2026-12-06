@@ -11,6 +11,9 @@ is the data, api and render half; the page to edit them is the next PR.
   `fit` (1–3 chips, a note, a caption), plus `variants.features` (`zoom` by default, `callout`, `split`).
   Nothing is stored for an empty block, so a video saved without them keeps the fingerprint of its last render and renders
   as before. A review ignores them.
+- **They start at frame 300 because the first three scenes have fixed lengths**: hook (0–77), product (77–180), price
+  (180–300) do not depend on the content. `episodes.ts` names them (`HOOK_FRAMES`, `PRODUCT_FRAMES`, `PRICE_FRAMES`,
+  `PRICE_END`); change the length of those three scenes and every mark from `PRICE_END` on has to move with it.
 - **They sit between the price and the progress board.** A feature scene is 3.2 s (4.0 s when its caption has more than 12
   words), the fit scene 3.0 s. Every frame from 300 on (progress, outro, sounds, captions, glitches) moves by their total, and
   the composition's length comes from `calculateMetadata` (450 frames plus the total); the beat loops. `episodes.ts` and
@@ -24,5 +27,9 @@ is the data, api and render half; the page to edit them is the next PR.
   because the stock keeps one picture per product; they come with the product album. The chips' own icons, the leader line's
   detail and the "Gợi ý từ tên sản phẩm" button come with the page. The voice (the scene lasts as long as its audio) is
   still not made.
-- **CI renders two new samples** (`Features-TufB760M`: three features and the fit scene, about 27 s; `Features-Focus`: a `split`
-  scene with a `focus`) for a person to watch before this is merged (AGENTS.md).
+- **Still to do, named**: the QC after the render (a big text stands still at least 1.2 s, no scene stands still over 2.5 s, the
+  length warning goes away at 20 s). Until the page exists, the only way in is `PATCH /api/sansale/{video_id}`; no MCP tool writes
+  the episode yet. The claim "a video without the blocks renders exactly as before" is shown only by the fingerprint staying
+  the same; compare `Mau01` and `Mau03` with the 15 s MP4s of the earlier PRs.
+- **CI renders three new samples** (`Features-TufB760M`: three features and the fit scene, about 27 s; `Features-Focus`: a `split`
+  scene with a `focus`; `Features-ShopPhoto`: a small 800 px picture and a narrow `focus` (w 0.25, zoom 2.4×) to show a blurred zoom) for a person to watch before this is merged (AGENTS.md).

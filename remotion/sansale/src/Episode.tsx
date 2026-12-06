@@ -6,7 +6,7 @@ import {
 import {FONT, HF, hk, headVars} from './font';
 import {THEMES, Theme, rgba} from './themes';
 import type {Episode as Ep} from './episodes';
-import {extraScenes, extraFrames} from './episodes';
+import {extraScenes, extraFrames, HOOK_FRAMES, PRODUCT_FRAMES, PRICE_FRAMES, PRICE_END} from './episodes';
 import {FeatureScene, FitScene} from './Features';
 import {Art} from './Art';
 import {Star, Tick, Caret} from './Glyphs';
@@ -497,7 +497,7 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
   // Cảnh chèn sau cảnh giá: mọi mốc từ frame 300 dời `E` frame (docs/decisions/2026-12-06-sansale-features.md).
   const extras = extraScenes(ep);
   const E = extraFrames(ep);
-  const sh = (x: number) => (x >= 300 ? x + E : x);
+  const sh = (x: number) => (x >= PRICE_END ? x + E : x);
   const edges = extras.map((x) => x.from);
   const IMP = IMPACTS.map(sh);
   const s = shake(f, IMP);
@@ -517,15 +517,15 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
       <AbsoluteFill style={headVars(theme.font)}>
         <Background />
         <AbsoluteFill style={{transform: `translate(${s.x}px, ${s.y}px) scale(${zoom})`, filter: fx.chroma ? chroma(f, IMP) : 'none'}}>
-          <Sequence from={0} durationInFrames={77}>{V.hook === 'slam' ? <HookSlam ep={ep} /> : V.hook === 'slide' ? <HookSlide ep={ep} /> : V.hook === 'scramble' ? <HookScramble ep={ep} t={theme} fx={fx} /> : <HookDepth ep={ep} t={theme} fx={fx} />}</Sequence>
-          <Sequence from={77} durationInFrames={103}>{V.product === 'tilt' ? <ProductTilt ep={ep} /> : V.product === 'specs' ? <ProductSpecs ep={ep} /> : V.product === 'orbit' ? <ProductOrbit ep={ep} t={theme} fx={fx} /> : <ProductBlueprint ep={ep} t={theme} fx={fx} />}</Sequence>
-          <Sequence from={180} durationInFrames={120}>{V.price === 'slot' ? <PriceSlot ep={ep} /> : V.price === 'bars' ? <PriceBars ep={ep} /> : <PriceTag ep={ep} t={theme} fx={fx} after={<SavingsAndStamp ep={ep} top={1070} xpStart={985} xpRise={1.2} />} />}</Sequence>
+          <Sequence from={0} durationInFrames={HOOK_FRAMES}>{V.hook === 'slam' ? <HookSlam ep={ep} /> : V.hook === 'slide' ? <HookSlide ep={ep} /> : V.hook === 'scramble' ? <HookScramble ep={ep} t={theme} fx={fx} /> : <HookDepth ep={ep} t={theme} fx={fx} />}</Sequence>
+          <Sequence from={HOOK_FRAMES} durationInFrames={PRODUCT_FRAMES}>{V.product === 'tilt' ? <ProductTilt ep={ep} /> : V.product === 'specs' ? <ProductSpecs ep={ep} /> : V.product === 'orbit' ? <ProductOrbit ep={ep} t={theme} fx={fx} /> : <ProductBlueprint ep={ep} t={theme} fx={fx} />}</Sequence>
+          <Sequence from={HOOK_FRAMES + PRODUCT_FRAMES} durationInFrames={PRICE_FRAMES}>{V.price === 'slot' ? <PriceSlot ep={ep} /> : V.price === 'bars' ? <PriceBars ep={ep} /> : <PriceTag ep={ep} t={theme} fx={fx} after={<SavingsAndStamp ep={ep} top={1070} xpStart={985} xpRise={1.2} />} />}</Sequence>
           {extras.map((x) => (
             <Sequence key={x.from} from={x.from} durationInFrames={x.frames}>
               {x.kind === 'feature' ? <FeatureScene ep={ep} feat={ep.features![x.index]} t={theme} frames={x.frames} /> : <FitScene ep={ep} t={theme} frames={x.frames} />}
             </Sequence>
           ))}
-          <Sequence from={300 + E} durationInFrames={150}>{ep.series === 'review' ? <ReviewVerdict ep={ep} t={theme} fx={fx} /> : <Progress ep={ep} />}</Sequence>
+          <Sequence from={PRICE_END + E} durationInFrames={150}>{ep.series === 'review' ? <ReviewVerdict ep={ep} t={theme} fx={fx} /> : <Progress ep={ep} />}</Sequence>
         </AbsoluteFill>
         <Captions wins={wins} />
         {fx.flare && [38, 160, 256, 355 + E].map((a, i) => <Flare key={a} at={a} y={[960, 330, 790, 505][i]} color={i % 2 ? theme.secondary : theme.primary} />)}

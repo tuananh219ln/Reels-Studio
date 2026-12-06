@@ -37,13 +37,19 @@ export type Episode = {
 
 // Các cảnh chèn giữa cảnh giá (kết thúc ở frame 300) và cảnh tiến độ: mỗi cảnh bao nhiêu frame (30 fps). Mọi thứ từ frame 300
 // trở đi (tiến độ, kết, âm thanh, phụ đề) dời đúng bằng tổng này. api/src/reels_api/sansale.py giữ cùng các con số.
+// Độ dài CỐ ĐỊNH của ba cảnh đầu (không phụ thuộc nội dung): cảnh chèn bắt đầu đúng ở PRICE_END nên không thể đè lên cảnh giá.
+// Đổi độ dài ba cảnh này thì mọi mốc từ PRICE_END trở đi (Episode.tsx, Review.tsx) phải dời theo.
+export const HOOK_FRAMES = 77;      // 0–77
+export const PRODUCT_FRAMES = 103;  // 77–180
+export const PRICE_FRAMES = 120;    // 180–300
+export const PRICE_END = HOOK_FRAMES + PRODUCT_FRAMES + PRICE_FRAMES; // 300
 export const FEATURE_FRAMES = 96;       // 3,2 s
 export const FEATURE_LONG_FRAMES = 120; // 4,0 s: phụ đề dài hơn 12 từ
 export const FIT_FRAMES = 90;           // 3,0 s
 export type Extra = {kind: 'feature'; index: number; from: number; frames: number} | {kind: 'fit'; from: number; frames: number};
 export const extraScenes = (ep: Episode): Extra[] => {
   const out: Extra[] = [];
-  let at = 300;
+  let at = PRICE_END;
   (ep.features ?? []).slice(0, 3).forEach((f, index) => {
     const frames = f.caption.trim().split(/\s+/).filter(Boolean).length > 12 ? FEATURE_LONG_FRAMES : FEATURE_FRAMES;
     out.push({kind: 'feature', index, from: at, frames});
@@ -202,6 +208,19 @@ const FEATURES_03: Episode = {
 };
 export const FEATURE_SAMPLES: Episode[] = [
   FEATURES_03,
+  // Ảnh thật nhỏ + vùng nhấn hẹp để ép zoom mạnh (w 0,25 → 2,4 lần): lộ lỗi vỡ ảnh ngay ở CI. Ảnh là main.png của mẫu (800×800,
+  // đúng cỡ ảnh shop nhỏ), không phải ảnh shop của sản phẩm 515 (ảnh đó nằm ở production, không đưa vào repo).
+  {
+    ...FEATURES_03,
+    id: 'Features-ShopPhoto',
+    photo: 'main.png',
+    variants: {...FEATURES_03.variants, features: 'zoom'},
+    features: [
+      {label: 'KHE RAM', sub: 'BỐN KHE DDR4', caption: 'Bốn khe RAM ngay đây.', focus: {x: 0.55, y: 0.2, w: 0.25, h: 0.3}, icon: 'ram'},
+      {label: 'KHỐI TẢN VRM', sub: 'ĐẦY ĐẶN', caption: 'Tản VRM đầy đặn.', focus: {x: 0.1, y: 0.6, w: 0.4, h: 0.3}, icon: 'vrm'},
+      {label: 'KHE M.2', sub: 'GẮN SSD NVME', caption: 'Một khe M.2 cho SSD.', focus: {x: 0.3, y: 0.1, w: 0.35, h: 0.35}, icon: 'm2'},
+    ],
+  },
   {
     ...FEATURES_03,
     id: 'Features-Focus',

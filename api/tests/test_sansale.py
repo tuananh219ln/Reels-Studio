@@ -70,7 +70,8 @@ def test_every_sample_episode_of_the_template_is_accepted_and_kept_whole():
         kept = sansale.check_episode(
             sample, "sansale-review" if sample.get("series") == "review" else "sansale-buildpc"
         )
-        lost = set(sample) - set(kept) - {"id"}
+        # `photo` of a sample is a file name in the template's public/ (Features-ShopPhoto); the api stores a product id there.
+        lost = set(sample) - set(kept) - {"id", "photo"}
         assert not lost, f"{sample['id']}: sansale.py drops {sorted(lost)}"
         assert kept["variants"] == sample["variants"] and kept["hook"] == sample["hook"]
 
