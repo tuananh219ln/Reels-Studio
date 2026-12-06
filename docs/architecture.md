@@ -399,7 +399,7 @@ assistant writes through the MCP tool `set_scene_motion`. The worker renders it 
 its headless Chrome) into a 1080×1920, 30 fps MP4, which becomes the scene's clip like an upload. FFmpeg then makes
 the video as before: HyperFrames never renders the whole video. A "Săn Sale" video is not made of scenes and takes another path: the
 `sansale_render` job ([sansale_render.py](../api/src/reels_api/sansale_render.py)) runs `remotion render` on its episode, then
-`postfx.sh`, and keeps the MP4 like any render.
+`postfx.sh`, and keeps the MP4 like any render. It first makes the lines of the episode's voice that are missing (one MP3 each, [sansale_voice.py](../api/src/reels_api/sansale_voice.py)) and gives the template the scenes' lengths, the lines and the music ([decision](decisions/2026-12-07-sansale-voice-music.md)).
 
 - **The markup is a fragment** placed inside a 1080×1920 root of the scene's seconds (1–10, plus the crossfades and
   0.2 s so the clip never ends on a held frame). The page loads the image's GSAP from `assets/`, defines a paused

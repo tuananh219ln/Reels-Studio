@@ -12,3 +12,7 @@ sh sansale/postfx.sh out/Mau02.mp4 out/Mau02_fx.mp4   # bloom + vignette + -14 L
 ```
 
 `.wav` và `public/main.png` nằm trong git (`make-sfx.sh` tạo lại được âm thanh); font Montserrat ở `public/fonts/` (OFL). Giá trong tập mẫu là số mẫu.
+
+## Nhạc mẫu
+
+`samples/minimal-techno-01.mp3` là 22 giây của "Minimal Techno 01" (Alejandro Magaña, Mixkit, giấy phép Mixkit Free Music, dùng thương mại được: https://mixkit.co/license/#musicFree), chỉ để CI thử nhạc chọn từ thư viện (ngắn hơn video nên thử luôn chỗ lặp nối). Không phải nhạc của kênh.

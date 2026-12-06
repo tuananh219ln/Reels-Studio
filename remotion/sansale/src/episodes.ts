@@ -33,7 +33,19 @@ export type Episode = {
   captions: [string, string, string, string];
   features?: Feature[];    // chỉ Build PC; không có thì video y hệt trước khi có đoạn này
   fit?: Fit;               // cảnh "Hợp với ai" (1–3 chip); tags rỗng thì bỏ cảnh
+  // Lời đọc và nhạc (docs/decisions/2026-12-07-sansale-voice-music.md). `voice` là dữ liệu của api (câu nào đọc, đọc gì); mẫu không đọc nó.
+  // Ba trường sau do api điền khi render, từ giọng đã tạo: không có thì video y hệt trước khi có giọng.
+  voice?: {on: boolean; lines: Partial<Record<'hook' | 'product' | 'price' | 'f1' | 'f2' | 'f3' | 'fit' | 'outro', string>>};
+  timing?: Timing;
+  voiceClips?: VoiceClip[];
+  music?: MusicSpec;
 };
+// Mỗi cảnh dài bao nhiêu frame khi có giọng: max(độ dài tối thiểu của cảnh, giọng + 0,4 s). `extras` theo thứ tự cảnh Tính năng rồi "Hợp với ai".
+export type Timing = {hook: number; product: number; price: number; extras: number[]; outro: number};
+// Một câu đọc: file trong public/, frame bắt đầu, số frame, phụ đề hiện trong lúc đó và giây [bắt đầu, kết thúc] của từng từ phụ đề (so với đầu câu).
+export type VoiceClip = {key: string; file: string; from: number; frames: number; caption: string; times: number[][]};
+// Nhạc nền: file trong public/, âm lượng 0–1, có lặp không (bài cài sẵn lặp; nhạc chọn đã được api ghép lặp đủ dài) và âm lượng khi đang có giọng.
+export type MusicSpec = {file: string; volume: number; loop: boolean; duck?: number};
 
 // Các cảnh chèn giữa cảnh giá (kết thúc ở frame 300) và cảnh tiến độ: mỗi cảnh bao nhiêu frame (30 fps). Mọi thứ từ frame 300
 // trở đi (tiến độ, kết, âm thanh, phụ đề) dời đúng bằng tổng này. api/src/reels_api/sansale.py giữ cùng các con số.
@@ -47,21 +59,36 @@ export const FEATURE_FRAMES = 96;       // 3,2 s
 export const FEATURE_LONG_FRAMES = 120; // 4,0 s: phụ đề dài hơn 12 từ
 export const FIT_FRAMES = 90;           // 3,0 s
 export type Extra = {kind: 'feature'; index: number; from: number; frames: number} | {kind: 'fit'; from: number; frames: number};
+export const OUTRO_FRAMES = 150;        // 300–450: tiến độ hoặc kết
 export const extraScenes = (ep: Episode): Extra[] => {
   const out: Extra[] = [];
-  let at = PRICE_END;
+  const t = ep.timing;
+  let at = t ? t.hook + t.product + t.price : PRICE_END;
+  let n = 0;
   (ep.features ?? []).slice(0, 3).forEach((f, index) => {
-    const frames = f.caption.trim().split(/\s+/).filter(Boolean).length > 12 ? FEATURE_LONG_FRAMES : FEATURE_FRAMES;
+    const own = f.caption.trim().split(/\s+/).filter(Boolean).length > 12 ? FEATURE_LONG_FRAMES : FEATURE_FRAMES;
+    const frames = t?.extras[n++] ?? own;
     out.push({kind: 'feature', index, from: at, frames});
     at += frames;
   });
   if (ep.fit && ep.fit.tags.length > 0) {
-    out.push({kind: 'fit', from: at, frames: FIT_FRAMES});
-    at += FIT_FRAMES;
+    const frames = t?.extras[n++] ?? FIT_FRAMES;
+    out.push({kind: 'fit', from: at, frames});
+    at += frames;
   }
   return out;
 };
 export const extraFrames = (ep: Episode) => extraScenes(ep).reduce((sum, x) => sum + x.frames, 0);
+// Mốc từng cảnh của tập: không có `timing` thì là 0–77–180–300 cố định như trước khi có giọng.
+export const layout = (ep: Episode) => {
+  const t = ep.timing;
+  const hook = t?.hook ?? HOOK_FRAMES, product = t?.product ?? PRODUCT_FRAMES, price = t?.price ?? PRICE_FRAMES;
+  const productFrom = hook, priceFrom = hook + product, priceEnd = priceFrom + price;
+  const outroFrom = priceEnd + extraFrames(ep);
+  const outro = t?.outro ?? OUTRO_FRAMES;
+  return {hook, product, price, productFrom, priceFrom, priceEnd, outroFrom, outro, total: outroFrom + outro};
+};
+export const totalFrames = (ep: Episode) => layout(ep).total;
 
 const MAIN: Owned = {slot: 'MAINBOARD', name: 'TUF B760M', price: 2700000, saved: 700000, art: 'main'};
 const CPU: Owned = {slot: 'CPU', name: 'i5-12400F', price: 2350000, saved: 550000, art: 'cpu'};
@@ -206,8 +233,26 @@ const FEATURES_03: Episode = {
   ],
   fit: {tags: ['BUILD PC MỚI', 'NÂNG CẤP MAIN'], note: 'KIỂM TRA CPU VÀ RAM TƯƠNG THÍCH', caption: ''},
 };
+// Mẫu có giọng đọc (CI tạo giọng bằng "vieneu:Trí Phương" và bằng ElevenLabs để so): cùng nội dung Features-TufB760M, mọi cảnh có câu trừ "Hợp với ai" (7 câu: hook, sản phẩm, giá, tính năng 1–3, kết), lời đọc
+// viết số và tên tiếng Anh theo cách đọc, phụ đề viết chuẩn.
+const FEATURES_VOICE: Episode = {
+  ...FEATURES_03,
+  id: 'Features-TufB760M-voice',
+  fit: {tags: ['BUILD PC MỚI', 'NÂNG CẤP MAIN'], note: 'KIỂM TRA CPU VÀ RAM TƯƠNG THÍCH', caption: ''},
+  voice: {
+    on: true,
+    lines: {
+      hook: 'Main tắp chỉ hai củ bảy?',
+      product: 'Asus tắp gêming, bê bảy sáu không em, socket eo gê ây một bảy không không',
+      price: 'Sàn khác ba củ bốn, deal này chỉ hai củ bảy, rẻ hơn bảy trăm nghìn',
+      f2: 'Bốn khe RAM đê đê rê bốn, sau này lên thêm RAM không phải bỏ thanh cũ.',
+      f1: 'Có sẵn wifi sáu, khỏi phải kéo dây mạng hay mua card rời.',
+    },
+  },
+};
 export const FEATURE_SAMPLES: Episode[] = [
   FEATURES_03,
+  FEATURES_VOICE,
   // Ảnh thật nhỏ + vùng nhấn hẹp để ép zoom mạnh (w 0,25 → 2,4 lần): lộ lỗi vỡ ảnh ngay ở CI. Ảnh là main.png của mẫu (800×800,
   // đúng cỡ ảnh shop nhỏ), không phải ảnh shop của sản phẩm 515. Vùng nhấn khớp ảnh: khe RAM bên phải, khối tản VRM bên trái, tản M.2 dưới. (ảnh đó nằm ở production, không đưa vào repo).
   {

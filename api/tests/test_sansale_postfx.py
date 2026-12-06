@@ -40,7 +40,7 @@ def run(*args: str) -> None:
 @needs_ffmpeg
 def test_the_finished_sound_of_a_long_episode_keeps_its_true_peak_and_loudness(tmp_path):
     inputs = ["-stream_loop", "-1", "-i", str(PUBLIC / "beat.wav")]
-    chains = ["[1:a]atrim=0:28,volume=0.45[beat]"]  # input 0 is the picture
+    chains = ["[1:a]atrim=0:28,volume=0.6[beat]"]  # input 0 is the picture
     for number, (name, second, volume) in enumerate(EFFECTS, start=2):
         inputs += ["-i", str(PUBLIC / name)]
         chains.append(f"[{number}:a]volume={volume},adelay={int(second * 1000)}:all=1[e{number}]")

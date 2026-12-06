@@ -60,6 +60,7 @@ from . import (
     review,
     sansale,
     sansale_features,
+    sansale_voice_tool,
     script_text,
     shuffle,
     slot_comments,
@@ -1611,6 +1612,56 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         return await run_in_threadpool(
             invoke,
             lambda db, me: video_link(sansale_features.save(db, me, video_id, features, fit, feature_style)),
+            write=True,
+        )
+
+    @tool("Sửa giọng đọc của tập Săn Sale", read=False)
+    async def update_sansale_voice(
+        video_id: int,
+        enabled: Annotated[bool | None, Field(description="Bật/tắt giọng đọc của tập (“Có giọng đọc”)")] = None,
+        lines: Annotated[
+            list[sansale_voice_tool.Line] | None,
+            Field(
+                max_length=8,
+                description=(
+                    "Các câu cần ghi: mỗi câu một cảnh (key), có thể ghi lời đọc (voice) và/hoặc phụ đề (caption). Chỉ "
+                    "các câu truyền vào đổi, các câu khác giữ nguyên"
+                ),
+            ),
+        ] = None,
+        voice_id: Annotated[
+            str | None,
+            Field(
+                max_length=64,
+                description='Giọng của video: mã giọng ElevenLabs hoặc "vieneu:<tên>"; mặc định của series là "vieneu:Trí Phương"',
+            ),
+        ] = None,
+        voice_speed: Annotated[
+            float | None, Field(ge=0.7, le=1.5, description="Tốc độ đọc, 0,7–1,5 (hiện 1,05)")
+        ] = None,
+        generate: Annotated[
+            bool,
+            Field(
+                description="true: tạo giọng cho các câu còn thiếu ngay (tốn ký tự ElevenLabs nếu giọng là ElevenLabs)"
+            ),
+        ] = False,
+    ) -> dict:
+        """Ghi giọng đọc của video Săn Sale (Build PC và Review), như khối “Lời đọc và phụ đề” trên trang video. Mỗi cảnh
+        một câu: hook (captions[0]), product (captions[1]), price (captions[2]), f1–f3 (phụ đề Tính năng), fit (Hợp với
+        ai), outro (captions[3]); cảnh trống chữ thì không đọc. Lời đọc (voice) khác phụ đề: viết số và tên tiếng Anh
+        theo cách đọc ("hai củ chín", "đê đê rê bốn", "vi giê a"), còn phụ đề viết chuẩn ("2,9 triệu", "DDR4"); để
+        trống thì đọc đúng phụ đề. Mỗi cảnh dài bằng max(độ dài tối thiểu, độ dài giọng + 0,4 giây), nên video dài ra khi
+        có giọng; kết quả trả độ dài thật của các câu đã tạo và chi phí của các câu còn thiếu (ElevenLabs báo số ký tự;
+        VieNeu không tính ký tự). Giọng ElevenLabs lỗi hoặc hết ký tự thì tự chuyển sang "vieneu:Trí Phương" và ghi trong
+        problems. Công cụ không render và chỉ tạo giọng khi generate = true. Nhạc nền chọn bằng "Chọn nhạc và giọng đọc"
+        (set_audio)."""
+        return await run_in_threadpool(
+            invoke,
+            lambda db, me: video_link(
+                sansale_voice_tool.save(
+                    db, me, get_storage(), video_id, enabled, lines, voice_id, voice_speed, generate
+                )
+            ),
             write=True,
         )
 

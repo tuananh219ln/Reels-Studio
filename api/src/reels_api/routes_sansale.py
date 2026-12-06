@@ -4,15 +4,17 @@ typed, and the new list of what is wrong sent back with the video so the page sh
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session as DbSession
 
-from . import sansale
+from . import sansale, sansale_voice
 from .db import get_db
 from .errors import ApiError
-from .models import Session
-from .routes_videos import _saved
+from .models import Session, Video
+from .routes_videos import _enqueue, _inline, _saved
 from .sessions import current_member
+from .storage import DirectoryStorage, get_storage
 from .videos import ensure_unlocked, lock_video
 
 router = APIRouter(prefix="/api/sansale")
@@ -58,3 +60,45 @@ def patch_episode(
         data["post_title"] = title
     video.sansale = data  # a new object, so the JSONB column is seen as changed
     return _saved(db, video)
+
+
+def _sansale(db: DbSession, video_id: int) -> Video:
+    video = lock_video(db, video_id)
+    if video.kind not in sansale.SANSALE_KINDS or not video.sansale:
+        raise ApiError(409, "not_sansale", "Video này không phải kiểu “Săn Sale”")
+    return video
+
+
+@router.post("/{video_id}/voice")
+def make_voice(
+    video_id: int,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+) -> dict:
+    """“Tạo giọng đọc”: reads the lines that have no audio for what they say now (a job, like a scene video's “Tạo giọng
+    thật”). Only changed lines are made, so editing one sentence makes that sentence again; the render reuses them."""
+    video = _sansale(db, video_id)
+    ensure_unlocked(db, video)
+    episode = video.sansale["episode"]
+    if not sansale_voice.voice_on(episode):
+        raise ApiError(409, "voice_off", "Video đang tắt giọng đọc")
+    if not sansale_voice.lines_to_make(video, episode):
+        raise ApiError(409, "voices_ready", "Mọi câu đã có giọng đọc")
+    _enqueue(db, video, "voice", me)
+    return _saved(db, video)
+
+
+@router.get("/{video_id}/voice/{line}.mp3")
+def line_audio(
+    video_id: int,
+    line: str,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> FileResponse:
+    """The audio made for one line, to listen to it on the page."""
+    video = db.get(Video, video_id)
+    if video is None or video.kind not in sansale.SANSALE_KINDS or not video.sansale:
+        raise ApiError(404, "video_not_found", "Không tìm thấy video")
+    made = sansale_voice.made_state(video).get(line)
+    return _inline(storage, made["file"] if made else None, "audio/mpeg")

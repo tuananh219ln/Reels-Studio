@@ -145,3 +145,25 @@ test("Tạo video Review: locked with its reason until there is a product, a hig
   await page.getByTestId("review-display").fill("Aula AU75 3 mode");
   await expect(make).toBeEnabled();
 });
+
+test("the voice switch shows a line per scene with its own spoken text, the cost and the music card", async ({
+  page,
+}) => {
+  await loginAsSeed(page);
+  const id = await sansaleVideo(page);
+  await page.goto(`/videos/${id}`);
+  await expect(page.getByTestId("sansale-length")).toContainText("Chưa có giọng đọc");
+  await page.locator("#sansale-voice").click();
+  await expect(page.getByTestId("sansale-save-status")).toHaveText("Đã lưu");
+  // Four scenes have a caption (hook, product, price, closing); none has its audio yet.
+  for (const key of ["hook", "product", "price", "outro"]) {
+    await expect(page.getByTestId(`sansale-line-${key}`)).toContainText("chưa tạo");
+  }
+  await expect(page.getByTestId("sansale-voice-cost")).toContainText("4 câu cần tạo");
+  // What is said can differ from the caption, and is kept.
+  await page.locator("#sansale-voice-price").fill("hai củ ba rưỡi");
+  await expect(page.getByTestId("sansale-save-status")).toHaveText("Đã lưu");
+  await page.reload();
+  await expect(page.locator("#sansale-voice-price")).toHaveValue("hai củ ba rưỡi");
+  await expect(page.getByTestId("sansale-music")).toBeVisible();
+});

@@ -175,14 +175,33 @@ jobs:
         run: |
           mkdir -m 777 sansale-out
           for sample in Mau01 Mau03 Review-AulaAU75 Features-TufB760M Features-Focus Features-ShopPhoto; do
-            docker run --rm -e HOME=/tmp -v "$PWD/sansale-out:/out" reels-worker:ci python -m reels_api.sansale_render /out "$sample"
+            docker run --rm -e HOME=/tmp -v "$PWD/sansale-out:/out" reels-worker:ci python -m reels_api.sansale_render /out "$sample" | tee -a sansale-out/audio.txt
           done
+          grep AUDIO sansale-out/audio.txt
           ls -l sansale-out
+      # The two voice samples (docs/decisions/2026-12-07-sansale-voice-music.md): the same episode read twice, to listen to and compare,
+      # each from seven MP3s made in the app (remotion/sansale/samples/voice: voice-trifuong-01..07 by "vieneu:Trí Phương",
+      # voice-eleven-01..07 by the group's ElevenLabs voice; hook, product, price, features 1-3, closing) with a track laid under it.
+      # No service is called here. Each prints the finished sound's length, loudness, loudness range and true peak, then the
+      # compressor trial on its raw sound. A sample whose MP3s are not in the repository yet is skipped, and the step says so.
+      - name: Sansale voice samples
+        run: |
+          {
+            echo "### Sansale voice samples"
+            for voice in voice-trifuong voice-eleven; do
+              if [ ! -f "remotion/sansale/samples/voice/$voice-01.mp3" ]; then echo "- $voice: skipped, no MP3s in samples/voice yet"; continue; fi
+              echo "#### $voice"
+              docker run --rm -e HOME=/tmp -v "$PWD/sansale-out:/out" reels-worker:ci                 python -m reels_api.sansale_render /out Features-TufB760M-voice "$voice" samples/minimal-techno-01.mp3 | grep AUDIO
+              docker run --rm -e HOME=/tmp -v "$PWD/sansale-out:/out" reels-worker:ci python -m reels_api.sansale_audio_trial /out/raw.mp4
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Keep the sample MP4s
         uses: actions/upload-artifact@v4
         with:
           name: sansale-samples
-          path: sansale-out/*.mp4
+          path: |
+            sansale-out/*.mp4
+            !sansale-out/raw.mp4
           retention-days: 7
           if-no-files-found: error
       # The worker image's size (uncompressed, as docker reports it) in the job summary; on a PR, with the size of the image

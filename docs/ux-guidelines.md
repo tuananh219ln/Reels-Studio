@@ -1711,10 +1711,10 @@ a link that scrolls to and focuses the input (`data-field`). Two columns that wr
 9:16 preview (the template's still: its colours and the hook lines, "Chưa render" until there is an MP4), "15 giây" (the api's `sansale.seconds`: 28.4 with three feature scenes and the fit scene) ·
 1080×1920", "Mẫu đang dùng" with "Đổi mẫu" (a dialog of the ten looks) and the save line ("Đang lưu…", "Đã lưu"); right,
 "Hook mở đầu", "Sản phẩm và giá" (a warned input has a red label with "· cần kiểm tra"), "Đánh giá nhanh" (review only),
-"Lời đọc và phụ đề" (the voice switch is disabled, "sắp có"), "Khi đăng". Every change is sent 600 ms after the last key.
+"Lời đọc và phụ đề" (the "Có giọng đọc" switch; on: the voice and its speed, "Tạo giọng đọc" with its cost, and per scene the caption, the "Lời đọc" input, the made seconds and "Nghe"), "Nhạc nền" (the scene videos' music card), "Khi đăng". Every change is sent 600 ms after the last key.
 Inputs are 44 px high with real `<label>`s. Test ids: `sansale-page`, `-header`, `-primary`, `-render-soon`, `-problems`, `-problem`,
-`-preview`, `-not-rendered`, `-template`, `-look-picker`, `-look`, `-hook`, `-product`, `-review-block`, `-narration`, `-post`,
-`-save-status`. Not drawn yet: music, the voice and "Nhân bản".
+`-preview`, `-not-rendered`, `-template`, `-look-picker`, `-look`, `-hook`, `-product`, `-review-block`, `-narration`, `-length`, `-voice-cost`, `-make-voice`, `-line-<key>`, `-music`, `-post`,
+`-save-status`. Not drawn yet: "Nhân bản" and the edit of Tính năng scenes. The sound: [decision](decisions/2026-12-07-sansale-voice-music.md).
 
 ### Video Modes ("Kiểu video")
 

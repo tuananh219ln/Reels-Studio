@@ -60,6 +60,7 @@ from . import (
     sansale,
     sansale_buildpc,
     sansale_review,
+    sansale_voice,
     script_split,
     script_text,
     slot_comments,
@@ -484,6 +485,8 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
         created_by_id=me.user_id,
     )
     video_options.apply_defaults(db, video, me.user_id)
+    # The series' own voice, whatever voice the group reads its scene videos with (docs/decisions/2026-12-07-sansale-voice-music.md).
+    video.options = {**video.options, "voice_id": sansale_voice.DEFAULT_VOICE}
     db.add(video)
     db.flush()
     if product is not None:
