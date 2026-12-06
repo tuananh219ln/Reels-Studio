@@ -1,12 +1,16 @@
 // Mỗi tập chỉ cần điền 1 object ở đây. GIÁ DƯỚI ĐÂY LÀ DỮ LIỆU MẪU — thay bằng giá thật trước khi đăng.
 export type Art = 'main' | 'cpu' | 'ram' | 'ssd' | 'none' | 'keyboard'; // 'none': linh kiện chưa có hình vẽ, khung trung tính ghi tên linh kiện
+export type FeatureIcon = 'wifi' | 'ram' | 'vrm' | 'm2' | 'pcie' | 'fan' | 'size' | 'power' | 'none';
+// Đoạn "Tính năng" (docs/decisions/2026-12-06-sansale-features.md): 0–3 cảnh giữa cảnh giá và cảnh tiến độ, mỗi cảnh một tính năng.
+export type Feature = {label: string; sub: string; caption: string; focus: {x: number; y: number; w: number; h: number} | null; icon: FeatureIcon};
+export type Fit = {tags: string[]; note: string; caption: string};
 export type Owned = {slot: string; name: string; price: number; saved: number; art: Art};
 
 export type Episode = {
   id: string;
   tap: number;
   theme: string;
-  variants: {hook: 'slam' | 'slide' | 'scramble' | 'depth'; product: 'tilt' | 'specs' | 'orbit' | 'blueprint'; price: 'slot' | 'bars' | 'tag'; outro: 'teaser' | 'poll' | 'cta'};
+  variants: {hook: 'slam' | 'slide' | 'scramble' | 'depth'; product: 'tilt' | 'specs' | 'orbit' | 'blueprint'; price: 'slot' | 'bars' | 'tag'; outro: 'teaser' | 'poll' | 'cta'; features?: 'zoom' | 'callout' | 'split'};
   series?: 'buildpc' | 'review';   // mặc định 'buildpc'. 'review' = review đơn: thay cảnh tiến độ bằng cảnh đánh giá
   review?: {pros: string[]; cons: string[]; fit: string[]; score: number}; // dùng khi series = 'review'
   cta?: [string, string];          // 2 dòng phần kết 'cta', ví dụ ['LINK DEAL', 'Ở BÌNH LUẬN']
@@ -27,7 +31,31 @@ export type Episode = {
   next: string;            // tập sau săn gì (teaser)
   poll: [string, string];  // 2 lựa chọn bình chọn (poll)
   captions: [string, string, string, string];
+  features?: Feature[];    // chỉ Build PC; không có thì video y hệt trước khi có đoạn này
+  fit?: Fit;               // cảnh "Hợp với ai" (1–3 chip); tags rỗng thì bỏ cảnh
 };
+
+// Các cảnh chèn giữa cảnh giá (kết thúc ở frame 300) và cảnh tiến độ: mỗi cảnh bao nhiêu frame (30 fps). Mọi thứ từ frame 300
+// trở đi (tiến độ, kết, âm thanh, phụ đề) dời đúng bằng tổng này. api/src/reels_api/sansale.py giữ cùng các con số.
+export const FEATURE_FRAMES = 96;       // 3,2 s
+export const FEATURE_LONG_FRAMES = 120; // 4,0 s: phụ đề dài hơn 12 từ
+export const FIT_FRAMES = 90;           // 3,0 s
+export type Extra = {kind: 'feature'; index: number; from: number; frames: number} | {kind: 'fit'; from: number; frames: number};
+export const extraScenes = (ep: Episode): Extra[] => {
+  const out: Extra[] = [];
+  let at = 300;
+  (ep.features ?? []).slice(0, 3).forEach((f, index) => {
+    const frames = f.caption.trim().split(/\s+/).filter(Boolean).length > 12 ? FEATURE_LONG_FRAMES : FEATURE_FRAMES;
+    out.push({kind: 'feature', index, from: at, frames});
+    at += frames;
+  });
+  if (ep.fit && ep.fit.tags.length > 0) {
+    out.push({kind: 'fit', from: at, frames: FIT_FRAMES});
+    at += FIT_FRAMES;
+  }
+  return out;
+};
+export const extraFrames = (ep: Episode) => extraScenes(ep).reduce((sum, x) => sum + x.frames, 0);
 
 const MAIN: Owned = {slot: 'MAINBOARD', name: 'TUF B760M', price: 2700000, saved: 700000, art: 'main'};
 const CPU: Owned = {slot: 'CPU', name: 'i5-12400F', price: 2350000, saved: 550000, art: 'cpu'};
@@ -156,5 +184,29 @@ export const REVIEWS: Episode[] = [
       'Chỗ khác 1,4 triệu, deal này còn 1,12 triệu',
       'Gõ êm, pin trâu, hợp cả game lẫn làm việc. Link ở bình luận ghim!',
     ],
+  },
+];
+
+// ===== ĐOẠN TÍNH NĂNG (Build PC) =====
+// Mẫu 03 (Hổ Phách, tem giá) với 3 cảnh Tính năng và cảnh "Hợp với ai": video khoảng 27 giây. `focus: null` vì vùng nhấn chọn trên ảnh
+// thật; một mẫu có vùng nhấn (Features-Focus) để người xem MP4 thấy cả zoom lẫn lớp phủ.
+const FEATURES_03: Episode = {
+  ...mk(3, 'hoPhach', {hook: 'scramble', product: 'orbit', price: 'tag', outro: 'teaser'}, 'stripes'),
+  id: 'Features-TufB760M',
+  features: [
+    {label: 'WI-FI 6', sub: 'KẾT NỐI KHÔNG DÂY', caption: 'Có sẵn wifi, khỏi phải kéo dây mạng hay mua card rời.', focus: null, icon: 'wifi'},
+    {label: '4 KHE RAM DDR4', sub: 'NÂNG CẤP THOẢI MÁI', caption: 'Bốn khe RAM, sau này lên thêm RAM không phải bỏ thanh cũ.', focus: null, icon: 'ram'},
+    {label: 'TẢN NHIỆT VRM', sub: 'KHỐI TẢN ĐẦY ĐẶN', caption: 'Tản VRM đầy đặn, CPU chạy nặng lâu vẫn ổn định.', focus: null, icon: 'vrm'},
+  ],
+  fit: {tags: ['BUILD PC MỚI', 'NÂNG CẤP MAIN'], note: 'KIỂM TRA CPU VÀ RAM TƯƠNG THÍCH', caption: ''},
+};
+export const FEATURE_SAMPLES: Episode[] = [
+  FEATURES_03,
+  {
+    ...FEATURES_03,
+    id: 'Features-Focus',
+    variants: {...FEATURES_03.variants, features: 'split'},
+    features: [{label: 'KHE RAM', sub: 'BỐN KHE DDR4', caption: 'Bốn khe RAM ngay đây.', focus: {x: 0.55, y: 0.15, w: 0.35, h: 0.45}, icon: 'ram'}],
+    fit: undefined,
   },
 ];

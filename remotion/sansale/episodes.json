@@ -811,5 +811,161 @@
       "Chỗ khác 1,4 triệu, deal này còn 1,12 triệu",
       "Gõ êm, pin trâu, hợp cả game lẫn làm việc. Link ở bình luận ghim!"
     ]
+  },
+  {
+    "tap": 1,
+    "slot": "MAINBOARD",
+    "art": "main",
+    "hook": [
+      "MAIN TUF",
+      "CHỈ",
+      "2,7 TRIỆU?!"
+    ],
+    "brand": "ASUS *TUF* GAMING B760M-PLUS",
+    "shortName": "TUF B760M",
+    "callout": {
+      "label": "INTEL LGA1700",
+      "sub": "GEN 12 / 13 / 14"
+    },
+    "specs": [
+      "SOCKET LGA1700",
+      "4 KHE RAM DDR4",
+      "WIFI 6 + BLUETOOTH"
+    ],
+    "dims": [
+      "244 MM",
+      "244 MM"
+    ],
+    "oldPrice": 3400000,
+    "dealPrice": 2700000,
+    "stamp": "DEAL HIẾM",
+    "owned": [],
+    "next": "CPU",
+    "poll": [
+      "CPU",
+      "RAM"
+    ],
+    "captions": [
+      "Main TUF chỉ 2,7 triệu?",
+      "Asus TUF Gaming B760M, socket LGA1700",
+      "Sàn khác bán 3,4 triệu, deal này rẻ hơn 700 nghìn",
+      "Mở khoá món đầu tiên. Tập sau săn gì?"
+    ],
+    "id": "Features-TufB760M",
+    "theme": "hoPhach",
+    "variants": {
+      "hook": "scramble",
+      "product": "orbit",
+      "price": "tag",
+      "outro": "teaser"
+    },
+    "fx": {
+      "transition": "stripes",
+      "rays": true,
+      "sparks": true,
+      "flare": true,
+      "chroma": true
+    },
+    "features": [
+      {
+        "label": "WI-FI 6",
+        "sub": "KẾT NỐI KHÔNG DÂY",
+        "caption": "Có sẵn wifi, khỏi phải kéo dây mạng hay mua card rời.",
+        "focus": null,
+        "icon": "wifi"
+      },
+      {
+        "label": "4 KHE RAM DDR4",
+        "sub": "NÂNG CẤP THOẢI MÁI",
+        "caption": "Bốn khe RAM, sau này lên thêm RAM không phải bỏ thanh cũ.",
+        "focus": null,
+        "icon": "ram"
+      },
+      {
+        "label": "TẢN NHIỆT VRM",
+        "sub": "KHỐI TẢN ĐẦY ĐẶN",
+        "caption": "Tản VRM đầy đặn, CPU chạy nặng lâu vẫn ổn định.",
+        "focus": null,
+        "icon": "vrm"
+      }
+    ],
+    "fit": {
+      "tags": [
+        "BUILD PC MỚI",
+        "NÂNG CẤP MAIN"
+      ],
+      "note": "KIỂM TRA CPU VÀ RAM TƯƠNG THÍCH",
+      "caption": ""
+    }
+  },
+  {
+    "tap": 1,
+    "slot": "MAINBOARD",
+    "art": "main",
+    "hook": [
+      "MAIN TUF",
+      "CHỈ",
+      "2,7 TRIỆU?!"
+    ],
+    "brand": "ASUS *TUF* GAMING B760M-PLUS",
+    "shortName": "TUF B760M",
+    "callout": {
+      "label": "INTEL LGA1700",
+      "sub": "GEN 12 / 13 / 14"
+    },
+    "specs": [
+      "SOCKET LGA1700",
+      "4 KHE RAM DDR4",
+      "WIFI 6 + BLUETOOTH"
+    ],
+    "dims": [
+      "244 MM",
+      "244 MM"
+    ],
+    "oldPrice": 3400000,
+    "dealPrice": 2700000,
+    "stamp": "DEAL HIẾM",
+    "owned": [],
+    "next": "CPU",
+    "poll": [
+      "CPU",
+      "RAM"
+    ],
+    "captions": [
+      "Main TUF chỉ 2,7 triệu?",
+      "Asus TUF Gaming B760M, socket LGA1700",
+      "Sàn khác bán 3,4 triệu, deal này rẻ hơn 700 nghìn",
+      "Mở khoá món đầu tiên. Tập sau săn gì?"
+    ],
+    "id": "Features-Focus",
+    "theme": "hoPhach",
+    "variants": {
+      "hook": "scramble",
+      "product": "orbit",
+      "price": "tag",
+      "outro": "teaser",
+      "features": "split"
+    },
+    "fx": {
+      "transition": "stripes",
+      "rays": true,
+      "sparks": true,
+      "flare": true,
+      "chroma": true
+    },
+    "features": [
+      {
+        "label": "KHE RAM",
+        "sub": "BỐN KHE DDR4",
+        "caption": "Bốn khe RAM ngay đây.",
+        "focus": {
+          "x": 0.55,
+          "y": 0.15,
+          "w": 0.35,
+          "h": 0.45
+        },
+        "icon": "ram"
+      }
+    ]
   }
 ]
