@@ -57,7 +57,9 @@ from . import (
     review,
     revise,
     rework,
+    sansale,
     sansale_render,
+    sansale_voice,
     script_split,
     service_usage,
     slot_comments,
@@ -886,6 +888,12 @@ def _narrate_with_keys(
 def run_voice_job(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
     """ "Tạo giọng thật" in the preview: only the narration a render would make, kept for that render to reuse."""
     video = db.get(Video, job.video_id)
+    if video.kind in sansale.SANSALE_KINDS:
+        try:
+            sansale_voice.make(db, video, storage)
+        except sansale_voice.VoiceError as err:
+            raise JobFailure(err.message, err.detail) from None
+        return
     title, scenes = split_scenes(db, video)
     make_voices(db, video, [scene for scene in (title, *scenes) if scene is not None], storage)
 

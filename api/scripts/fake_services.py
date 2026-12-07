@@ -1125,6 +1125,7 @@ class FakeServices:
     VIENEU_VOICES = [
         {"id": "Ngọc Lan", "name": "Ngọc Lan", "description": "Nữ · Bắc · Truyền cảm", "engine": "v4"},
         {"id": "Đăng Quân", "name": "Đăng Quân", "description": "Nam · Nam · Review", "engine": "v4"},
+        {"id": "Trí Phương", "name": "Trí Phương", "description": "Nam · Bắc · Review", "engine": "v4"},
     ]
 
     def _vieneu_voices(self, query: dict) -> tuple[int, dict]:

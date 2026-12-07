@@ -1,7 +1,8 @@
 "use client";
 
 import { ArrowLeftOutlined, MoreOutlined } from "@ant-design/icons";
-import { App, Button, Dropdown, Flex, Input, InputNumber, Select, Switch, Typography } from "antd";
+import { PlayCircleOutlined } from "@ant-design/icons";
+import { App, Button, Dropdown, Flex, Input, InputNumber, Select, Switch, Tag, Typography } from "antd";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -9,8 +10,18 @@ import VideoNameEditor from "@/components/VideoNameEditor";
 import VideoStatusTags from "@/components/VideoStatusTags";
 import DeleteVideoContent, { deleteBlock } from "@/components/video/DeleteVideoContent";
 import SansaleLookPicker from "@/components/video/SansaleLookPicker";
+import { EditorContext } from "@/components/video/AutoSaveField";
+import MusicCard from "@/components/video/MusicCard";
 import { SANSALE_LOOKS, SANSALE_THEMES } from "@/components/video/sansaleTemplates";
-import { api, errorMessage, formatDateTime, type SansaleEpisode, type VideoDetail } from "@/lib/api";
+import { VoicePicker } from "@/components/video/VideoSettings";
+import {
+  api,
+  errorMessage,
+  formatDateTime,
+  type SansaleEpisode,
+  type SansaleVoiceLine,
+  type VideoDetail,
+} from "@/lib/api";
 
 /** How long after the last key the typed change is sent. */
 const SAVE_DELAY_MS = 600;
@@ -163,6 +174,47 @@ export default function SansaleReview({
     list[index] = value;
     edit({ cta: list });
   }
+
+  // The voice (docs/decisions/2026-12-07-sansale-voice-music.md): on/off and the lines typed are part of the episode; the voice and its
+  // speed are the video's options, saved at once like the Thiết lập tab's.
+  const voice = state.voice;
+  const reading = voice?.on ?? false;
+  const voiceBusy = Boolean(video.active_job) && video.active_job?.kind === "voice";
+  const audio = useRef<HTMLAudioElement | null>(null);
+  function editVoice(patch: { on?: boolean; lines?: Record<string, string> }) {
+    const next = { on: episode.voice?.on ?? false, lines: episode.voice?.lines ?? {}, ...patch };
+    edit({ voice: next });
+  }
+  async function saveOptions(options: { voice_id?: string; voice_speed?: number }) {
+    try {
+      if (timer.current) {
+        clearTimeout(timer.current);
+        send();
+      }
+      await chain.current;
+      onChange(await api<VideoDetail>(`/videos/${id}`, "PATCH", { options }));
+    } catch (err) {
+      message.error(errorMessage(err));
+    }
+  }
+  async function makeVoice() {
+    try {
+      if (timer.current) {
+        clearTimeout(timer.current);
+        send();
+      }
+      await chain.current;
+      onChange(await api<VideoDetail>(`/sansale/${id}/voice`, "POST"));
+    } catch (err) {
+      message.error(errorMessage(err));
+    }
+  }
+  function listen(line: SansaleVoiceLine) {
+    audio.current?.pause();
+    audio.current = new Audio(`/api/sansale/${id}/voice/${line.key}.mp3?v=${line.made?.seconds}`);
+    void audio.current.play();
+  }
+  const captionIndex: Record<string, number> = { hook: 0, product: 1, price: 2, outro: 3 };
 
   const problems = state.problems;
   const warned = new Set(problems.map((problem) => problem.field));
@@ -622,26 +674,149 @@ export default function SansaleReview({
                 <label htmlFor="sansale-voice" style={{ fontSize: 13 }}>
                   Có giọng đọc
                 </label>
-                <Switch id="sansale-voice" disabled />
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  sắp có
-                </Typography.Text>
+                <Switch
+                  id="sansale-voice"
+                  checked={reading}
+                  disabled={voiceBusy || busy}
+                  onChange={(on) => editVoice({ on })}
+                />
               </Flex>
             </Flex>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              Chưa có giọng đọc: bốn câu dưới đây là phụ đề, video dài {lengthText(state.seconds)}.
+            <Typography.Text type="secondary" style={{ fontSize: 12 }} data-testid="sansale-length">
+              {reading
+                ? voice?.complete
+                  ? `Video dài ${lengthText(state.seconds)} (độ dài thật của giọng + 0,4 giây mỗi cảnh).`
+                  : `Video dài khoảng ${lengthText(state.seconds)}: còn câu chưa tạo giọng, độ dài thật có sau khi tạo.`
+                : `Chưa có giọng đọc: các câu dưới đây là phụ đề, video dài ${lengthText(state.seconds)}.`}
             </Typography.Text>
-            {episode.captions.map((caption, index) => (
-              <Field key={index} id={`sansale-caption-${index + 1}`} label={`Phụ đề ${index + 1}`}>
-                <Input
-                  id={`sansale-caption-${index + 1}`}
-                  value={caption}
-                  onChange={(event) => editList("captions", index, event.target.value)}
+            {reading && voice && (
+              <Flex vertical gap={8}>
+                <Flex gap={8} wrap align="end">
+                  <Flex vertical gap={4} style={{ flex: "1 1 240px", minWidth: 0 }}>
+                    <span style={{ fontSize: 13 }}>Giọng</span>
+                    <VoicePicker
+                      values={{ voice_id: voice.voice_id }}
+                      unset="Giọng của series"
+                      disabled={voiceBusy || busy}
+                      onChange={(values) => void saveOptions({ voice_id: values.voice_id || voice.default_voice })}
+                    />
+                  </Flex>
+                  <Flex vertical gap={4}>
+                    <label htmlFor="sansale-voice-speed" style={{ fontSize: 13 }}>
+                      Tốc độ
+                    </label>
+                    <InputNumber
+                      id="sansale-voice-speed"
+                      value={voice.speed}
+                      min={0.7}
+                      max={1.5}
+                      step={0.05}
+                      disabled={voiceBusy || busy}
+                      onChange={(value) => typeof value === "number" && void saveOptions({ voice_speed: value })}
+                      style={TOUCH}
+                    />
+                  </Flex>
+                </Flex>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }} data-testid="sansale-voice-cost">
+                  {voice.cost.note}
+                  {voice.cost.lines > 0 ? ` · ${voice.cost.lines} câu cần tạo` : ""}
+                </Typography.Text>
+                <Button
+                  onClick={() => void makeVoice()}
+                  disabled={voice.cost.lines === 0 || voiceBusy || busy}
+                  loading={voiceBusy}
                   style={TOUCH}
-                />
-              </Field>
-            ))}
+                  data-testid="sansale-make-voice"
+                >
+                  Tạo giọng đọc
+                </Button>
+              </Flex>
+            )}
+            {(reading && voice ? voice.lines : []).map((line) => {
+              const index = captionIndex[line.key];
+              return (
+                <Flex
+                  key={line.key}
+                  vertical
+                  gap={4}
+                  style={{ borderTop: "1px solid #f0f0f0", paddingTop: 8 }}
+                  data-testid={`sansale-line-${line.key}`}
+                >
+                  <Flex align="center" gap={8} wrap>
+                    <Typography.Text strong style={{ fontSize: 13 }}>
+                      {line.label}
+                    </Typography.Text>
+                    {line.made ? (
+                      <>
+                        <Tag color="green">{lengthText(line.made.seconds)}</Tag>
+                        {line.made.fallback && <Tag color="orange">giọng phụ</Tag>}
+                        <Button
+                          size="small"
+                          icon={<PlayCircleOutlined />}
+                          aria-label={`Nghe ${line.label}`}
+                          onClick={() => listen(line)}
+                        >
+                          Nghe
+                        </Button>
+                      </>
+                    ) : (
+                      <Tag>chưa tạo</Tag>
+                    )}
+                  </Flex>
+                  <Field id={`sansale-caption-${line.key}`} label="Phụ đề (viết chuẩn)">
+                    <Input
+                      id={`sansale-caption-${line.key}`}
+                      value={index === undefined ? line.caption : episode.captions[index]}
+                      readOnly={index === undefined}
+                      onChange={(event) => index !== undefined && editList("captions", index, event.target.value)}
+                      style={TOUCH}
+                    />
+                  </Field>
+                  <Field
+                    id={`sansale-voice-${line.key}`}
+                    label="Lời đọc"
+                    note="số và tên tiếng Anh viết như đọc; để trống thì đọc đúng phụ đề"
+                  >
+                    <Input
+                      id={`sansale-voice-${line.key}`}
+                      value={episode.voice?.lines?.[line.key] ?? ""}
+                      placeholder={line.caption}
+                      onChange={(event) =>
+                        editVoice({ lines: { ...(episode.voice?.lines ?? {}), [line.key]: event.target.value } })
+                      }
+                      style={TOUCH}
+                    />
+                  </Field>
+                </Flex>
+              );
+            })}
+            {!reading &&
+              episode.captions.map((caption, index) => (
+                <Field key={index} id={`sansale-caption-${index + 1}`} label={`Phụ đề ${index + 1}`}>
+                  <Input
+                    id={`sansale-caption-${index + 1}`}
+                    value={caption}
+                    onChange={(event) => editList("captions", index, event.target.value)}
+                    style={TOUCH}
+                  />
+                </Field>
+              ))}
           </Flex>
+
+          <EditorContext.Provider
+            value={{
+              locked: Boolean(video.active_job),
+              readOnly: false,
+              reportFailed: () => {},
+              track: () => {},
+              flush: async () => {},
+              onSaved: onChange,
+            }}
+          >
+            <div className="panel-card" data-testid="sansale-music">
+              <MusicCard video={video} />
+            </div>
+          </EditorContext.Provider>
 
           <Flex vertical gap={8} className="panel-card" data-testid="sansale-post">
             <Typography.Text strong>Khi đăng</Typography.Text>

@@ -168,6 +168,8 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
         episode["fx"] = {"transition": _choice(fx.get("transition"), TRANSITIONS, "kiểu chuyển cảnh")} | {
             key: bool(fx.get(key)) for key in ("rays", "sparks", "flare", "chroma") if key in fx
         }
+    if (voice := _voice(raw.get("voice"))) is not None:
+        episode["voice"] = voice
     if episode["dealPrice"] >= episode["oldPrice"] and not draft:
         raise invalid("Giá deal phải thấp hơn giá tham khảo")
     photo = raw.get("photo")  # a stock product's id (AffiliateProduct): its picture replaces the drawing in the video
@@ -176,6 +178,29 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
     if raw.get("priced_at"):
         episode["priced_at"] = _moment(raw["priced_at"])
     return episode
+
+
+VOICE_LINE_KEYS = ("hook", "product", "price", "f1", "f2", "f3", "fit", "outro")
+VOICE_LINE_MAX = 400
+
+
+def _voice(raw) -> dict | None:
+    """The narration of the episode (docs/decisions/2026-12-07-sansale-voice-music.md): `on` and, per scene, what is said when
+    that differs from the caption (numbers and English names spelled as they are spoken). Nothing is stored for a video that is
+    not read and has no line of its own, so it keeps the fingerprint of its last render."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise invalid("Lời đọc phải có bật/tắt và các câu")
+    lines = raw.get("lines") if isinstance(raw.get("lines"), dict) else {}
+    unknown = [key for key in lines if key not in VOICE_LINE_KEYS]
+    if unknown:
+        raise invalid(f"Câu lời đọc “{unknown[0]}” không có (hook, product, price, f1, f2, f3, fit, outro)")
+    kept = {
+        key: text for key in VOICE_LINE_KEYS if (text := _text(lines.get(key), "lời đọc", VOICE_LINE_MAX, empty=True))
+    }
+    on = bool(raw.get("on"))
+    return {"on": on, "lines": kept} if on or kept else None
 
 
 def _owned(raw, draft: bool = False) -> list[dict]:
@@ -341,20 +366,24 @@ RENDER_FIELDS += (
 )
 
 
-def signature(episode: dict, kind: str) -> str:
+def signature(episode: dict, kind: str, sound: dict | None = None) -> str:
     """The fingerprint of what changes the MP4: the render's fields and the kind. `render_signature` stores it when a
-    render finishes; a different one now means "Dữ liệu đã đổi, chưa render lại"."""
-    plain = json.dumps(
-        [kind, {key: episode[key] for key in RENDER_FIELDS if key in episode}],
-        ensure_ascii=False,
-        sort_keys=True,
-    )
+    render finishes; a different one now means "Dữ liệu đã đổi, chưa render lại". `sound` is what the video's own
+    settings add (the voice, its speed, the chosen music: `sansale_voice.sound_state`); a video with none has the
+    fingerprint it had before there was any sound to choose. A voice that is off leaves its lines out."""
+    fields = {key: episode[key] for key in RENDER_FIELDS if key in episode}
+    if not (episode.get("voice") or {}).get("on"):
+        fields.pop("voice", None)
+    parts: list = [kind, fields]
+    if sound:
+        parts.append(sound)
+    plain = json.dumps(parts, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(plain.encode()).hexdigest()
 
 
-def is_outdated(episode: dict, kind: str, rendered: str | None) -> bool:
+def is_outdated(episode: dict, kind: str, rendered: str | None, sound: dict | None = None) -> bool:
     """The data changed after the last render (or there is no render yet)."""
-    return rendered != signature(episode, kind)
+    return rendered != signature(episode, kind, sound)
 
 
 _STARRED = re.compile(r"\*([^*]*)\*")
@@ -384,6 +413,8 @@ def problems(
     rendered: str | None,
     post_title: str,
     has_affiliate: bool,
+    sound: dict | None = None,
+    voice: dict | None = None,
 ) -> list[dict]:
     """What is not right yet, one dict per item: `id` (a stable name), `field` (the id of the input to fix, so the page
     can focus it) and `message` (what is wrong, in words). The page shows the box only when this is not empty."""
@@ -395,7 +426,7 @@ def problems(
     priced = episode.get("priced_at")
     if priced and now - datetime.fromisoformat(priced) > PRICE_MAX_AGE:
         add("price_old", "sansale-price", "Giá tham khảo và giá deal đã quá 24 giờ, hãy kiểm tra lại trên sàn.")
-    if rendered is not None and is_outdated(episode, kind, rendered):
+    if rendered is not None and is_outdated(episode, kind, rendered, sound):
         add("outdated", "render", "Dữ liệu đã đổi, chưa render lại.")
     for number, line in enumerate(episode["hook"], start=1):
         if len(line) > HOOK_LINE_MAX:
@@ -431,6 +462,19 @@ def problems(
         )
     if kind == "sansale-review" and episode["review"].get("score") is None:
         add("no_score", "sansale-score", "Chưa có điểm.")
+    if voice:
+        if voice["missing"]:
+            add(
+                "voice_missing",
+                "sansale-voice",
+                f"Còn {voice['missing']} câu chưa có giọng đọc: render sẽ tạo (tốn ký tự), hoặc bấm “Tạo giọng đọc” để nghe thử trước.",
+            )
+        if voice["fallback"]:
+            add(
+                "voice_fallback",
+                "sansale-voice",
+                f"Giọng đã chọn lỗi hoặc hết ký tự, đã dùng giọng phụ cho: {', '.join(voice['fallback'])}.",
+            )
     if not post_title.strip():
         add("no_title", "sansale-post-title", "Chưa có tiêu đề khi đăng.")
     if not has_affiliate:
@@ -457,6 +501,9 @@ def merged(old: dict, patch: dict) -> dict:
             new[key] = {**old[key], **value}
         else:
             new[key] = value
+    # The lines of the voice change one at a time too (an empty one goes back to the caption).
+    if isinstance(patch.get("voice"), dict) and isinstance(patch["voice"].get("lines"), dict):
+        new["voice"]["lines"] = {**((old.get("voice") or {}).get("lines") or {}), **patch["voice"]["lines"]}
     return new
 
 

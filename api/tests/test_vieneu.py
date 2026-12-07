@@ -48,7 +48,7 @@ def test_a_vieneu_key_saved_on_the_ai_page_adds_its_voices_beside_elevenlabs(an,
 
     voices = an.get("/api/settings/voices").json()["voices"]
     vieneu = [voice for voice in voices if voice["service"] == "vieneu"]
-    assert sorted(voice["id"] for voice in vieneu) == sorted([LAN, "vieneu:Đăng Quân"])
+    assert sorted(voice["id"] for voice in vieneu) == sorted([LAN, "vieneu:Đăng Quân", "vieneu:Trí Phương"])
     lan = next(voice for voice in vieneu if voice["id"] == LAN)
     assert lan["description"] == "Nữ · Bắc · Truyền cảm" and lan["preview_url"] is None
     assert {voice["name"] for voice in voices if voice["service"] == "elevenlabs"} == {"Adam", "Mai"}

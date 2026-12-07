@@ -12,3 +12,7 @@ sh sansale/postfx.sh out/Mau02.mp4 out/Mau02_fx.mp4   # bloom + vignette + -14 L
 ```
 
 `.wav` và `public/main.png` nằm trong git (`make-sfx.sh` tạo lại được âm thanh); font Montserrat ở `public/fonts/` (OFL). Giá trong tập mẫu là số mẫu.
+
+## Nhạc mẫu
+
+Nhạc thử cho mẫu có giọng không nằm trong git: `samples/make-test-music.sh` tạo bằng ffmpeg đoạn 22 giây (120 BPM, trống nền mỗi nhịp, hợp âm Am – F – C – G mỗi ô nhịp 2 giây) để nghe chỗ nối vòng lặp và mức hạ nhạc khi có giọng. Không có nhạc của bên thứ ba trong repo (repo công khai); nhạc thật của kênh chọn từ thư viện trong app.

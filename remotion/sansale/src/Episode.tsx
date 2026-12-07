@@ -6,7 +6,7 @@ import {
 import {FONT, HF, hk, headVars} from './font';
 import {THEMES, Theme, rgba} from './themes';
 import type {Episode as Ep} from './episodes';
-import {extraScenes, extraFrames, HOOK_FRAMES, PRODUCT_FRAMES, PRICE_FRAMES, PRICE_END} from './episodes';
+import {extraScenes, layout} from './episodes';
 import {FeatureScene, FitScene} from './Features';
 import {Art} from './Art';
 import {Star, Tick, Caret} from './Glyphs';
@@ -22,7 +22,6 @@ const useT = () => useContext(T);
 const vnd = (n: number) => n.toLocaleString('vi-VN').replace(/,/g, '.') + 'đ';
 const SLOTS = ['MAINBOARD', 'CPU', 'GPU', 'RAM', 'SSD', 'PSU', 'COOLER', 'CASE'];
 
-const IMPACTS = [5, 22, 38, 256, 272, 355, 422];
 
 const shake = (f: number, hits: number[], amp = 18) => {
   let x = 0, y = 0;
@@ -117,7 +116,9 @@ const Glitch: React.FC<{at: number[]}> = ({at}) => {
 
 // ---------- phụ đề karaoke ----------
 // Một phụ đề một cửa sổ frame: bốn câu của tập (hook, sản phẩm, giá, tiến độ) và, giữa giá và tiến độ, câu của từng cảnh chèn.
-type Win = {from: number; to: number; text: string};
+// Có giọng (`times`: giây [bắt đầu, kết thúc] của từng từ so với frame `at`, đo từ audio thật) chữ sáng đúng lúc từ được đọc;
+// không có thì các từ chia đều cửa sổ như trước.
+type Win = {from: number; to: number; text: string; at?: number; times?: number[][]};
 const Captions: React.FC<{wins: Win[]}> = ({wins}) => {
   const t = useT();
   const f = useCurrentFrame();
@@ -126,12 +127,14 @@ const Captions: React.FC<{wins: Win[]}> = ({wins}) => {
   const {from, to} = win;
   const words = win.text.split(' ');
   const per = (to - from - 10) / words.length;
+  const timed = win.times && win.times.length === words.length && win.at !== undefined;
   return (
     <div style={{position: 'absolute', bottom: 200, left: 60, right: 60, textAlign: 'center', transform: `translateY(${interpolate(f - from, [0, 6], [30, 0], clamp)}px)`, opacity: interpolate(f - from, [0, 6], [0, 1], clamp)}}>
       <span style={{display: 'inline-block', maxWidth: 900, background: 'rgba(0,0,0,0.6)', padding: '12px 26px', borderRadius: 22, lineHeight: 1.35}}>
         {words.map((w, i) => {
-          const at = from + i * per;
-          const active = f >= at && f < at + per;
+          const at = timed ? win.at! + win.times![i][0] * 30 : from + i * per;
+          const end = timed ? win.at! + win.times![i][1] * 30 : at + per;
+          const active = f >= at && f < end;
           return <span key={i} style={{fontFamily: FONT, fontWeight: 800, fontSize: 48, color: active ? t.highlight : f >= at ? '#fff' : 'rgba(255,255,255,0.35)', display: 'inline-block', transform: `scale(${active ? 1.12 : 1})`, margin: '0 7px'}}>{w}</span>;
         })}
       </span>
@@ -489,63 +492,95 @@ const OutroPoll: React.FC<{ep: Ep}> = ({ep}) => {
 };
 
 // ================= MAIN =================
+// Âm thanh khi có giọng (docs/decisions/2026-12-07-sansale-voice-music.md): nhạc hạ xuống `duck` khi đang đọc (xuống 6 frame trước câu,
+// lên lại 12 frame sau), hiệu ứng âm thanh nhỏ đi 3,5 dB, nhạc nhỏ dần 0,8 giây cuối video. Không có giọng và không chọn nhạc thì
+// là bài cài sẵn lặp ở BEAT_VOLUME.
+const SFX_DUCK = 0.668;
+const FADE_OUT = 24;
+const BEAT_VOLUME = 0.6; // nền nhạc cài sẵn (trước 0,45): hiệu ứng đã hạ đỉnh nên nền lên được
+const BEAT_FRAMES = 480; // beat.wav dài 16 giây, ghép liền được: các vòng nối nhau không giật
+
 export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
   const theme = THEMES[ep.theme] ?? THEMES.doNeon;
   const f = useCurrentFrame();
   const zoom = 1 + 0.03 * Math.sin(f / 40) + 0.02 * Math.exp(-((f % 15) / 4));
   const V = ep.variants;
-  // Cảnh chèn sau cảnh giá: mọi mốc từ frame 300 dời `E` frame (docs/decisions/2026-12-06-sansale-features.md).
+  // Mốc từng cảnh: cố định 0–77–180–300 khi không có giọng; có giọng thì mỗi cảnh dài theo audio của nó (`ep.timing`), mọi mốc sau dời theo.
+  // Cảnh chèn sau cảnh giá (docs/decisions/2026-12-06-sansale-features.md) nằm giữa cảnh giá và cảnh tiến độ.
+  const L = layout(ep);
   const extras = extraScenes(ep);
-  const E = extraFrames(ep);
-  const sh = (x: number) => (x >= PRICE_END ? x + E : x);
+  const E = L.outroFrom - L.priceEnd;
   const edges = extras.map((x) => x.from);
-  const IMP = IMPACTS.map(sh);
+  const IMP = [5, 22, 38, L.priceFrom + 76, L.priceFrom + 92, L.outroFrom + 55, L.outroFrom + 122];
   const s = shake(f, IMP);
-  const GLT = [72, 177, 297, ...edges.slice(1).map((x) => x - 3), ...(E ? [297 + E] : []), 418 + E];
+  const GLT = [L.productFrom - 5, L.priceFrom - 3, L.priceEnd - 3, ...edges.slice(1).map((x) => x - 3), ...(E ? [L.outroFrom - 3] : []), L.outroFrom + 118];
+  const clips = ep.voiceClips ?? [];
+  const clipOf = (key: string) => clips.find((c) => c.key === key);
+  const win = (key: string, from: number, to: number, text: string): Win => {
+    const c = clipOf(key);
+    return {from: c ? Math.min(from, c.from - 1) : from, to, text, at: c?.from, times: c?.times};
+  };
   const wins: Win[] = [
-    {from: 2, to: 74, text: ep.captions[0]},
-    {from: 80, to: 176, text: ep.captions[1]},
-    {from: 184, to: 296, text: ep.captions[2]},
-    ...extras.map((x): Win => ({from: x.from + 4, to: x.from + x.frames - 4, text: x.kind === 'feature' ? ep.features![x.index].caption : ep.fit!.caption})),
-    {from: 304 + E, to: 446 + E, text: ep.captions[3]},
+    win('hook', 2, L.hook - 3, ep.captions[0]),
+    win('product', L.productFrom + 3, L.priceFrom - 4, ep.captions[1]),
+    win('price', L.priceFrom + 4, L.priceEnd - 4, ep.captions[2]),
+    ...extras.map((x): Win => win(x.kind === 'feature' ? `f${x.index + 1}` : 'fit', x.from + 4, x.from + x.frames - 4, x.kind === 'feature' ? ep.features![x.index].caption : ep.fit!.caption)),
+    win('outro', L.outroFrom + 4, L.total - 4, ep.captions[3]),
   ];
   const fx = ep.fx ?? {transition: 'glitch' as const};
   const cols = [theme.primary, theme.secondary, theme.highlight, theme.bg];
-  const sfx = (file: string, at: number, vol = 1) => <Sequence from={at} key={`${file}${at}`}><Audio src={staticFile(file)} volume={vol} /></Sequence>;
+  // 0 → 1 quanh các câu đọc: 1 khi đang đọc.
+  const presence = (fr: number) => clips.reduce((m, c) => Math.max(m, Math.min(interpolate(fr, [c.from - 6, c.from], [0, 1], clamp), interpolate(fr, [c.from + c.frames, c.from + c.frames + 12], [1, 0], clamp))), 0);
+  const sfx = (file: string, at: number, vol = 1) => (
+    <Sequence from={at} key={`${file}${at}`}>
+      <Audio src={staticFile(file)} volume={clips.length ? (fr) => vol * (1 - presence(at + fr) * (1 - SFX_DUCK)) : vol} />
+    </Sequence>
+  );
+  const m = ep.music;
+  const musicVol = (at: number) => (fr: number) => {
+    const base = m ? m.volume : BEAT_VOLUME;
+    const level = base + presence(at + fr) * ((m?.duck ?? base) - base);
+    return m ? level * interpolate(at + fr, [L.total - FADE_OUT, L.total], [1, 0], clamp) : level;
+  };
   return (
     <T.Provider value={theme}><FX.Provider value={fx}>
       <AbsoluteFill style={headVars(theme.font)}>
         <Background />
         <AbsoluteFill style={{transform: `translate(${s.x}px, ${s.y}px) scale(${zoom})`, filter: fx.chroma ? chroma(f, IMP) : 'none'}}>
-          <Sequence from={0} durationInFrames={HOOK_FRAMES}>{V.hook === 'slam' ? <HookSlam ep={ep} /> : V.hook === 'slide' ? <HookSlide ep={ep} /> : V.hook === 'scramble' ? <HookScramble ep={ep} t={theme} fx={fx} /> : <HookDepth ep={ep} t={theme} fx={fx} />}</Sequence>
-          <Sequence from={HOOK_FRAMES} durationInFrames={PRODUCT_FRAMES}>{V.product === 'tilt' ? <ProductTilt ep={ep} /> : V.product === 'specs' ? <ProductSpecs ep={ep} /> : V.product === 'orbit' ? <ProductOrbit ep={ep} t={theme} fx={fx} /> : <ProductBlueprint ep={ep} t={theme} fx={fx} />}</Sequence>
-          <Sequence from={HOOK_FRAMES + PRODUCT_FRAMES} durationInFrames={PRICE_FRAMES}>{V.price === 'slot' ? <PriceSlot ep={ep} /> : V.price === 'bars' ? <PriceBars ep={ep} /> : <PriceTag ep={ep} t={theme} fx={fx} after={<SavingsAndStamp ep={ep} top={1070} xpStart={985} xpRise={1.2} />} />}</Sequence>
+          <Sequence from={0} durationInFrames={L.hook}>{V.hook === 'slam' ? <HookSlam ep={ep} /> : V.hook === 'slide' ? <HookSlide ep={ep} /> : V.hook === 'scramble' ? <HookScramble ep={ep} t={theme} fx={fx} /> : <HookDepth ep={ep} t={theme} fx={fx} />}</Sequence>
+          <Sequence from={L.productFrom} durationInFrames={L.product}>{V.product === 'tilt' ? <ProductTilt ep={ep} /> : V.product === 'specs' ? <ProductSpecs ep={ep} /> : V.product === 'orbit' ? <ProductOrbit ep={ep} t={theme} fx={fx} /> : <ProductBlueprint ep={ep} t={theme} fx={fx} />}</Sequence>
+          <Sequence from={L.priceFrom} durationInFrames={L.price}>{V.price === 'slot' ? <PriceSlot ep={ep} /> : V.price === 'bars' ? <PriceBars ep={ep} /> : <PriceTag ep={ep} t={theme} fx={fx} after={<SavingsAndStamp ep={ep} top={1070} xpStart={985} xpRise={1.2} />} />}</Sequence>
           {extras.map((x) => (
             <Sequence key={x.from} from={x.from} durationInFrames={x.frames}>
               {x.kind === 'feature' ? <FeatureScene ep={ep} feat={ep.features![x.index]} t={theme} frames={x.frames} index={x.index} /> : <FitScene ep={ep} t={theme} frames={x.frames} />}
             </Sequence>
           ))}
-          <Sequence from={PRICE_END + E} durationInFrames={150}>{ep.series === 'review' ? <ReviewVerdict ep={ep} t={theme} fx={fx} /> : <Progress ep={ep} />}</Sequence>
+          <Sequence from={L.outroFrom} durationInFrames={L.outro}>{ep.series === 'review' ? <ReviewVerdict ep={ep} t={theme} fx={fx} /> : <Progress ep={ep} />}</Sequence>
         </AbsoluteFill>
         <Captions wins={wins} />
-        {fx.flare && [38, 160, 256, 355 + E].map((a, i) => <Flare key={a} at={a} y={[960, 330, 790, 505][i]} color={i % 2 ? theme.secondary : theme.primary} />)}
+        {fx.flare && [38, L.productFrom + 83, L.priceFrom + 76, L.outroFrom + 55].map((a, i) => <Flare key={a} at={a} y={[960, 330, 790, 505][i]} color={i % 2 ? theme.secondary : theme.primary} />)}
         {fx.transition === 'glitch' && <Glitch at={GLT} />}
         {fx.transition === 'stripes' && GLT.map((g) => <StripeWipe key={g} at={g + 1} colors={cols} />)}
         {fx.transition === 'blinds' && GLT.map((g) => <BlindsWipe key={g} at={g + 1} colors={[theme.primary, theme.secondary]} />)}
         {fx.transition === 'iris' && GLT.map((g) => <IrisWipe key={g} at={g + 1} colors={cols.slice(0, 3)} />)}
-        <Audio src={staticFile('beat.wav')} volume={0.45} loop />
+        {m && !m.loop
+          ? <Sequence from={0} durationInFrames={L.total}><Audio src={staticFile(m.file)} volume={musicVol(0)} /></Sequence>
+          : new Array(Math.ceil(L.total / BEAT_FRAMES)).fill(0).map((_, k) => (
+              <Sequence key={`beat${k}`} from={k * BEAT_FRAMES} durationInFrames={BEAT_FRAMES}><Audio src={staticFile(m?.file ?? 'beat.wav')} volume={m || clips.length ? musicVol(k * BEAT_FRAMES) : BEAT_VOLUME} /></Sequence>
+            ))}
+        {clips.map((c) => <Sequence key={c.key} from={c.from} durationInFrames={c.frames + 3}><Audio src={staticFile(c.file)} /></Sequence>)}
         {[5, 22, 38].map((x) => sfx('boom.wav', x))}
         {GLT.map((x) => sfx('whoosh.wav', x - 4, 0.8))}
-        {V.product !== 'specs' ? sfx('ting.wav', 127) : [117, 127, 137].map((x) => sfx('ting.wav', x, 0.6))}
-        {V.price === 'slot' ? [sfx('ticks.wav', 222), sfx('kaching.wav', 256)] : [sfx('ticks.wav', 190), sfx('kaching.wav', 256)]}
-        {sfx('boom.wav', 272)}
+        {V.product !== 'specs' ? sfx('ting.wav', L.productFrom + 50) : [40, 50, 60].map((x) => sfx('ting.wav', L.productFrom + x, 0.6))}
+        {V.price === 'slot' ? [sfx('ticks.wav', L.priceFrom + 42), sfx('kaching.wav', L.priceFrom + 76)] : [sfx('ticks.wav', L.priceFrom + 10), sfx('kaching.wav', L.priceFrom + 76)]}
+        {sfx('boom.wav', L.priceFrom + 92)}
         {extras.map((x) => (x.kind === 'feature'
           ? [sfx('ting.wav', x.from + 34, 0.6)]
           : ep.fit!.tags.map((_, i) => sfx('click.wav', x.from + 14 + i * 8))))}
-        {ep.series === 'review' ? [310, 320, 330].map((x) => sfx('click.wav', x + E)) : [sfx('click.wav', 335 + E), sfx('click.wav', 343 + E), sfx('click.wav', 350 + E)]}
-        {sfx('boom.wav', 355 + E)}{sfx('kaching.wav', 357 + E, 0.7)}
-        {sfx('ting.wav', 390 + E)}
-        {sfx('boom.wav', 422 + E)}
+        {ep.series === 'review' ? [10, 20, 30].map((x) => sfx('click.wav', L.outroFrom + x)) : [35, 43, 50].map((x) => sfx('click.wav', L.outroFrom + x))}
+        {sfx('boom.wav', L.outroFrom + 55)}{sfx('kaching.wav', L.outroFrom + 57, 0.7)}
+        {sfx('ting.wav', L.outroFrom + 90)}
+        {sfx('boom.wav', L.outroFrom + 122)}
       </AbsoluteFill>
     </FX.Provider></T.Provider>
   );

@@ -9,7 +9,12 @@ Video tạo từ một **tập** (không chia cảnh) có trang gọn riêng, kh
 - **Tự lưu nháp:** sửa xong khoảng nửa giây thì app lưu, góc trái ghi **Đang lưu…** rồi **Đã lưu**. Ô còn trống hoặc giá deal chưa thấp hơn giá tham khảo vẫn được lưu, nhưng khối **Cần xem lại** sẽ nhắc.
 - **Cần xem lại:** mỗi dòng nói rõ lỗi gì (giá quá 24 giờ, hook hoặc thông số quá dài, thiếu tiêu đề khi đăng, thiếu link affiliate…). Bấm vào dòng để nhảy tới đúng ô cần sửa.
 - **Mẫu đang dùng:** bấm **Đổi mẫu** để chọn một trong 10 mẫu (bộ màu và kiểu chuyển động). Khung xem trước là ảnh tĩnh của mẫu, ghi **Chưa render** cho tới khi có MP4.
-- **Tiêu đề khi đăng** khác với **Tên nội bộ** ở đầu trang: tên nội bộ chỉ để bạn tìm video trong danh sách.
+- **Tiêu đề khi đăng** khác với **Tên nội bộ** ở đầu trang: tên nội bộ chỉ để bạn tìm video trong danh sách.
+- **Giọng đọc:** trong khối **Lời đọc và phụ đề**, bật **Có giọng đọc** để mỗi cảnh có một câu đọc: hook, sản phẩm, giá, từng tính năng, Hợp với ai (nếu có chữ) và phần kết. Giọng mặc định của series là **Trí Phương** (VieNeu, nam miền Bắc); đổi giọng và tốc độ ngay trong khối. Mỗi câu có hai ô: **Phụ đề** viết chuẩn (“2,9 triệu”, “DDR4”) và **Lời đọc** viết như đọc (“hai củ chín”, “đê đê rê bốn”); để trống ô lời đọc thì đọc đúng phụ đề.
+- **Tạo giọng đọc:** bấm để tạo giọng cho những câu chưa có. Trước nút app báo chi phí (ElevenLabs tính số ký tự; VieNeu không tính ký tự). Sửa một câu thì chỉ câu đó được tạo lại. Bấm **Nghe** cạnh câu để nghe thử. Render cũng tự tạo các câu còn thiếu. Giọng ElevenLabs lỗi hoặc hết ký tự thì app đọc bằng Trí Phương và nhắc trong **Cần xem lại**.
+- **Độ dài theo giọng:** mỗi cảnh dài bằng độ dài giọng + 0,4 giây (không ngắn hơn độ dài cũ của cảnh), phụ đề sáng dần theo từ đang đọc. Khối ghi độ dài thật của cả video khi mọi câu đã có giọng. Không bật giọng đọc thì video y hệt trước đây.
+- **Nhạc nền:** khối **Nhạc nền** chọn bài từ thư viện hoặc tải lên, chỉnh âm lượng; không chọn thì dùng nhạc cài sẵn của mẫu. Có giọng đọc thì nhạc tự nhỏ đi khi đang đọc và lên lại giữa các câu; nhạc ngắn hơn video thì lặp lại, nối mượt, và nhỏ dần 0,8 giây cuối video.
+
 
 ## Video “Săn Sale Build PC”: Dựng cảnh
 Video Build PC kiểu cũ (tạo trước khi có màn **Cấu hình Build PC** mới) có nút **Dựng cảnh** ở đầu trang. Trước khi bấm:

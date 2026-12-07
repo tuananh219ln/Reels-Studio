@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from reels_render.ffmpeg import find_tools, probe
 
-from . import product_images, qc, sansale
+from . import product_images, qc, sansale, sansale_voice
 from .models import AffiliateProduct, Job, Video
 from .sessions import now
 from .storage import DirectoryStorage
@@ -53,13 +53,17 @@ def template_dir() -> Path:
     raise SansaleRenderError("Không tìm thấy khuôn Remotion trong image worker")
 
 
-def props_of(video: Video, photo: str | None) -> dict:
-    """The template's `Episode` for this video: the stored episode, an id, and the photo as a file name in public/."""
-    episode = {key: value for key, value in video.sansale["episode"].items() if key not in ("photo", "priced_at")}
+def props_of(video: Video, photo: str | None, sound: dict | None = None) -> dict:
+    """The template's `Episode` for this video: the stored episode, an id, the photo as a file name in public/, and what the
+    template reads of the sound (`sansale_voice.render_inputs`: the scenes' frames, the voice lines, the music). The voice
+    block itself is the api's (what is said); the template gets the lines already made."""
+    episode = {
+        key: value for key, value in video.sansale["episode"].items() if key not in ("photo", "priced_at", "voice")
+    }
     episode["id"] = f"Video{video.id}"
     if photo:
         episode["photo"] = photo
-    return {"ep": episode}
+    return {"ep": {**episode, **(sound or {})}}
 
 
 def copy_photo(db: DbSession, storage: DirectoryStorage, video: Video, public: Path, job_id: int) -> Path | None:
@@ -143,12 +147,28 @@ def run(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     photo: Path | None = None
+    sound_files: list[Path] = []
     try:
         public = template_dir() / "sansale" / "public"
         photo = copy_photo(db, storage, video, public, job.id)
-        signature = sansale.signature(episode, video.kind)
+        try:
+            # The lines still to make are made first (only those: a line that is already current costs nothing).
+            if sansale_voice.voice_on(episode):
+                sansale_voice.make(db, video, storage)
+            sound, sound_files = sansale_voice.render_inputs(
+                episode,
+                sansale_voice.made_files(video, storage) if sansale_voice.voice_on(episode) else None,
+                sansale_voice.music_file(video, storage),
+                video.music_volume / 100,
+                video.music_start or 0.0,
+                public,
+                job.id,
+            )
+        except sansale_voice.VoiceError as err:
+            raise SansaleRenderError(err.message, err.detail) from None
+        signature = sansale.signature(episode, video.kind, sansale_voice.sound_state(video))
         started = time.monotonic()
-        output = render_file(props_of(video, photo.name if photo else None), folder / "video.mp4", photo)
+        output = render_file(props_of(video, photo.name if photo else None, sound), folder / "video.mp4", photo)
         elapsed = time.monotonic() - started
         seconds = float(probe(find_tools().ffprobe, output)["format"]["duration"])
         measured = qc.measure(output, expect_sound=True)
@@ -157,6 +177,7 @@ def run(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
     finally:
         if photo is not None:
             photo.unlink(missing_ok=True)
+        sansale_voice.cleanup(sound_files)
         shutil.rmtree(folder, ignore_errors=True)
 
 
@@ -190,15 +211,40 @@ def save(
             storage.delete(old)
 
 
-def _main(folder: Path, sample_id: str = COMPOSITION) -> None:
+FIXTURES = (
+    "samples/voice"  # under remotion/sansale: the voice MP3s of the two voice samples (voice-<name>-01.mp3, 02 …)
+)
+
+
+def _main(folder: Path, sample_id: str = COMPOSITION, voice: str = "", music: str = "") -> None:
     """CI's check of the built image: a sample episode of the template (by id, Mau01 by default) through the same code, as
-    `<id>.mp4` in `folder`."""
-    samples = json.loads((template_dir() / "sansale" / "episodes.json").read_text(encoding="utf-8"))
+    `<id>.mp4` in `folder`. `voice` is a name of fixture files (`voice-trifuong`: samples/voice/voice-trifuong-01.mp3 … made in
+    the app, one per line the sample reads, in order) and the render is `<id>-<name>.mp4`; `music` is an MP3 laid under it as a
+    chosen track. It prints the finished sound's length, loudness, loudness range and true peak."""
+    root = template_dir() / "sansale"
+    samples = json.loads((root / "episodes.json").read_text(encoding="utf-8"))
     sample = next(item for item in samples if item["id"] == sample_id)
     folder.mkdir(parents=True, exist_ok=True)
-    out = render_file({"ep": sample}, folder / f"{sample_id}.mp4")
+    name = sample_id
+    props: dict = {"ep": sample}
+    written: list[Path] = []
+    if voice or music:
+        episode = {key: value for key, value in sample.items() if key != "voice"}
+        made = None
+        if voice:
+            name = f"{sample_id}-{voice.removeprefix('voice-')}"
+            made = sansale_voice.fixture_lines(sample, sorted((root / FIXTURES).glob(f"{voice}-*.mp3")))
+        sound, written = sansale_voice.render_inputs(
+            sample, made, (root / music) if music else None, 0.25, 0.0, root / "public", 0
+        )
+        props = {"ep": {**episode, **sound}}
+    try:
+        out = render_file(props, folder / f"{name}.mp4")
+    finally:
+        sansale_voice.cleanup(written)
     print(f"ok {out.stat().st_size} bytes")
+    print("AUDIO", name, json.dumps(sansale_voice.report(out)))
 
 
 if __name__ == "__main__":
-    _main(Path(sys.argv[1]), *sys.argv[2:3])
+    _main(Path(sys.argv[1]), *sys.argv[2:5])

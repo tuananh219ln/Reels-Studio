@@ -1907,15 +1907,22 @@ def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
     and whether the data changed since the last render; None for a video made of scenes."""
     if video.kind not in sansale.SANSALE_KINDS or not video.sansale:
         return None
+    from . import sansale_voice  # it reads this module for new_key, so it is imported here
+
     episode = video.sansale["episode"]
     rendered = video.sansale.get("rendered")
     post_title = video.sansale.get("post_title") or ""
+    sound = sansale_voice.sound_state(video)
+    voice = sansale_voice.page_state(video, episode)
+    reading = voice["on"]
     return {
         "episode": episode,
-        "seconds": sansale.seconds(episode),
+        # With a voice the length is the audio's (the scenes last as long as it); the page says when some line is not made yet.
+        "seconds": voice["seconds"] if reading else sansale.seconds(episode),
         "post_title": post_title,
-        "outdated": sansale.is_outdated(episode, video.kind, rendered),
+        "outdated": sansale.is_outdated(episode, video.kind, rendered, sound),
         "rendered": rendered is not None,
+        "voice": voice,
         "problems": sansale.problems(
             episode,
             video.kind,
@@ -1923,6 +1930,11 @@ def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
             rendered=rendered,
             post_title=post_title,
             has_affiliate=has_affiliate,
+            sound=sound,
+            voice={
+                "missing": len(sansale_voice.lines_to_make(video, episode)) if reading else 0,
+                "fallback": [line["label"] for line in sansale_voice.used_fallback(video, episode)] if reading else [],
+            },
         ),
     }
 

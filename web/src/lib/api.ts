@@ -716,6 +716,31 @@ export type SansaleEpisode = {
   review?: { pros: string[]; cons: string[]; fit: string[]; score: number | null };
   cta?: string[];
   priced_at?: string;
+  /** "Có giọng đọc" and, per scene, what is said when it differs from the caption (numbers and English names as they are spoken). */
+  voice?: { on: boolean; lines: Record<string, string> };
+};
+
+/** One scene's line: its caption, what is typed to be said (`typed`, "" for the caption itself) and what was made for it. */
+export type SansaleVoiceLine = {
+  key: string;
+  label: string;
+  caption: string;
+  text: string;
+  typed: string;
+  made: { seconds: number; voice: string; fallback: boolean } | null;
+};
+
+/** The voice of a "Săn Sale" video (api sansale_voice.page_state). */
+export type SansaleVoice = {
+  on: boolean;
+  voice_id: string;
+  default_voice: string;
+  speed: number;
+  lines: SansaleVoiceLine[];
+  /** The real length when every line is made. */
+  seconds: number;
+  complete: boolean;
+  cost: { lines: number; characters: number; service: string; note: string };
 };
 
 /** One thing wrong with a "Săn Sale" episode: `field` is the id of the input to fix. */
@@ -729,6 +754,7 @@ export type SansaleState = {
   /** The data changed after the last render (or there is no render yet). */
   outdated: boolean;
   rendered: boolean;
+  voice?: SansaleVoice;
   problems: SansaleProblem[];
 };
 
