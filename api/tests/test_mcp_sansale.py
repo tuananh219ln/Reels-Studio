@@ -115,12 +115,15 @@ def test_a_refusal_names_the_field_or_the_feature(mcp_client, db):  # noqa: F811
     assert stored(db, video_id) == before
 
 
-def test_a_review_or_a_missing_video_is_refused(mcp_client, db):  # noqa: F811
+def test_a_review_takes_features_but_not_a_fit_scene_and_a_missing_video_is_refused(mcp_client, db):  # noqa: F811
     _, _, tokens, _ = grant(mcp_client, db)
     token = tokens["access_token"]
     review = made(mcp_client, db, "sansale-review", REVIEW)
-    result = call(mcp_client, token, "update_sansale_features", video_id=review, features=[WIFI])
-    assert result["isError"] and "Build PC" in str(result)
+    done = call(mcp_client, token, "update_sansale_features", video_id=review, features=[WIFI, RAM])
+    assert not done.get("isError"), done
+    assert [item["label"] for item in stored(db, review)["features"]] == ["WI-FI 6", "4 KHE RAM"]
+    result = call(mcp_client, token, "update_sansale_features", video_id=review, fit={"tags": ["Game"]})
+    assert result["isError"] and "Hợp với" in str(result)
     assert call(mcp_client, token, "update_sansale_features", video_id=999_999, features=[WIFI])["isError"]
 
 

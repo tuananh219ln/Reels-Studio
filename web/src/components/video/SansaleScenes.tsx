@@ -55,7 +55,8 @@ function scenesOf(episode: SansaleEpisode): Scene[] {
       short: `TN${index + 1}`,
       feature: index,
     })),
-    { key: "fit", name: NAMES.fit, short: SHORT.fit },
+    // A review's "Hợp với ai" is the "Hợp với" box of its quick review, so it has no scene of its own.
+    ...(episode.series === "review" ? [] : [{ key: "fit", name: NAMES.fit, short: SHORT.fit }]),
     { key: "outro", name: NAMES.outro, short: SHORT.outro },
   ];
   const filmed = list.filter((scene) => scene.key !== "fit" || (episode.fit?.tags.length ?? 0) > 0);
