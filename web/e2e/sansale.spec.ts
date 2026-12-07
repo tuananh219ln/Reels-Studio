@@ -169,3 +169,22 @@ test("the voice switch shows a line per scene with its own spoken text, the cost
   await expect(page.locator("#sansale-voice-price")).toHaveValue("hai củ ba rưỡi");
   await expect(page.getByTestId("sansale-music")).toBeVisible();
 });
+
+test("the Tính năng and Hợp với ai scenes are edited on the page and kept after a reload", async ({ page }) => {
+  await loginAsSeed(page);
+  const id = await sansaleVideo(page);
+  await page.goto(`/videos/${id}`);
+  await page.getByTestId("sansale-add-feature").click();
+  await page.locator("#sansale-feature-1-label").fill("wifi 6");
+  await page.getByTestId("sansale-add-feature").click();
+  await page.locator("#sansale-feature-2-label").fill("4 khe ram");
+  // The second feature goes first.
+  await page.getByRole("button", { name: "Đưa tính năng 2 lên" }).click();
+  await page.locator("#sansale-fit-tags").fill("BUILD PC MỚI");
+  await page.locator("#sansale-fit-tags").press("Enter");
+  await expect(page.getByTestId("sansale-save-status")).toContainText("Đã lưu");
+  await page.reload();
+  await expect(page.locator("#sansale-feature-1-label")).toHaveValue("4 KHE RAM");
+  await expect(page.locator("#sansale-feature-2-label")).toHaveValue("WIFI 6");
+  await expect(page.getByTestId("sansale-fit")).toContainText("BUILD PC MỚI");
+});
