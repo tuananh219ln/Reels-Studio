@@ -5,13 +5,15 @@ The order and the shares of the budget are the season plan of the series handboo
 first and the case before the graphics card, so every later part can say "fits the part I already have"; the graphics
 card takes the largest share, and a last share is kept as a reserve that belongs to no part."""
 
+from datetime import UTC, datetime
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import object_session
 
 from . import affiliate, buildpc_compat, product_images
 from .errors import ApiError
-from .models import AffiliateProduct, BuildpcConfig, BuildpcSlot, Video
+from .models import AffiliateProduct, BuildpcConfig, BuildpcSlot, Publication, Video
 
 # (key, name shown, share of the budget in percent), in the order the episodes come. The keys are the ones the video's
 # "parts" scene draws (buildpc_scenes.PARTS). 4% of the budget is a reserve: no part holds it.
@@ -180,6 +182,35 @@ def slot_for_episode(db: DbSession, slot_id: int) -> BuildpcSlot:
     return slot
 
 
+def video_tags(db: DbSession, video: Video) -> list[dict]:
+    """What the list says of an episode, in order: where its file stands, then what needs a look before it is posted.
+    Each is {id, text, warn}: `warn` is what the member should act on."""
+    from . import sansale, sansale_voice  # sansale_voice reads videos.py, which reads this module
+
+    tags = [{"id": "rendered", "text": "Đã render" if video.mp4_key else "Chưa render", "warn": not video.mp4_key}]
+    state = video.sansale or {}
+    episode = state.get("episode")
+    if episode:
+        rendered = state.get("rendered")
+        if rendered is not None and sansale.is_outdated(
+            episode, video.kind, rendered, sansale_voice.sound_state(video)
+        ):
+            tags.append({"id": "outdated", "text": "MP4 cũ", "warn": True})
+        priced = episode.get("priced_at")
+        if priced and datetime.now(UTC) - datetime.fromisoformat(priced) > sansale.PRICE_MAX_AGE:
+            tags.append({"id": "price_old", "text": "Giá quá 24 giờ", "warn": True})
+        if not (state.get("post_title") or "").strip():
+            tags.append({"id": "no_title", "text": "Thiếu tiêu đề", "warn": True})
+    posted = db.scalar(
+        select(Publication.id)
+        .where(Publication.video_id == video.id, Publication.status.in_(("published", "scheduled")))
+        .limit(1)
+    )
+    if posted is not None:
+        tags.append({"id": "posted", "text": "Đã đăng", "warn": False})
+    return tags
+
+
 def payload(config: BuildpcConfig, viewer_id: int) -> dict:
     from .routes_affiliate import _picture  # the stock's own picture address, as the product table shows it
 
@@ -211,6 +242,9 @@ def payload(config: BuildpcConfig, viewer_id: int) -> dict:
                 "video_id": slot.video_id,
                 # What the list says of the episode: only where it stands as a file (posting is the video page's).
                 "video_state": None if video is None else ("Đã render" if video.mp4_key else "Chưa render"),
+                "video_tags": [] if video is None else video_tags(db, video),
+                # The name the episode shows (its shortName), not the stock's long product name.
+                "short_name": ((video.sansale or {}).get("episode") or {}).get("shortName") if video else None,
             }
         )
     return {

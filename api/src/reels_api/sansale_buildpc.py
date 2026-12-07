@@ -70,10 +70,15 @@ def internal_name(prefix: str, episode: dict) -> str:
 
 
 def episode_for_slot(
-    db: DbSession, slot: BuildpcSlot, look_number: int | None = None, display_name: str | None = None
+    db: DbSession,
+    slot: BuildpcSlot,
+    look_number: int | None = None,
+    display_name: str | None = None,
+    different_look: bool = False,
 ) -> dict:
     """The episode data of a part, or an ApiError saying what the part lacks. `look_number` (1…10) is the member's own
-    pick of a look; without it the look is one that differs from the episode before."""
+    pick of a look; without it the look is the episode before's (a whole PC has one look), or, with `different_look`,
+    one that differs from it."""
     product = slot.product
     if product is None:
         raise ApiError(409, "slot_without_product", "Ô này chưa chọn sản phẩm")
@@ -100,7 +105,10 @@ def episode_for_slot(
     ]
     before = db.get(Video, made[-1].video_id) if made else None
     previous = ((before.sansale or {}).get("episode") if before is not None else None) or None
-    theme, variants, transition = sansale.look(look_number or sansale.pick_look(previous, slot.position))
+    if look_number is None and previous is not None and not different_look:
+        theme, variants, transition = sansale.same_look(previous)
+    else:
+        theme, variants, transition = sansale.look(look_number or sansale.pick_look(previous, slot.position))
     later = [part_label.upper() for _, part_label, _ in PARTS[slot.position :]]
     shown = " ".join((display_name or "").split())
     if needs_display_name(product.name) and not shown:

@@ -72,7 +72,35 @@ def test_the_next_episode_owns_the_parts_before_it_and_looks_different(an, db):
         {"slot": "MAINBOARD", "name": "B760M", "price": 2_700_000, "saved": 700_000, "art": "main"}
     ]
     assert second["art"] == "cpu" and second["shortName"] == "i5-12400F"
-    assert second["theme"] != first["theme"] and second["variants"] != first["variants"]
+    # A whole PC keeps one look, unless the member asks for a different one.
+    assert second["theme"] == first["theme"] and second["variants"] == first["variants"]
+    assert second["fx"]["transition"] == first["fx"]["transition"]
+    third = episode_of(an, made, 3, db, different_look=True)
+    assert third["theme"] != second["theme"] and third["variants"] != second["variants"]
+
+
+def episode_of(an, made, position, db, **extra) -> dict:
+    choose(an, db, made, position, f"Linh kiện {position} model X{position}00", 1_000_000, 1_500_000)
+    return episode(an, made, position, **extra).json()["sansale"]["episode"]
+
+
+def test_the_list_says_the_real_state_of_each_episode(an, db):
+    made = config(an, db)
+    choose(an, db, made, 1, "Main ASUS TUF B760M-PLUS WIFI D4 Gaming Series Long Name", 2_700_000, 3_400_000)
+    video = episode(an, made, 1, display_name="TUF B760M").json()
+    slot = an.get(f"{CONFIGS}/{made['id']}").json()["slots"][0]
+    assert slot["short_name"] == "B760M"
+    assert [tag["id"] for tag in slot["video_tags"]] == ["rendered", "no_title"]
+    assert slot["video_tags"][0] == {"id": "rendered", "text": "Chưa render", "warn": True}
+
+    row = db.get(Video, video["id"])
+    row.sansale = {**row.sansale, "post_title": "Main TUF chỉ 2,7 triệu", "rendered": "old"}
+    row.mp4_key = "videos/1/final.mp4"
+    row.sansale["episode"]["priced_at"] = "2020-01-01T00:00:00+00:00"
+    db.commit()
+    tags = an.get(f"{CONFIGS}/{made['id']}").json()["slots"][0]["video_tags"]
+    assert [tag["id"] for tag in tags] == ["rendered", "outdated", "price_old"]
+    assert tags[0]["warn"] is False and all(tag["warn"] for tag in tags[1:])
 
 
 def test_a_part_the_template_does_not_draw_gets_a_neutral_frame_not_the_main_boards_picture(an, db):
