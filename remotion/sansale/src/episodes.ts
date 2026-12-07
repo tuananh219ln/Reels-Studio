@@ -259,8 +259,19 @@ const FEATURES_VOICE: Episode = {
     },
   },
 };
+// Review đơn có 3 cảnh Tính năng (sau cảnh giá, trước Đánh giá nhanh): kiểm tra ở CI rằng Review dựng được đoạn này.
+const REVIEW_FEATURES: Episode = {
+  ...REVIEWS[0],
+  id: 'Review-Features',
+  features: [
+    {label: 'GASKET MOUNT', sub: 'GÕ ÊM, ĐẦM TAY', caption: 'Gasket giúp gõ êm và đầm tay, không bị cứng.', focus: null, icon: 'none'},
+    {label: 'HOT-SWAP', sub: 'THAY SWITCH DỄ', caption: 'Hot-swap, muốn đổi switch thì rút ra cắm vào, khỏi hàn.', focus: null, icon: 'none'},
+    {label: '3 MODE KẾT NỐI', sub: 'PIN 4000MAH', caption: 'Ba chế độ kết nối, pin 4000mAh dùng cả tuần.', focus: null, icon: 'none'},
+  ],
+};
 export const FEATURE_SAMPLES: Episode[] = [
   FEATURES_03,
+  REVIEW_FEATURES,
   FEATURES_VOICE,
   // Ảnh thật nhỏ + vùng nhấn hẹp để ép zoom mạnh (w 0,25 → 2,4 lần): lộ lỗi vỡ ảnh ngay ở CI. Ảnh là main.png của mẫu (800×800,
   // đúng cỡ ảnh shop nhỏ), không phải ảnh shop của sản phẩm 515. Vùng nhấn khớp ảnh: khe RAM bên phải, khối tản VRM bên trái, tản M.2 dưới. (ảnh đó nằm ở production, không đưa vào repo).
