@@ -2,7 +2,7 @@
 
 import { ArrowLeftOutlined, MoreOutlined } from "@ant-design/icons";
 import { PlayCircleOutlined } from "@ant-design/icons";
-import { App, Button, Dropdown, Flex, Input, InputNumber, Select, Switch, Tag, Typography } from "antd";
+import { App, Button, Dropdown, Flex, Input, InputNumber, Select, Switch, Tag, Tooltip, Typography } from "antd";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -11,6 +11,7 @@ import VideoStatusTags from "@/components/VideoStatusTags";
 import DeleteVideoContent, { deleteBlock } from "@/components/video/DeleteVideoContent";
 import SansaleLookPicker from "@/components/video/SansaleLookPicker";
 import { EditorContext } from "@/components/video/AutoSaveField";
+import { PostRows, PublishButton } from "@/components/video/PublishCard";
 import MusicCard from "@/components/video/MusicCard";
 import { SANSALE_LOOKS, SANSALE_THEMES } from "@/components/video/sansaleTemplates";
 import { VoicePicker } from "@/components/video/VideoSettings";
@@ -229,14 +230,27 @@ export default function SansaleReview({
   const buildPc = video.kind === "sansale-buildpc";
   const busy = Boolean(video.active_job) && video.active_job?.kind === "sansale_render";
   const rendered = Boolean(video.mp4);
+  // What was typed in the last moments is saved first: the render and the post take what is on the page.
+  async function flush() {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      send();
+    }
+    await chain.current;
+  }
+  const editor = {
+    locked: Boolean(video.active_job),
+    readOnly: false,
+    reportFailed: () => {},
+    track: () => {},
+    flush,
+    onSaved: onChange,
+  };
+  // "Đăng bài" only for an MP4 that says what the page says (the api checks the same: 409 mp4_outdated).
+  const postable = rendered && !state.outdated && !busy;
   async function renderNow() {
     try {
-      // What was typed in the last moments is saved first, so the render takes it.
-      if (timer.current) {
-        clearTimeout(timer.current);
-        send();
-      }
-      await chain.current;
+      await flush();
       onChange(await api<VideoDetail>(`/videos/${id}/render`, "POST"));
     } catch (err) {
       message.error(errorMessage(err));
@@ -345,6 +359,22 @@ export default function SansaleReview({
                       : "Tạo MP4 từ dữ liệu của tập."}
             </Typography.Text>
           </Flex>
+          {rendered &&
+            (postable ? (
+              <EditorContext.Provider value={editor}>
+                <span data-testid="sansale-publish">
+                  <PublishButton video={video} />
+                </span>
+              </EditorContext.Provider>
+            ) : (
+              <Tooltip title="Hãy render lại cho khớp dữ liệu rồi đăng">
+                <span data-testid="sansale-publish">
+                  <Button disabled style={TOUCH}>
+                    Đăng bài
+                  </Button>
+                </span>
+              </Tooltip>
+            ))}
           <Dropdown
             trigger={["click"]}
             menu={{
@@ -803,16 +833,7 @@ export default function SansaleReview({
               ))}
           </Flex>
 
-          <EditorContext.Provider
-            value={{
-              locked: Boolean(video.active_job),
-              readOnly: false,
-              reportFailed: () => {},
-              track: () => {},
-              flush: async () => {},
-              onSaved: onChange,
-            }}
-          >
+          <EditorContext.Provider value={editor}>
             <div className="panel-card" data-testid="sansale-music">
               <MusicCard video={video} />
             </div>
@@ -839,6 +860,9 @@ export default function SansaleReview({
                   : "chưa gắn sản phẩm"}
               </Typography.Text>
             </div>
+            <EditorContext.Provider value={editor}>
+              <PostRows video={video} />
+            </EditorContext.Provider>
           </Flex>
         </Flex>
       </Flex>

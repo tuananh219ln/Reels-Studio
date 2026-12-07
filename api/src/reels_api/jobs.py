@@ -122,6 +122,7 @@ from .videos import (
     layer_fields,
     layer_photo_key,
     made_voice_seconds,
+    mp4_is_current,
     new_key,
     pending_publication,
     photo_fit,
@@ -1730,7 +1731,7 @@ def _finish_reel(db: DbSession, page: facebook.Page, video: Video, post: Publica
 def _check_publishable(db: DbSession, video: Video, post: Publication, storage: DirectoryStorage) -> None:
     """Also covers "Thử lại", which does not pass through the publish endpoint."""
     title, scenes = split_scenes(db, video)
-    if video.rendered_signature != render_signature(video, title, scenes):
+    if not mp4_is_current(video, title, scenes):
         raise JobFailure("MP4 chưa cập nhật theo bản sửa, hãy render lại rồi đăng")
     if (page := db.get(Fanpage, post.fanpage_id)) is not None and (wrong := brands.mismatch(db, video, page)):
         raise JobFailure(wrong)

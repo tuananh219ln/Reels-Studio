@@ -459,11 +459,12 @@ def test_comment_now_needs_a_live_post(an, db, me, storage, fakes):
 
 
 def test_publishing_keeps_the_members_choice(an, db, me, storage, fakes, monkeypatch):
-    from reels_api import routes_videos
+    from reels_api import routes_videos, videos
 
     calls = []
     monkeypatch.setattr(routes_videos, "_enqueue", lambda db, video, kind, me: calls.append(kind))
-    monkeypatch.setattr(routes_videos, "render_signature", lambda *args: "same")
+    # The route now asks videos.mp4_is_current, which compares with videos.render_signature.
+    monkeypatch.setattr(videos, "render_signature", lambda *args: "same")
     page = fanpages.save(db, FACEBOOK_PAGE, "Trang Dưỡng Sinh", FACEBOOK_TOKEN, me.id)
     video = make_video(db, storage, me, scene_count=1)
     video.mp4_key, video.rendered_signature = "video.mp4", "same"
