@@ -3,14 +3,15 @@
 the checks, the draft rule and the "chưa render lại" fingerprint are the same; the models below only give the tool its
 schema, with the limits in the descriptions, so an assistant is refused by field before it reaches them."""
 
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session as DbSession
 
-from . import sansale, sansale_photos
+from . import product_images, sansale, sansale_photos
 from .errors import ApiError
-from .models import Session, Video
+from .models import AffiliateProduct, Session, Video
 from .routes_sansale import SansalePatch, patch_episode
 from .storage import DirectoryStorage
 
@@ -50,6 +51,16 @@ class Feature(BaseModel):
     )
 
 
+class Point(BaseModel):
+    """A spot on a scene's picture, each number a fraction of its width or height."""
+
+    x: float = Field(ge=0, le=1, description="0 là mép trái ảnh, 1 là mép phải")
+    y: float = Field(ge=0, le=1, description="0 là mép trên ảnh, 1 là mép dưới")
+
+
+Scene = Literal["product", "f1", "f2", "f3"]
+
+
 class Fit(BaseModel):
     tags: list[Annotated[str, Field(max_length=sansale.FEATURE_LABEL_MAX)]] | None = Field(
         None,
@@ -69,11 +80,15 @@ def save(
     feature_style: str | None,
     storage: DirectoryStorage,
     episode_photo_url: str | None = None,
+    points: dict[Scene, Point | None] | None = None,
 ) -> dict:
     """Writes what was given (a list of features replaces the whole list; `fit` changes only the fields sent; `[]` and an
-    empty `tags` take the scenes away) and answers with what is stored and what is still wrong."""
-    if features is None and fit is None and feature_style is None and episode_photo_url is None:
-        raise ApiError(422, "invalid", "Truyền ít nhất một trong features, fit, feature_style, episode_photo_url")
+    empty `tags` take the scenes away) and answers with what is stored and what is still wrong. `points` changes only the
+    scenes it names (None takes a point away), after the features and pictures of the same call."""
+    if features is None and fit is None and feature_style is None and episode_photo_url is None and not points:
+        raise ApiError(
+            422, "invalid", "Truyền ít nhất một trong features, fit, feature_style, episode_photo_url, points"
+        )
     video = db.get(Video, video_id)
     if video is None:
         raise ApiError(404, "video_not_found", "Không tìm thấy video")
@@ -96,7 +111,7 @@ def save(
         for item, given in zip(items, features, strict=True):
             # The list replaces the old one; a feature that stays keeps its picture and search words.
             kept = old.get(item["id"]) or {}
-            item |= {k: kept[k] for k in ("photo_media", "photo_query") if k in kept}
+            item |= {k: kept[k] for k in ("photo_media", "photo_query", "point") if k in kept}
             if given.photo_url is not None:
                 item.pop("photo_media", None)
                 if given.photo_url.strip():
@@ -108,12 +123,17 @@ def save(
         episode["fit"] = fit.model_dump(exclude_none=True)
     if feature_style is not None:
         episode["variants"] = {"features": feature_style}
-    saved = patch_episode(video_id, SansalePatch(episode=episode), me, db)["sansale"]
+    saved = None
+    if episode:
+        saved = patch_episode(video_id, SansalePatch(episode=episode), me, db)["sansale"]
+    if points:
+        saved = patch_episode(video_id, SansalePatch(episode=_pointed(video, points)), me, db)["sansale"]
     stored = saved["episode"]
     return {
         "id": video_id,
         "features": stored.get("features", []),
         "photo_media": stored.get("photo_media"),
+        "point": stored.get("point"),
         "photos": saved["photos"],
         "fit": stored.get("fit"),
         "feature_style": stored["variants"].get("features", "zoom"),
@@ -122,3 +142,50 @@ def save(
         "problems": saved["problems"],
         "note": 'Chưa render: bấm Render ở trang video sau khi sửa. Đọc đủ tập bằng "Đọc video" (sansale.episode).',
     }
+
+
+def _pointed(video: Video, points: dict) -> dict:
+    """The change that puts the points on the stored scenes; a scene with no picture is refused, so a point never
+    silently goes nowhere."""
+    stored = video.sansale["episode"]
+    features = [dict(item) for item in stored.get("features") or []]
+    change: dict = {}
+    for scene, point in points.items():
+        value = None if point is None else point.model_dump()
+        if scene == "product":
+            if value and stored.get("photo_media") is None and stored.get("photo") is None:
+                raise ApiError(422, "no_picture", "Cảnh Sản phẩm chưa có ảnh để đặt điểm chỉ")
+            change["point"] = value
+            continue
+        index = int(scene[1:]) - 1
+        if index >= len(features):
+            raise ApiError(422, "no_scene", f"Tập không có tính năng {index + 1}")
+        if value and features[index].get("photo_media") is None:
+            raise ApiError(422, "no_picture", f"Tính năng {index + 1} chưa có ảnh riêng để đặt điểm chỉ")
+        features[index]["point"] = value
+        change["features"] = features
+    return change
+
+
+def picture_of(db: DbSession, storage: DirectoryStorage, video_id: int, scene: str) -> tuple[Path, dict | None]:
+    """The file of the picture a scene shows and the point stored on it, for "Xem ảnh của cảnh Săn Sale"."""
+    video = db.get(Video, video_id)
+    if video is None or video.kind != "sansale-buildpc":
+        raise ApiError(404, "video_not_found", "Không tìm thấy video Săn Sale Build PC")
+    episode = video.sansale["episode"]
+    if scene == "product":
+        item, media = episode, episode.get("photo_media")
+    else:
+        features = episode.get("features") or []
+        index = int(scene[1:]) - 1
+        if index >= len(features):
+            raise ApiError(422, "no_scene", f"Tập không có tính năng {index + 1}")
+        item, media = features[index], features[index].get("photo_media")
+    key = (sansale_photos.of(video.sansale).get(str(media)) or {}).get("file")
+    if key is None and scene == "product" and episode.get("photo") is not None:
+        product = db.get(AffiliateProduct, episode["photo"])
+        if product and product.image_key:
+            key = product_images.key_of(product.image_key, product_images.LARGE)
+    if key is None or not storage.exists(key):
+        raise ApiError(404, "no_picture", "Cảnh này chưa có ảnh")
+    return storage.path(key), item.get("point")

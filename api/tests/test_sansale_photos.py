@@ -143,10 +143,52 @@ def test_what_the_template_gets():
             {**BUILD, "photo_media": 1, "features": [{**WIFI, "photo_media": 2}, RAM]}, "sansale-buildpc"
         )
     )
-    own = {"1": {"file": "a.png", "transparent": True}, "2": {"file": "b.jpg", "transparent": False}}
+    own = {
+        "1": {"file": "a.png", "transparent": True, "aspect": 1.0},
+        "2": {"file": "b.jpg", "transparent": False, "aspect": 1.5},
+    }
     ep = sansale_render.props_of(Video(id=5, sansale={"episode": episode}), None, None, own)["ep"]
     assert (ep["photo"], ep["photoTransparent"], ep["boardPhoto"]) == ("a.png", True, True)
     assert ep["features"][0]["photo"] == "b.jpg" and "photo" not in ep["features"][1]
     assert "id" not in ep["features"][0] and "photo_media" not in ep
     old = sansale_render.props_of(Video(id=5, sansale={"episode": legacy_episode()}), "stock.webp")["ep"]
     assert "boardPhoto" not in old and "feature_mode" not in old
+
+
+def test_a_point_stays_with_its_picture(an, db):
+    video_id = made(an, db)
+    first, second = (upload(an, video_id, picture(colour=(n, n, n))).json()["media_id"] for n in (1, 2))
+    spot = {"x": 0.8, "y": 0.33}
+    state = patch(an, video_id, photo_media=first, point=spot, features=[{**WIFI, "photo_media": first}, RAM])
+    assert state["episode"]["point"] == spot
+    feature, bare = state["episode"]["features"]
+
+    kept = patch(an, video_id, features=[{**feature, "point": spot}, {**bare, "point": spot}])["episode"]
+    assert kept["features"][0]["point"] == spot
+    assert "point" not in kept["features"][1]  # no picture, nothing to point at
+
+    # A new picture drops the old point; a point sent with the picture is that picture's.
+    changed = patch(an, video_id, photo_media=second, features=[{**kept["features"][0], "photo_media": second}, bare])
+    assert "point" not in changed["episode"] and "point" not in changed["episode"]["features"][0]
+    again = patch(an, video_id, point={"x": 2, "y": 0.5})["episode"]
+    assert again["point"] == {"x": 1.0, "y": 0.5}
+    assert "point" not in patch(an, video_id, point=None)["episode"]
+
+
+def test_the_template_gets_a_point_with_its_pictures_shape():
+    spot = {"x": 0.2, "y": 0.4}
+    episode = sansale.settle(
+        sansale.check_episode(
+            {**BUILD, "photo": 9, "point": spot, "features": [{**WIFI, "photo_media": 2, "point": spot}, RAM]},
+            "sansale-buildpc",
+        )
+    )
+    own = {"2": {"file": "b.jpg", "transparent": False, "aspect": 1.5}}
+    video = Video(id=5, sansale={"episode": episode})
+    ep = sansale_render.props_of(video, "stock.webp", None, own, 0.75)["ep"]
+    assert (ep["point"], ep["photoAspect"]) == (spot, 0.75)
+    assert (ep["features"][0]["point"], ep["features"][0]["aspect"]) == (spot, 1.5)
+    assert "point" not in ep["features"][1]
+    # An episode without a point renders and fingerprints as it did.
+    plain = sansale.check_episode(BUILD, "sansale-buildpc")
+    assert "point" not in plain and "point" in sansale.RENDER_FIELDS

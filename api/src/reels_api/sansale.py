@@ -142,6 +142,7 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
         if raw.get("dims") is not None:
             episode["dims"] = _list(raw.get("dims"), "kích thước", 2, 16, empty=draft)
         episode["owned"] = _owned(raw.get("owned"), draft)
+        episode |= _point(raw.get("point"))  # on the main picture, in the product scene
         # The scenes after the price: absent, the video is what it was before they existed (nothing is stored for them).
         if features := _features(raw.get("features"), draft):
             episode["features"] = features
@@ -274,10 +275,10 @@ def _feature_text(value, what: str, longest: int, words: int | None, draft: bool
     return text
 
 
-def _unit(value) -> float:
+def _unit(value, what: str = "Vùng nhấn") -> float:
     """A fraction of the picture, kept inside 0…1."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise invalid("Vùng nhấn phải là số từ 0 đến 1")
+        raise invalid(f"{what} phải là số từ 0 đến 1")
     return min(1.0, max(0.0, float(value)))
 
 
@@ -291,6 +292,15 @@ def _focus(raw) -> dict | None:
     if box["w"] <= 0 or box["h"] <= 0:
         raise invalid("Vùng nhấn không được rỗng")
     return box
+
+
+def _point(raw) -> dict:
+    """Where the pointer line ends on a scene's picture (`point`: x, y as fractions of it); nothing when not set."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise invalid("Điểm chỉ phải có x, y")
+    return {"point": {key: round(_unit(raw.get(key), "Điểm chỉ"), 4) for key in ("x", "y")}}
 
 
 def _features(raw, draft: bool) -> list[dict]:
@@ -316,6 +326,7 @@ def _features(raw, draft: bool) -> list[dict]:
                     "icon": _choice(item.get("icon", "none"), FEATURE_ICONS, "biểu tượng"),
                     **({"id": key} if key else {}),
                     **_own_photo(item),
+                    **_point(item.get("point")),
                 }
             )
         except ApiError as err:  # say which one, so a tool that sent three knows where to look
@@ -386,6 +397,7 @@ RENDER_FIELDS += (
     "photo_media",
     "feature_mode",
     "photo",
+    "point",
     "dims",
     "oldPrice",
     "dealPrice",
@@ -485,6 +497,24 @@ def keyed_patch(before: dict, patch: dict) -> dict:
     return patch
 
 
+def _keep_points(episode: dict, before: dict) -> None:
+    """A point belongs to the picture it was put on: it goes when the scene has no picture, or when the picture changed
+    and the point is still the old one. Edits `episode` (its features are already copies, `identified`)."""
+
+    def stale(item: dict, old: dict, pictures: tuple[str, ...]) -> bool:
+        if all(item.get(key) is None for key in pictures):
+            return True
+        changed = any(item.get(key) != old.get(key) for key in pictures)
+        return bool(old) and changed and item.get("point") == old.get("point")
+
+    if "point" in episode and stale(episode, before, ("photo_media", "photo")):
+        del episode["point"]
+    previous = {item.get("id"): item for item in before.get("features") or [] if item.get("id")}
+    for item in episode.get("features") or []:
+        if "point" in item and stale(item, previous.get(item.get("id")) or {}, ("photo_media",)):
+            del item["point"]
+
+
 def settle(episode: dict, before: dict | None = None) -> dict:
     """A checked episode ready to keep (`before`: what was stored, None for a new one): every feature has an id, the
     voice lines follow the ids and those of a removed feature go, and the features' kind of picture is set. A new set of
@@ -500,6 +530,7 @@ def settle(episode: dict, before: dict | None = None) -> dict:
             episode["feature_mode"] = episode.get("feature_mode") or ("legacy" if old else "own_photo")
     else:
         episode.pop("feature_mode", None)
+    _keep_points(episode, before or {})
     if voice := episode.get("voice"):
         keys = {f"f{n}": f"f:{item['id']}" for n, item in enumerate(features or [], 1)}
         live = set(keys.values())

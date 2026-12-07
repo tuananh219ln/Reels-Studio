@@ -1,9 +1,11 @@
 """The MCP tool that writes the Tính năng and "Hợp với ai" scenes of a Build PC episode (sansale_features.py): the same
 checks as the page's save, errors by feature, and "Đọc video" showing what was written."""
 
+import io
 from typing import get_args
 
 from conftest import first_topic
+from PIL import Image
 from test_mcp import call, grant, mcp_client, payload, rpc  # noqa: F401  (mcp_client is a fixture)
 from test_sansale import BUILD, REVIEW
 
@@ -126,3 +128,33 @@ def test_the_icons_of_the_tool_are_the_icons_of_the_template():
     from reels_api.sansale_features import Feature
 
     assert get_args(Feature.model_fields["icon"].annotation) == sansale.FEATURE_ICONS
+
+
+def test_a_point_is_put_on_a_scene_after_looking_at_its_picture(mcp_client, db):  # noqa: F811
+    _, _, tokens, _ = grant(mcp_client, db)
+    token = tokens["access_token"]
+    video_id = made(mcp_client, db)
+    call(mcp_client, token, "update_sansale_features", video_id=video_id, features=[WIFI, RAM])
+    refused = call(mcp_client, token, "update_sansale_features", video_id=video_id, points={"f1": {"x": 0.5, "y": 0.5}})
+    assert refused["isError"] and "chưa có ảnh" in str(refused)
+    assert call(mcp_client, token, "view_sansale_photo", video_id=video_id, scene="f1")["isError"]
+
+    out = io.BytesIO()
+    Image.new("RGB", (900, 900), (20, 30, 40)).save(out, "PNG")
+    added = mcp_client.post(f"/api/sansale/{video_id}/photos", files={"file": ("a.png", out.getvalue(), "image/png")})
+    features = stored(db, video_id)["features"]
+    features[0]["photo_media"] = added.json()["media_id"]
+    assert mcp_client.patch(f"/api/sansale/{video_id}", json={"episode": {"features": features}}).status_code == 200
+
+    seen = call(mcp_client, token, "view_sansale_photo", video_id=video_id, scene="f1")
+    assert [item["type"] for item in seen["content"]] == ["text", "image"]
+    done = call(mcp_client, token, "update_sansale_features", video_id=video_id, points={"f1": {"x": 0.8, "y": 0.3}})
+    assert not done.get("isError"), done
+    assert stored(db, video_id)["features"][0]["point"] == {"x": 0.8, "y": 0.3}
+    # Rewriting the words keeps the point; null takes it away.
+    kept = stored(db, video_id)["features"]
+    words = [{**WIFI, "id": kept[0]["id"]}, {**RAM, "id": kept[1]["id"]}]
+    call(mcp_client, token, "update_sansale_features", video_id=video_id, features=words)
+    assert stored(db, video_id)["features"][0]["point"] == {"x": 0.8, "y": 0.3}
+    call(mcp_client, token, "update_sansale_features", video_id=video_id, points={"f1": None})
+    assert "point" not in stored(db, video_id)["features"][0]

@@ -10,6 +10,7 @@ import {
 import { App, Button, Drawer, Flex, Input, Select, Switch, Tag, Tooltip, Typography } from "antd";
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import SansalePhotoRow, { pictureIn, suggestedQuery } from "@/components/video/SansalePhotoRow";
+import SansalePoint from "@/components/video/SansalePoint";
 import type { SANSALE_THEMES } from "@/components/video/sansaleTemplates";
 import {
   errorMessage,
@@ -203,12 +204,13 @@ export default function SansaleScenes({
           ? await postForm<SansalePhoto>(path, { url: source })
           : await upload<SansalePhoto>(path, source);
       setAdded((current) => ({ ...current, [String(photo.media_id)]: photo }));
-      if (scene.feature === undefined) edit({ photo_media: photo.media_id });
+      // A point belongs to the picture it was put on.
+      if (scene.feature === undefined) edit({ photo_media: photo.media_id, point: null });
       else {
         edit({
           feature_mode: "own_photo",
           features: features.map((item, at) =>
-            at === scene.feature ? { ...item, photo_media: photo.media_id } : item,
+            at === scene.feature ? { ...item, photo_media: photo.media_id, point: null } : item,
           ),
         });
       }
@@ -232,8 +234,8 @@ export default function SansaleScenes({
     void store(scene, source);
   }
   function removePicture(scene: Scene) {
-    if (scene.feature === undefined) edit({ photo_media: null });
-    else editFeature(scene.feature, { photo_media: null });
+    if (scene.feature === undefined) edit({ photo_media: null, point: null });
+    else editFeature(scene.feature, { photo_media: null, point: null });
   }
 
   const takesPicture = pictureOf(open) !== null;
@@ -546,6 +548,15 @@ export default function SansaleScenes({
             onQuery={(photo_query) => edit({ photo_query })}
           />
         )}
+        {key === "product" &&
+          pictureOf(scene)?.url &&
+          (["tilt", "blueprint"].includes(episode.variants.product) ? (
+            <SansalePoint url={pictureOf(scene)!.url!} point={episode.point} onChange={(point) => edit({ point })} />
+          ) : (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              Kiểu cảnh Sản phẩm của mẫu này không có đường chỉ.
+            </Typography.Text>
+          ))}
         {feature && (
           <SansalePhotoRow
             photo={photoOf(feature.photo_media)}
@@ -558,6 +569,13 @@ export default function SansaleScenes({
             onPicture={(source) => putPicture(scene, source)}
             onRemove={() => removePicture(scene)}
             onQuery={(photo_query) => editFeature(index, { photo_query })}
+          />
+        )}
+        {feature && photoOf(feature.photo_media) && (
+          <SansalePoint
+            url={photoOf(feature.photo_media)!.url}
+            point={feature.point}
+            onChange={(point) => editFeature(index, { point })}
           />
         )}
       </div>

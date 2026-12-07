@@ -17,6 +17,7 @@ import sys
 import time
 from pathlib import Path
 
+from PIL import Image
 from sqlalchemy.orm import Session as DbSession
 
 from reels_render.ffmpeg import find_tools, probe
@@ -53,11 +54,18 @@ def template_dir() -> Path:
     raise SansaleRenderError("Không tìm thấy khuôn Remotion trong image worker")
 
 
-def props_of(video: Video, photo: str | None, sound: dict | None = None, own: dict[str, dict] | None = None) -> dict:
+def props_of(
+    video: Video,
+    photo: str | None,
+    sound: dict | None = None,
+    own: dict[str, dict] | None = None,
+    photo_aspect: float | None = None,
+) -> dict:
     """The template's `Episode` for this video: the stored episode, an id, the pictures as file names in public/, and
     what the template reads of the sound (`sansale_voice.render_inputs`: the scenes' frames, the voice lines, the music).
     The voice block itself is the api's (what is said); the template gets the lines already made. `own` is the member's
-    pictures by media id: {file, transparent}."""
+    pictures by media id: {file, transparent, aspect}. A scene with a pointer `point` also needs its picture's width over
+    height (`aspect`, `photoAspect`) to find the spot; `photo_aspect` is the stock picture's."""
     hidden = ("photo", "priced_at", "voice", "photo_media", "photo_query")
     stored = video.sansale["episode"]
     episode = {key: value for key, value in stored.items() if key not in hidden}
@@ -67,6 +75,11 @@ def props_of(video: Video, photo: str | None, sound: dict | None = None, own: di
     own = own or {}
     if main := own.get(str(stored.get("photo_media"))):
         episode["photo"], episode["photoTransparent"] = main["file"], main["transparent"]
+    if "point" in episode:
+        if aspect := (main["aspect"] if main else photo_aspect):
+            episode["photoAspect"] = aspect
+        else:
+            del episode["point"]
     # The progress board shows the picture too, in the episodes made since it could be the member's own.
     if episode.get("photo") and (main or stored.get("feature_mode") == "own_photo"):
         episode["boardPhoto"] = True
@@ -76,6 +89,10 @@ def props_of(video: Video, photo: str | None, sound: dict | None = None, own: di
             shown = {k: v for k, v in item.items() if k not in ("id", "photo_media", "photo_query")}
             if mine := own.get(str(item.get("photo_media"))):
                 shown["photo"], shown["transparent"] = mine["file"], mine["transparent"]
+                if "point" in shown:
+                    shown["aspect"] = mine["aspect"]
+            else:
+                shown.pop("point", None)
             episode["features"].append(shown)
     return {"ep": {**episode, **(sound or {})}}
 
@@ -98,7 +115,8 @@ def copy_photo(db: DbSession, storage: DirectoryStorage, video: Video, public: P
 
 
 def copy_own_photos(storage: DirectoryStorage, video: Video, public: Path, job_id: int) -> dict[str, dict]:
-    """The member's pictures the episode shows, copied beside the template's files: {media id: {file, transparent}}."""
+    """The member's pictures the episode shows, copied beside the template's files:
+    {media id: {file, transparent, aspect}}."""
     episode = video.sansale["episode"]
     named = [episode.get("photo_media"), *(item.get("photo_media") for item in episode.get("features") or [])]
     found: dict[str, dict] = {}
@@ -108,7 +126,8 @@ def copy_own_photos(storage: DirectoryStorage, video: Video, public: Path, job_i
             raise SansaleRenderError("Không thấy một ảnh của tập", "Dán lại ảnh rồi render")
         name = f"{PHOTO_PREFIX}{job_id}-{media_id}.{item['file'].rsplit('.', 1)[-1]}"
         storage.copy_to(item["file"], public / name)
-        found[media_id] = {"file": name, "transparent": item["transparent"]}
+        aspect = round(item["width"] / item["height"], 4)
+        found[media_id] = {"file": name, "transparent": item["transparent"], "aspect": aspect}
     return found
 
 
@@ -202,7 +221,11 @@ def run(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
             raise SansaleRenderError(err.message, err.detail) from None
         signature = sansale.signature(episode, video.kind, sansale_voice.sound_state(video))
         started = time.monotonic()
-        props = props_of(video, photo.name if photo else None, sound, own)
+        stock_aspect = None
+        if photo is not None:
+            with Image.open(photo) as picture:
+                stock_aspect = round(picture.width / picture.height, 4)
+        props = props_of(video, photo.name if photo else None, sound, own, stock_aspect)
         output = render_file(props, folder / "video.mp4", photo)
         elapsed = time.monotonic() - started
         seconds = float(probe(find_tools().ffprobe, output)["format"]["duration"])

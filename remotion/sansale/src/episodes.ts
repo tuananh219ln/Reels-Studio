@@ -3,7 +3,7 @@ export type Art = 'main' | 'cpu' | 'ram' | 'ssd' | 'none' | 'keyboard'; // 'none
 export type FeatureIcon = 'wifi' | 'ram' | 'vrm' | 'm2' | 'pcie' | 'fan' | 'size' | 'power' | 'none';
 // Đoạn "Tính năng" (docs/decisions/2026-12-06-sansale-features.md): 0–3 cảnh giữa cảnh giá và cảnh tiến độ, mỗi cảnh một tính năng.
 // `photo`/`transparent`: ảnh riêng của cảnh (tên file trong public/, worker điền), chỉ dùng khi `feature_mode` là 'own_photo'.
-export type Feature = {label: string; sub: string; caption: string; focus: {x: number; y: number; w: number; h: number} | null; icon: FeatureIcon; photo?: string; transparent?: boolean};
+export type Feature = {label: string; sub: string; caption: string; focus: {x: number; y: number; w: number; h: number} | null; icon: FeatureIcon; photo?: string; transparent?: boolean; point?: {x: number; y: number}; aspect?: number};
 export type Fit = {tags: string[]; note: string; caption: string};
 export type Owned = {slot: string; name: string; price: number; saved: number; art: Art};
 
@@ -37,6 +37,9 @@ export type Episode = {
   // 'legacy' hoặc không có: như trước (zoom trên ảnh sản phẩm).
   feature_mode?: 'own_photo' | 'legacy';
   photoTransparent?: boolean; // ảnh chính là PNG trong suốt: không khung chữ nhật
+  // Điểm đường chỉ trỏ tới trên ảnh chính (tỉ lệ 0–1 của ảnh) và rộng/cao của ảnh đó, worker điền. docs/decisions/2026-12-07-sansale-pointer.md
+  point?: {x: number; y: number};
+  photoAspect?: number;
   boardPhoto?: boolean;       // ô của tập này trên bảng tiến độ dùng ảnh chính thay hình vẽ
   fit?: Fit;               // cảnh "Hợp với ai" (1–3 chip); tags rỗng thì bỏ cảnh
   // Lời đọc và nhạc (docs/decisions/2026-12-07-sansale-voice-music.md). `voice` là dữ liệu của api (câu nào đọc, đọc gì); mẫu không đọc nó.

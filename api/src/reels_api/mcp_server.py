@@ -1608,6 +1608,15 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             str | None,
             Field(max_length=2000, description='Link ảnh chính riêng của tập (thay ảnh kho); "" quay về ảnh kho'),
         ] = None,
+        points: Annotated[
+            dict[sansale_features.Scene, sansale_features.Point | None] | None,
+            Field(
+                description=(
+                    "Điểm chỉ của đường chú thích trên ảnh từng cảnh: khoá product, f1, f2, f3; giá trị {x, y} theo tỉ lệ "
+                    "0–1 của ảnh, null để bỏ. Chỉ các cảnh truyền vào đổi. Xem ảnh bằng “Xem ảnh của cảnh Săn Sale” trước"
+                )
+            ),
+        ] = None,
     ) -> dict:
         """Ghi các cảnh Tính năng và "Hợp với ai" của video Săn Sale Build PC, như mục tương ứng trên trang video (kiểm tra
         và lưu y hệt, kể cả bản nháp). Giới hạn: tối đa 3 tính năng; chữ lớn 1–16 ký tự; dòng phụ tối đa 4 từ; phụ đề tối
@@ -1619,10 +1628,34 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         return await run_in_threadpool(
             invoke,
             lambda db, me: video_link(
-                sansale_features.save(db, me, video_id, features, fit, feature_style, get_storage(), episode_photo_url)
+                sansale_features.save(
+                    db, me, video_id, features, fit, feature_style, get_storage(), episode_photo_url, points
+                )
             ),
             write=True,
         )
+
+    @tool("Xem ảnh của cảnh Săn Sale", read=True, images=True)
+    async def view_sansale_photo(video_id: int, scene: sansale_features.Scene) -> list:
+        """Ảnh mà cảnh Sản phẩm (product) hoặc Tính năng (f1, f2, f3) của video Săn Sale Build PC đang dùng, kèm điểm chỉ
+        đang đặt, để đặt điểm chỉ đúng bộ phận bằng tham số points của "Sửa cảnh tính năng của tập Build PC": x, y là tỉ lệ 0–1 của ảnh
+        này, đặt vào giữa bộ phận mà chữ của cảnh nói tới (socket, khe RAM, khối tản). Không thấy rõ bộ phận đó thì đừng
+        đặt điểm, nói cho người dùng biết."""
+
+        def operation(db, me):
+            path, point = sansale_features.picture_of(db, get_storage(), video_id, scene)
+            with PILImage.open(path) as photo:
+                photo = PILImageOps.exif_transpose(photo)
+                width, height = photo.size
+                small = photo.convert("RGB")
+                small.thumbnail((1024, 1024))
+                buffer = io.BytesIO()
+                small.save(buffer, "JPEG", quality=85)
+            note = f"Ảnh {width}×{height} px."
+            note += f" Điểm chỉ đang đặt: {point}." if point else " Chưa đặt điểm chỉ."
+            return [note, Image(data=buffer.getvalue(), format="jpeg")]
+
+        return await run_in_threadpool(invoke, operation)
 
     @tool("Sửa giọng đọc của tập Săn Sale", read=False)
     async def update_sansale_voice(
