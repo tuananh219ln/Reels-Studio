@@ -321,7 +321,7 @@ def test_a_review_names_the_shop_only_once_it_is_ticked_and_then_follows_it(an, 
     assert kept["captions"][3] == "Câu của tôi"
     # Unticked: the shop stays in its box, the words that were made for it go.
     off = patch(an, video_id, episode={"say_shop": False}).json()["sansale"]["episode"]
-    assert "say_shop" not in off and off["shop"] == "Khác" and "ở shop" not in off["voice"]["lines"].get("outro", "")
+    assert "say_shop" not in off and off["shop"] == "Khác" and "ở shop" not in str(off.get("voice", {}))
 
 
 def test_a_review_of_a_product_without_a_shop_keeps_the_plain_closing(an, db):
