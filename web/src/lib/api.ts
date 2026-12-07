@@ -3420,6 +3420,10 @@ export type BuildpcSlot = {
   video_id: number | null;
   /** What the list says of the episode made from this part: "Chưa render" or "Đã render"; null without a video. */
   video_state: string | null;
+  /** The real state of the episode, in order: its file, then what needs a look (warn) and whether it is posted. */
+  video_tags: { id: string; text: string; warn: boolean }[];
+  /** The name the episode shows, shorter than the stock's product name; null without a video. */
+  short_name: string | null;
 };
 
 export type BuildpcConfig = {

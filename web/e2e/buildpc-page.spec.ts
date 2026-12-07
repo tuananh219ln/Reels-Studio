@@ -28,7 +28,7 @@ test("the next part has its frame, and Tạo tập is locked with its reason unt
   await expect(next).toContainText("Món tiếp theo · Tập 1 · Mainboard");
   await expect(page.getByTestId("slot-episode-1")).toBeDisabled();
   await expect(page.getByTestId("buildpc-next-reason")).toHaveText("Chưa chọn sản phẩm đã duyệt trong kho.");
-  await expect(page.getByTestId("buildpc-look")).toContainText("Tự chọn, khác tập trước");
+  await expect(page.getByTestId("buildpc-look")).toContainText("Mẫu 01 (tập đầu của bộ)");
   // Eight rows, one number each: the first is "Đang làm", the others "Chưa tới".
   await expect(page.getByTestId("buildpc-list").locator("[data-testid^=buildpc-row-]")).toHaveCount(8);
   await expect(page.getByTestId("buildpc-row-1")).toContainText("Đang làm: chọn sản phẩm ở khung phía trên");
@@ -37,8 +37,8 @@ test("the next part has its frame, and Tạo tập is locked with its reason unt
   await next.getByRole("button", { name: "Chọn mẫu khác" }).click();
   await page.getByTestId("sansale-look").filter({ hasText: "Mẫu 03" }).click();
   await expect(page.getByTestId("buildpc-look")).toContainText("Mẫu 03 · Hổ Phách");
-  await page.getByRole("button", { name: "Để tự chọn" }).click();
-  await expect(page.getByTestId("buildpc-look")).toContainText("Tự chọn, khác tập trước");
+  await page.getByRole("button", { name: "Bỏ chọn mẫu" }).click();
+  await expect(page.getByTestId("buildpc-look")).toContainText("Mẫu 01 (tập đầu của bộ)");
 });
 
 test("Đã chi and Tiết kiệm count only the parts whose episode was made, not the product chosen for the next one", async ({

@@ -25,7 +25,9 @@ Dưới bốn ô tổng quan (**Ngân sách**, **Đã chi**, **Tiết kiệm so 
    Link bán nhiều phân loại (ví dụ nhiều đời CPU, nguồn 650W và 750W) hiện thêm ô **Phân loại (bắt buộc)**: ghi đúng loại bạn chọn. App kiểm theo phân loại đó, dùng nó làm tên hiển thị trong video (sửa được), và nhắc bạn kiểm giá đúng phân loại trên Shopee vì giá trong kho có thể là của loại khác.
 2. **Giá deal (tự điền)** lấy từ kho, không sửa ở đây.
 3. **Giá tham khảo sàn khác**: nhập tay, vì kho chỉ có một giá. Phải cao hơn giá deal.
-4. **Mẫu video**: mặc định **Tự chọn, khác tập trước** (bộ màu và kiểu chuyển động khác tập liền trước). Bấm **Chọn mẫu khác** để chọn một trong 10 mẫu.
+4. **Mẫu video**: mặc định **Giống tập trước**, cả bộ một mẫu (tập đầu dùng Mẫu 01). Bấm **Khác tập trước** để tập này đổi bộ màu và kiểu chuyển động, hoặc **Chọn mẫu khác** để chọn một trong 10 mẫu.
+
+Trong danh sách tám món, mỗi tập đã làm có các thẻ trạng thái: **Đã render** hay **Chưa render**, **MP4 cũ** (dữ liệu đã đổi sau lần render), **Giá quá 24 giờ**, **Thiếu tiêu đề** và **Đã đăng**. Thẻ cam là chỗ nên xem trước khi đăng.
 
 Mọi người đều xem được cấu hình, chỉ người tạo mới sửa, chọn sản phẩm hoặc tạo tập.
 

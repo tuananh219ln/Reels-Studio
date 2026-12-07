@@ -372,6 +372,18 @@ def test_a_look_is_picked_that_differs_from_the_episode_before():
         sansale.look(11)
 
 
+def test_the_look_of_the_episode_before_is_kept_as_stored():
+    previous = {
+        "theme": "hoPhach",
+        "variants": {**sansale.LOOKS[2][1], "features": "split"},
+        "fx": {"transition": "blinds", "rays": True},
+    }
+    theme, variants, transition = sansale.same_look(previous)
+    assert (theme, transition) == ("hoPhach", "blinds") and variants == sansale.LOOKS[2][1]
+    odd = sansale.same_look({**previous, "fx": {"transition": "nope"}})
+    assert odd[2] == sansale.LOOKS[0][2]
+
+
 def test_blocking_lists_only_what_a_render_must_not_start_with():
     assert sansale.blocking(deepcopy(BUILD), "sansale-buildpc") == []
     empty = {**deepcopy(BUILD), "brand": ""}
