@@ -92,8 +92,14 @@ def save(
     video = db.get(Video, video_id)
     if video is None:
         raise ApiError(404, "video_not_found", "Không tìm thấy video")
-    if video.kind != "sansale-buildpc":
-        raise ApiError(409, "not_buildpc", "Chỉ tập Săn Sale Build PC mới có cảnh tính năng")
+    if video.kind not in sansale.SANSALE_KINDS:
+        raise ApiError(409, "not_sansale", "Chỉ video Săn Sale mới có cảnh tính năng")
+    if video.kind == "sansale-review" and fit is not None:
+        raise ApiError(
+            409,
+            "review_fit",
+            "Video Review không có cảnh “Hợp với ai” riêng: ô “Hợp với” nằm trong Đánh giá nhanh, sửa trên trang video",
+        )
     episode: dict = {}
 
     def photo(url: str) -> int:
@@ -170,8 +176,8 @@ def _pointed(video: Video, points: dict) -> dict:
 def picture_of(db: DbSession, storage: DirectoryStorage, video_id: int, scene: str) -> tuple[Path, dict | None]:
     """The file of the picture a scene shows and the point stored on it, for "Xem ảnh của cảnh Săn Sale"."""
     video = db.get(Video, video_id)
-    if video is None or video.kind != "sansale-buildpc":
-        raise ApiError(404, "video_not_found", "Không tìm thấy video Săn Sale Build PC")
+    if video is None or video.kind not in sansale.SANSALE_KINDS:
+        raise ApiError(404, "video_not_found", "Không tìm thấy video Săn Sale")
     episode = video.sansale["episode"]
     if scene == "product":
         item, media = episode, episode.get("photo_media")

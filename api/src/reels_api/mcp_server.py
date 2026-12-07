@@ -1581,7 +1581,7 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
 
         return await run_in_threadpool(invoke, operation, write=True)
 
-    @tool("Sửa cảnh tính năng của tập Build PC", read=False)
+    @tool("Sửa cảnh tính năng của tập Săn Sale", read=False)
     async def update_sansale_features(
         video_id: int,
         features: Annotated[
@@ -1589,14 +1589,16 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             Field(
                 max_length=sansale.FEATURES_MAX,
                 description=(
-                    "Các cảnh Tính năng, tối đa 3, nằm giữa cảnh giá và bảng tiến độ; mỗi cảnh một tính năng. Danh sách "
+                    "Các cảnh Tính năng, tối đa 3, nằm sau cảnh giá (Build PC: trước bảng tiến độ; Review: trước Đánh giá nhanh); mỗi cảnh một tính năng. Danh sách "
                     "này THAY cả danh sách cũ (đọc sansale.episode.features bằng Đọc video để sửa một cảnh); [] bỏ hết"
                 ),
             ),
         ] = None,
         fit: Annotated[
             sansale_features.Fit | None,
-            Field(description='Cảnh "Hợp với ai": chỉ các trường truyền vào được đổi; tags rỗng thì bỏ cảnh'),
+            Field(
+                description='Cảnh "Hợp với ai" (chỉ Build PC; Review dùng ô Hợp với của Đánh giá nhanh): chỉ các trường truyền vào được đổi; tags rỗng thì bỏ cảnh'
+            ),
         ] = None,
         feature_style: Annotated[
             Literal["zoom", "callout", "split"] | None,
@@ -1618,13 +1620,14 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             ),
         ] = None,
     ) -> dict:
-        """Ghi các cảnh Tính năng và "Hợp với ai" của video Săn Sale Build PC, như mục tương ứng trên trang video (kiểm tra
+        """Ghi các cảnh Tính năng (Build PC và Review) và "Hợp với ai" (chỉ Build PC) của video Săn Sale, như mục tương ứng trên trang video (kiểm tra
         và lưu y hệt, kể cả bản nháp). Giới hạn: tối đa 3 tính năng; chữ lớn 1–16 ký tự; dòng phụ tối đa 4 từ; phụ đề tối
         đa 20 từ; icon là wifi, ram, vrm, m2, pcie, fan, size, power hoặc none; vùng nhấn (focus) có x, y, w, h trong
         0–1; tối đa 3 chip "hợp với" (mỗi chip 16 ký tự). Mỗi cảnh tính năng dài 3,2 giây (4,0 giây nếu phụ đề trên 12
-        từ), cảnh "hợp với" 3,0 giây; tổng hơn 14 giây thì có cảnh báo extras_long. Lỗi báo theo tính năng ("Tính năng
-        2: …"). Sửa xong MP4 thành bản cũ (outdated), cần render lại; công cụ này không render. Chỉ dùng cho video
-        Build PC; Review đơn không có các cảnh này."""
+        từ), cảnh "hợp với" 3,0 giây; Build PC tổng hơn 14 giây thì có cảnh báo extras_long; Review thì cảnh báo khi cả
+        video dưới 25 giây hoặc trên 50 giây (review_short, review_long). Review không có icon, vùng nhấn và cảnh "hợp
+        với": truyền fit cho Review bị từ chối. Lỗi báo theo tính năng ("Tính năng 2: …"). Sửa xong MP4 thành bản cũ
+        (outdated), cần render lại; công cụ này không render."""
         return await run_in_threadpool(
             invoke,
             lambda db, me: video_link(
@@ -1637,8 +1640,8 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
 
     @tool("Xem ảnh của cảnh Săn Sale", read=True, images=True)
     async def view_sansale_photo(video_id: int, scene: sansale_features.Scene) -> list:
-        """Ảnh mà cảnh Sản phẩm (product) hoặc Tính năng (f1, f2, f3) của video Săn Sale Build PC đang dùng, kèm điểm chỉ
-        đang đặt, để đặt điểm chỉ đúng bộ phận bằng tham số points của "Sửa cảnh tính năng của tập Build PC": x, y là tỉ lệ 0–1 của ảnh
+        """Ảnh mà cảnh Sản phẩm (product) hoặc Tính năng (f1, f2, f3) của video Săn Sale đang dùng, kèm điểm chỉ
+        đang đặt, để đặt điểm chỉ đúng bộ phận bằng tham số points của "Sửa cảnh tính năng của tập Săn Sale": x, y là tỉ lệ 0–1 của ảnh
         này, đặt vào giữa bộ phận mà chữ của cảnh nói tới (socket, khe RAM, khối tản). Không thấy rõ bộ phận đó thì đừng
         đặt điểm, nói cho người dùng biết."""
 

@@ -43,6 +43,7 @@ TRANSITIONS = ("glitch", "stripes", "iris", "blinds")
 FEATURE_STYLES = ("zoom", "callout", "split")
 FEATURE_ICONS = ("wifi", "ram", "vrm", "m2", "pcie", "fan", "size", "power", "none")
 FEATURES_MAX = 3
+REVIEW_MIN_SECONDS, REVIEW_MAX_SECONDS = 25, 50  # a review shorter or longer than this only warns
 FEATURE_LABEL_MAX = 16
 FEATURE_SUB_WORDS = 4
 CAPTION_WORDS = 20
@@ -143,13 +144,6 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
             episode["dims"] = _list(raw.get("dims"), "kích thước", 2, 16, empty=draft)
         episode["owned"] = _owned(raw.get("owned"), draft)
         episode |= _point(raw.get("point"))  # on the main picture, in the product scene
-        # The scenes after the price: absent, the video is what it was before they existed (nothing is stored for them).
-        if features := _features(raw.get("features"), draft):
-            episode["features"] = features
-            if raw.get("feature_mode") is not None:
-                episode["feature_mode"] = _choice(raw["feature_mode"], FEATURE_MODES, "kiểu ảnh tính năng")
-            if variants.get("features") is not None:
-                episode["variants"]["features"] = _choice(variants["features"], FEATURE_STYLES, "kiểu cảnh tính năng")
         if (fit := _fit(raw.get("fit"))) is not None and fit["tags"]:
             episode["fit"] = fit
     else:
@@ -172,6 +166,14 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
             episode["dims"] = _list(raw.get("dims"), "kích thước", 2, 16, empty=draft)
         episode["review"] = _review(raw.get("review"), draft)
         episode["cta"] = _list(raw.get("cta"), "phần kết", 2, 40, empty=draft)
+    # The scenes after the price: absent, the video is what it was before they existed (nothing is stored for them).
+    # A review has them too; its "Hợp với ai" is the "Hợp với" box of the quick review, never a scene of its own.
+    if features := _features(raw.get("features"), draft):
+        episode["features"] = features
+        if raw.get("feature_mode") is not None:
+            episode["feature_mode"] = _choice(raw["feature_mode"], FEATURE_MODES, "kiểu ảnh tính năng")
+        if variants.get("features") is not None:
+            episode["variants"]["features"] = _choice(variants["features"], FEATURE_STYLES, "kiểu cảnh tính năng")
     fx = raw.get("fx")
     if isinstance(fx, dict):
         episode["fx"] = {"transition": _choice(fx.get("transition"), TRANSITIONS, "kiểu chuyển cảnh")} | {
@@ -578,6 +580,7 @@ def problems(
     sound: dict | None = None,
     voice: dict | None = None,
     has_photo: bool = True,
+    length: float | None = None,
 ) -> list[dict]:
     """What is not right yet, one dict per item: `id` (a stable name), `field` (the id of the input to fix, so the page
     can focus it) and `message` (what is wrong, in words). The page shows the box only when this is not empty."""
@@ -617,7 +620,21 @@ def problems(
     checked["features"] = [item["label"] for item in episode.get("features", [])]
     if not _filled(checked):
         add("empty", "sansale-brand", "Còn ô trống trong dữ liệu tập, hãy điền đủ trước khi render.")
-    if extra_frames(episode) > EXTRA_MAX_FRAMES:
+    if kind == "sansale-review":
+        seconds_now = seconds(episode) if length is None else length
+        if seconds_now < REVIEW_MIN_SECONDS:
+            add(
+                "review_short",
+                "sansale-features",
+                f"Video dài {seconds_now:g} giây, ngắn hơn {REVIEW_MIN_SECONDS} giây: thêm một tính năng.",
+            )
+        elif seconds_now > REVIEW_MAX_SECONDS:
+            add(
+                "review_long",
+                "sansale-features",
+                f"Video dài {seconds_now:g} giây, dài hơn {REVIEW_MAX_SECONDS} giây: bớt một cảnh hoặc rút lời đọc.",
+            )
+    elif extra_frames(episode) > EXTRA_MAX_FRAMES:
         add(
             "extras_long",
             "sansale-features",

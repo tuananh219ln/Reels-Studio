@@ -243,7 +243,32 @@ def test_a_feature_may_have_no_sub_caption_or_icon_but_needs_its_label_and_a_rev
     nameless = sansale.check_episode({**BUILD, "features": [{**bare, "label": ""}]}, "sansale-buildpc", draft=True)
     found = sansale.problems(nameless, "sansale-buildpc", now=NOW, rendered=None, post_title="t", has_affiliate=True)
     assert "empty" in {item["id"] for item in found}
-    assert "features" not in sansale.check_episode({**REVIEW, "features": [FEATURE]}, "sansale-review")
+    # A review keeps its features, but its "Hợp với ai" is the "Hợp với" box of the quick review: a `fit` is dropped.
+    review = sansale.check_episode({**REVIEW, "features": [FEATURE], "fit": {"tags": ["GAMING"]}}, "sansale-review")
+    assert review["features"][0]["label"] == FEATURE["label"].upper() and "fit" not in review
+
+
+def test_a_review_without_features_keeps_its_fingerprint_and_one_with_features_changes_it():
+    plain = sansale.check_episode(REVIEW, "sansale-review")
+    assert "features" not in plain and sansale.seconds(plain) == 15.0
+    with_one = sansale.check_episode({**REVIEW, "features": [FEATURE]}, "sansale-review")
+    assert sansale.signature(with_one, "sansale-review") != sansale.signature(plain, "sansale-review")
+    assert sansale.seconds(with_one) == 18.2
+
+
+def test_a_review_warns_by_its_length_not_by_the_extras():
+    def warned(episode, **more):
+        found = sansale.problems(
+            episode, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True, **more
+        )
+        return {item["id"] for item in found}
+
+    three = sansale.check_episode({**REVIEW, "features": [FEATURE] * 3}, "sansale-review")
+    plain = sansale.check_episode(REVIEW, "sansale-review")
+    assert "review_short" in warned(plain) and "extras_long" not in warned(three)
+    assert "review_short" in warned(three)  # 24.6 s without a voice is still under 25
+    assert not {"review_short", "review_long"} & warned(three, length=40.0)
+    assert "review_long" in warned(three, length=51.0)
 
 
 def test_the_scenes_after_the_price_add_their_frames_and_warn_when_too_long():
@@ -409,4 +434,4 @@ def test_a_review_draft_from_a_product_is_kept_and_only_its_texts_are_missing():
     assert (kept["photo"], kept["series"], kept["variants"]["outro"], kept["art"]) == (7, "review", "cta", "none")
     assert kept["hook"][2] == "280K?!" and "*AU75*" in kept["brand"]
     found = sansale.problems(kept, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True)
-    assert {item["id"] for item in found} == {"empty", "no_score"}
+    assert {item["id"] for item in found} == {"empty", "no_score", "review_short"}
