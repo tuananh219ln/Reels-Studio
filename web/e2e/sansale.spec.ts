@@ -236,3 +236,42 @@ test("a scene's picture: the suggested Google search, a file from the computer, 
   await row.getByRole("button", { name: "Xoá ảnh" }).click();
   await expect(row.getByTestId("sansale-photo-state")).toContainText("cảnh chỉ chữ");
 });
+
+test("a Review đơn page adds, fills and moves Tính năng scenes, and the length warning follows", async ({ page }) => {
+  await loginAsSeed(page);
+  const knowledge = await (await page.request.get("/api/knowledge")).json();
+  const group = knowledge.topics.find((topic: { name: string }) => topic.name === "Sức khỏe").id;
+  const review = {
+    theme: "aurora",
+    variants: { hook: "depth", product: "orbit", price: "tag", outro: "cta" },
+    hook: ["PHÍM CƠ 75%", "CHỈ", "1,3 TRIỆU?!"],
+    brand: "AULA *AU75*",
+    stamp: "GIÁ TỐT",
+    specs: ["HOT-SWAP", "81 PHÍM", "3 MODE"],
+    oldPrice: 1_399_000,
+    dealPrice: 1_310_000,
+    review: { pros: ["Gõ êm"], cons: ["Hơi nặng"], fit: ["Chơi game", "Văn phòng"], score: 9 },
+    cta: ["LINK DEAL", "Ở BÌNH LUẬN"],
+    captions: ["Một", "Hai", "Ba", "Bốn"],
+  };
+  const made = await page.request.post("/api/videos", {
+    data: { topic: "", knowledge_topic_id: group, kind: "sansale-review", episode: review },
+    headers: { Origin: new URL(page.url()).origin },
+  });
+  expect(made.ok()).toBe(true);
+  await page.goto(`/videos/${(await made.json()).id}`);
+  const block = page.getByTestId("sansale-review-features");
+  await expect(block).toBeVisible();
+  await block.getByTestId("sansale-add-review-feature").click();
+  await page.locator("#sansale-feature-1-label").fill("hot-swap");
+  await block.getByTestId("sansale-add-review-feature").click();
+  await page.locator("#sansale-feature-2-label").fill("3 mode");
+  await expect(page.getByTestId("sansale-save-status")).toHaveText("Đã lưu");
+  // The second one goes first, and the choice is kept after a reload.
+  await page.getByRole("button", { name: "Đưa tính năng 2 lên" }).click();
+  await expect(page.getByTestId("sansale-save-status")).toHaveText("Đã lưu");
+  await page.reload();
+  await expect(page.locator("#sansale-feature-1-label")).toHaveValue("3 MODE");
+  // A review of 15 s plus two scenes is still under 25 s: the page says so.
+  await expect(page.getByTestId("sansale-problem").filter({ hasText: "ngắn hơn 25 giây" })).toBeVisible();
+});
