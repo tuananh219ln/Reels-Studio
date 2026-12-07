@@ -190,3 +190,34 @@ def test_a_review_is_rendered_with_its_own_shape_as_the_template_reads_it(commit
     with committed() as db:
         video = db.get(Video, video_id)
         assert video.mp4_key and video.sansale["rendered"] == sansale.signature(video.sansale["episode"], video.kind)
+
+
+def test_the_render_takes_the_attached_products_uploaded_picture_when_the_episode_names_none(committed, storage):  # noqa: F811
+    from reels_api.models import VideoAffiliateProduct
+
+    video_id, _ = queue(committed, storage)
+    with committed() as db:
+        video = db.get(Video, video_id)
+        row = AffiliateProduct(
+            knowledge_topic_id=first_topic(db).id,
+            name="CPU3",
+            short_name="CPU3",
+            tags=[],
+            url="https://s.shopee.vn/3",
+            shop_name="Shop",
+            shop_type="mall",
+            rating=4.9,
+            sold=1,
+            price=1,
+            commission_rate=8,
+            status="approved",
+            created_by_id=video.created_by_id,
+            image_key="products/3/abc",
+        )
+        db.add(row)
+        db.flush()
+        assert sansale_render.photo_product(db, video) is None  # not attached yet
+        db.add(VideoAffiliateProduct(video_id=video_id, product_id=row.id))
+        db.flush()
+        assert sansale_render.photo_product(db, video).id == row.id
+        db.rollback()

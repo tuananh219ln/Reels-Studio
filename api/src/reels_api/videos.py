@@ -1915,7 +1915,7 @@ def buildpc_state(video: Video) -> dict | None:
     }
 
 
-def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
+def sansale_state(video: Video, has_affiliate: bool, has_photo: bool = True) -> dict | None:
     """What the page shows of a "Săn Sale" video: its episode, the problems with it (named, each with the input to fix)
     and whether the data changed since the last render; None for a video made of scenes."""
     if video.kind not in sansale.SANSALE_KINDS or not video.sansale:
@@ -1951,6 +1951,7 @@ def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
             rendered=rendered,
             post_title=post_title,
             has_affiliate=has_affiliate,
+            has_photo=has_photo,
             sound=sound,
             voice={
                 "missing": len(sansale_voice.lines_to_make(video, episode)) if reading else 0,
@@ -1961,6 +1962,12 @@ def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
     state["scenes"] = sansale_issues.scenes(video, episode)
     state["issues"] = sansale_issues.issues(video, episode, state["problems"])
     return state
+
+
+def _has_product_photo(video: Video, products: list) -> bool:
+    """Whether a Săn Sale video has a picture for its product: its own, one it names or one an attached product keeps."""
+    episode = (video.sansale or {}).get("episode") or {}
+    return bool(episode.get("photo") or episode.get("photo_media") or any(p.image_key for p in products))
 
 
 def video_payload(db: DbSession, video: Video) -> dict:
@@ -1977,6 +1984,7 @@ def video_payload(db: DbSession, video: Video) -> dict:
     # One small query, and only for a video that has posts: this payload answers every save and poll of the editor.
     by_page = analytics.medians(db) if posts else {}
     extras = list_extras(db, [video])[video.id]
+    products = affiliate.products_of(db, video.id) if video.kind in sansale.SANSALE_KINDS else []
     pinned_source = pinned.scenes_source(title, scenes, pinned.product_names(db, video.id), video.topic)
     payload = {
         "id": video.id,
@@ -1988,7 +1996,7 @@ def video_payload(db: DbSession, video: Video) -> dict:
         "hand_written": video.hand_written,
         "buildpc": buildpc_state(video),
         "kind": video.kind,
-        "sansale": sansale_state(video, bool(affiliate.products_of(db, video.id)))
+        "sansale": sansale_state(video, bool(products), _has_product_photo(video, products))
         if video.kind in sansale.SANSALE_KINDS
         else None,
         # Where a "Tự viết" script came from (the imported file's name, a source video's link); "" when unsaid.

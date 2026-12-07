@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from reels_render.ffmpeg import find_tools, probe
 
-from . import product_images, qc, sansale, sansale_photos, sansale_voice
+from . import affiliate, product_images, qc, sansale, sansale_photos, sansale_voice
 from .models import AffiliateProduct, Job, Video
 from .sessions import now
 from .storage import DirectoryStorage
@@ -97,16 +97,24 @@ def props_of(
     return {"ep": {**episode, **(sound or {})}}
 
 
+def photo_product(db: DbSession, video: Video) -> AffiliateProduct | None:
+    """The product whose picture the video shows: the one the episode names, else the first attached product that has
+    a stored picture (a photo uploaded after the episode was made still reaches the video). None: no photo, the
+    template keeps its drawing."""
+    named = video.sansale["episode"].get("photo")
+    if named is not None:
+        return db.get(AffiliateProduct, named)
+    return next((p for p in affiliate.products_of(db, video.id) if p.image_key), None)
+
+
 def copy_photo(db: DbSession, storage: DirectoryStorage, video: Video, public: Path, job_id: int) -> Path | None:
     """The product's large picture beside the template's own files, or None when the episode has no photo (it keeps
     its drawing) or has its own. A product that lost its picture fails the render with the way out, never a silent
     drawing."""
-    episode = video.sansale["episode"]
-    product_id = episode.get("photo")
-    if product_id is None or episode.get("photo_media") is not None:
+    product = photo_product(db, video)
+    if product is None or video.sansale["episode"].get("photo_media") is not None:
         return None
-    product = db.get(AffiliateProduct, product_id)
-    key = product_images.key_of(product.image_key, product_images.LARGE) if product and product.image_key else None
+    key = product_images.key_of(product.image_key, product_images.LARGE) if product.image_key else None
     if key is None or not storage.exists(key):
         raise SansaleRenderError(
             "Sản phẩm của tập chưa có ảnh trong kho", "Chọn ảnh khác cho sản phẩm hoặc bỏ ảnh thật"

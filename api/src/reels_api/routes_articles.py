@@ -27,6 +27,7 @@ from . import (
     fanpages,
     image_providers,
     product_content,
+    product_images,
     product_owners,
     remote_media,
     slot_comments,
@@ -319,16 +320,38 @@ def create_from_product(
     db.add(article)
     db.flush()
     db.add(ArticleAffiliateProduct(article_id=article.id, product_id=product.id))
+    # The app's own copy (an uploaded photo counts) comes before the link it may have been taken from.
+    stored = product_images.key_of(product.image_key, product_images.LARGE) if product.image_key else None
     article_id, photo = article.id, product.image_url
+    if stored is not None and not storage.exists(stored):
+        stored = None
     db.commit()
     warnings = []
     if not caption:
         warnings.append("Sheet chưa có Hook và lợi ích nên caption còn trống: viết caption rồi mới đăng được")
-    if not photo:
+    if stored is not None:
+        warnings.extend(_stored_photo(article_id, stored, bool(caption), me, db, storage))
+    elif not photo:
         warnings.append("Sản phẩm chưa có link ảnh: thêm ảnh vào bài")
     else:
         warnings.extend(_product_photo(article_id, photo, bool(caption), me, db, storage))
     return article_posts.payload(db, db.get(Article, article_id)) | {"warnings": warnings}
+
+
+def _stored_photo(
+    article_id: int, key: str, has_words: bool, me: Session, db: DbSession, storage: DirectoryStorage
+) -> list[str]:
+    """As `_product_photo`, from the product's picture kept on the app's own storage."""
+    _added(db, storage, article_id, storage.path(key).read_bytes(), "webp", "upload")
+    if not has_words:
+        return []
+    image = article_images.images_of(db, article_id)[-1]
+    try:
+        made = make_composite(article_id, CompositeBody(image_id=image.id), me, db, storage)
+        return [one["message"] for one in made["composite_result"]["warnings"]]
+    except ApiError as err:
+        db.rollback()
+        return [f"Chưa tạo được ảnh ghép: {err.message}"]
 
 
 def _product_photo(

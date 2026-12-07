@@ -2171,7 +2171,12 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             keep += ("created_by", "sub_id1", "sub_id2", "note", "hook", "benefits", "paused")
             keep += ("video_state", "photo_state", "specs")
             products = [
-                {**{key: row[key] for key in keep}, "mine": row["created_by_id"] == me.user_id}
+                {
+                    **{key: row[key] for key in keep},
+                    # The picture the app keeps (an uploaded one included), else the link it comes from.
+                    "image_url": row["image_large"],
+                    "mine": row["created_by_id"] == me.user_id,
+                }
                 for row in rows[offset : offset + limit]
             ]
             if buildpc_config_id is not None:

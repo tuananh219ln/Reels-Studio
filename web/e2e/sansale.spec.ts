@@ -54,12 +54,14 @@ test("a change is saved 600 ms after the last key and the warnings follow it", a
   await loginAsSeed(page);
   const id = await sansaleVideo(page);
   await page.goto(`/videos/${id}`);
-  // Nothing wrong with the data; the post has no title and no affiliate link yet.
+  // Nothing wrong with the data; the post has no title, no affiliate link and the product has no picture yet.
   const problems = page.getByTestId("sansale-problems");
-  await expect(problems.getByTestId("sansale-problem")).toHaveCount(2);
+  await expect(problems.getByTestId("sansale-problem")).toHaveCount(3);
   await page.locator("#sansale-post-title").fill("CPU 6 nhân giảm 550K");
   await expect(page.getByTestId("sansale-save-status")).toHaveText("Đã lưu");
-  await expect(problems.getByTestId("sansale-problem")).toHaveCount(1);
+  await expect(problems.getByTestId("sansale-problem")).toHaveCount(2);
+  // The page opens the first scene that has a warning (the product's picture); the hook is one click away.
+  await page.getByTestId("sansale-line-hook").click();
   // A hook line that is too long is named, and its link focuses the input.
   await page.locator("#sansale-hook-2").fill("MỘT DÒNG HOOK QUÁ DÀI NHÉ");
   await expect(page.getByText(/Dòng hook 2 dài 25 ký tự/)).toBeVisible();
