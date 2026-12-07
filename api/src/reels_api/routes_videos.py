@@ -223,6 +223,9 @@ class NewVideoBody(BaseModel):
     # "sansale-buildpc" from a part of a Cấu hình (`slot_id`): the episode is filled in from the part (sansale_buildpc), `episode`
     # is not needed; `look` (1…10) is the member's pick of a look, else one that differs from the episode before.
     look: int | None = None
+    # "sansale-buildpc" from a part without `look`: the look of the episode before (one look for the whole PC); true asks
+    # for one that differs from it.
+    different_look: bool = False
     # "sansale-buildpc" from a part: how the product is named in the video (required for a long name or one with "|").
     display_name: str | None = None
     # "sansale-review" from a product of the stock (`product_id`): the reference price typed in the dialog (sansale_review).
@@ -450,7 +453,10 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
         slot = buildpc_config.slot_for_episode(db, body.slot_id)
         body = body.model_copy(update={"knowledge_topic_id": slot.config.knowledge_topic_id})
         episode = sansale.check_episode(
-            sansale_buildpc.episode_for_slot(db, slot, body.look, body.display_name or slot.variant), body.kind
+            sansale_buildpc.episode_for_slot(
+                db, slot, body.look, body.display_name or slot.variant, body.different_look
+            ),
+            body.kind,
         )
     elif body.kind == "sansale-review" and body.product_id is not None:
         product = sansale_review.product_for_review(db, body.product_id)
