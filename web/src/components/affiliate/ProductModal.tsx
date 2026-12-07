@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from "react";
 import { api, errorMessage, type AffiliateOptions, type AffiliateProduct } from "@/lib/api";
 import FormDrawer from "@/components/FormDrawer";
 import ProductImageField from "./ProductImageField";
+import ProductSpecsField from "./ProductSpecsField";
 
 type Fields = Pick<
   AffiliateProduct,
@@ -89,6 +90,9 @@ export default function ProductModal({
       )}
       {target !== null && target !== "new" && (
         <ProductImageField key={target.id} product={target} onChanged={onImageChanged} />
+      )}
+      {target !== null && target !== "new" && (
+        <ProductSpecsField key={`specs-${target.id}`} product={target} onChanged={onImageChanged} />
       )}
       {/* A unique form name prefixes the field ids: bare ids such as "name" clash with the account form
           every page holds, and a label then points at the other form's box. */}
