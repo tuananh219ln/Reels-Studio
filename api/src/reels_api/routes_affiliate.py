@@ -349,6 +349,7 @@ def _payload(product: AffiliateProduct, video_count: int | None = None, content:
         "note": product.note,
         "hook": product.hook,
         "benefits": product.benefits,
+        "specs": product.specs,  # {} for anything that is no PC part
         "paused": affiliate.paused(product),
         "link_change_waiting": product_content.link_waiting(product),
         # What was made from it (product_content.STATES), and whether new content may be made now.

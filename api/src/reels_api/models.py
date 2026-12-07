@@ -27,6 +27,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
+from . import product_specs
+
 # A new video's "Dòng khảo sát" (pinned.py), when no script gave it a question of its own.
 DEFAULT_PINNED_SURVEY = "Bạn hay ăn cặp nào nhất? Bình luận số thứ tự nhé"
 
@@ -1831,6 +1833,8 @@ class AffiliateProduct(Base):
     short_name: Mapped[str | None] = mapped_column(String(60))
     category: Mapped[str | None] = mapped_column(String(60))
     tags: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    # A PC part's "Thông số linh kiện" (product_specs.py, migration 0162), {} for anything else.
+    specs: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     status: Mapped[str] = mapped_column(String(16), default="draft")  # draft | approved
     checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     checked_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
@@ -1848,6 +1852,14 @@ def _stamp_commission_figures(mapper, connection, product: AffiliateProduct) -> 
     attributes = inspect(product).attrs
     if any(attributes[name].history.has_changes() for name in ("price", "commission_rate", "xtra_rate")):
         product.commission_updated_at = datetime.now(UTC)
+
+
+@event.listens_for(AffiliateProduct, "before_insert")
+@event.listens_for(AffiliateProduct, "before_update")
+def _read_specs(mapper, connection, product: AffiliateProduct) -> None:
+    """A new or renamed product has its specs read from the name, whoever wrote it."""
+    if inspect(product).attrs.name.history.has_changes():
+        product.specs = product_specs.refreshed(product.specs, product.name)
 
 
 class SheetConnection(Base):
