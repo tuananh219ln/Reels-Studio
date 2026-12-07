@@ -105,3 +105,8 @@ Chọn Page, rồi *Tạo tự động từ kho* hoặc *Thêm bộ*. *Thiết l
 
 ## Doanh thu
 Chỉ tính đơn mang mã Page hoặc video trong link. Nhóm có nhiều Page dùng chung một link lưu sẵn thì đơn chỉ về Page được gắn mã.
+
+## Thông số linh kiện PC
+Với linh kiện máy tính, bấm **Sửa** một sản phẩm rồi mở **Thông số linh kiện PC**. App đọc sẵn từ tên sản phẩm loại món, socket, loại RAM, cỡ main, công suất nguồn…; không đọc được thì để trống. Mỗi trường ghi nguồn: **Tự đọc từ tên**, **Nhập tay** hoặc **Claude** (trợ lý ghi qua kết nối MCP, kèm link **Trang hãng**). Sửa trường nào lưu ngay trường đó và không bỏ duyệt sản phẩm. Muốn kèm nguồn, dán link vào **Link trang hãng** trước khi sửa. **Đọc lại từ tên** chỉ thay các trường đọc từ tên, giữ nguyên các trường nhập tay và của Claude.
+
+Màn **Cấu hình Build PC** dùng các thông số này để cảnh báo món không lắp được với nhau.

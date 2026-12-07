@@ -14,3 +14,10 @@ Compatibility warnings for the Build PC series need to know what a product is. S
 - `variants_ambiguous` looks for two models, watt figures or sizes, not for a "|" alone: shops use "|" between
   marketing words too.
 - No outside part database or API is called.
+
+## Writing them (step 3)
+
+- Any member writes a part's specs, not only whoever added the product: they are facts about the part, and change
+  neither the price, the link nor the approval.
+- A field an assistant writes is `mcp`; a measured figure (mm, W) is refused without `source_url`.
+- Clearing a field gives it back to the name.

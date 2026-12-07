@@ -95,3 +95,32 @@ def test_a_new_name_drops_what_the_old_one_said(an, db):  # noqa: F811
     product = add(an, db, name="RAM Kingston 32GB (2x16GB) DDR5")
     renamed = an.put(f"{URL}/{product['id']}", json=body(db, name="Vừng đen rang")).json()
     assert renamed["specs"] == {}
+
+
+def test_typed_fields_stay_when_the_name_is_read_again(an, db):  # noqa: F811
+    product = add(an, db, name="Mainboard MSI PRO H610M-E DDR4")
+    url = f"{URL}/{product['id']}/specs"
+    typed = an.patch(url, json={"fields": {"ram_type": "DDR5", "ram_slots": 2}, "source_url": "https://msi.com/h610"})
+    assert typed.status_code == 200, typed.text
+    again = an.post(f"{url}/read").json()
+    assert again["specs"]["ram_type"] == "DDR5" and again["specs"]["source"]["ram_type"] == "manual"
+    assert again["specs"]["source_url"]["ram_slots"] == "https://msi.com/h610"
+    assert again["status"] == product["status"]
+    # Cleared, the field is the name's again.
+    cleared = an.patch(url, json={"fields": {"ram_type": None}}).json()["specs"]
+    assert (cleared["ram_type"], cleared["source"]["ram_type"]) == ("DDR4", "name")
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"socket": "AM3"}, {"gpu_length_mm": "280"}, {"psu_watt": 5}, {"case_boards": []}, {"colour": "black"}],
+)
+def test_a_wrong_value_is_refused(an, db, fields):  # noqa: F811
+    product = add(an, db, name="Mainboard MSI PRO H610M-E DDR4")
+    refused = an.patch(f"{URL}/{product['id']}/specs", json={"fields": fields})
+    assert refused.status_code == 422 and refused.json()["code"] == "invalid_specs"
+
+
+def test_a_coolers_socket_is_a_list():
+    specs = product_specs.written({}, "Tản khí SE-214", {"socket": "AM5"}, "manual")
+    assert specs["socket"] == ["AM5"] and specs["part"] == "cooler"

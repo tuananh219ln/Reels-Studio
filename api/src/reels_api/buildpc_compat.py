@@ -8,6 +8,8 @@ configuration that has a product, whichever was chosen first, so each rule reads
 import re
 from dataclasses import dataclass
 
+from sqlalchemy import select
+
 from . import product_specs
 from .models import AffiliateProduct, BuildpcConfig, BuildpcSlot
 
@@ -110,6 +112,70 @@ def _bios(cpu: Item, main: Item, me: Item) -> dict | None:
     return None
 
 
+def _fits(
+    code: str, needs: Item, needs_key: str, case: Item, room_key: str, me: Item, what: str, spare: int = 0
+) -> dict:
+    """A part's size against what the case takes, in mm; a warning too when less than `spare` is left."""
+    other = case if me is needs else needs
+    size, room = needs.specs.get(needs_key), case.specs.get(room_key)
+    if size is None or room is None:
+        return _result(code, "unknown", f"Chưa đủ số đo để kiểm {what} với tập {other.position}.", other)
+    fits = f"{what} {size} mm{_at(needs, me)}, case nhận tối đa {room} mm{_at(case, me)}"
+    if size > room:
+        return _result(code, "warn", f"Không vừa case: {fits}.", other)
+    if room - size < spare:
+        return _result(code, "warn", f"Chỉ dư {room - size} mm: {fits}.", other)
+    return _result(code, "ok", f"Vừa case: {fits}.", other)
+
+
+def _board_case(main: Item, case: Item, me: Item) -> dict:
+    other = case if me is main else main
+    size, takes = main.specs.get("board_size"), case.specs.get("case_boards")
+    if not size or not takes:
+        return _result("board_case", "unknown", f"Chưa đủ thông số để kiểm cỡ main với tập {other.position}.", other)
+    if size not in takes:
+        text = f"Main {size}{_at(main, me)} không lắp được case{_at(case, me)} (nhận {', '.join(takes)})."
+        return _result("board_case", "warn", text, other)
+    return _result("board_case", "ok", f"Case nhận main {size} (tập {other.position}).", other)
+
+
+def _is_water(cooler: Item) -> bool:
+    if cooler.specs.get("radiator_mm"):
+        return True
+    return not cooler.specs.get("cooler_height_mm") and bool(re.search(r"tản nước|\baio\b", cooler.name, re.I))
+
+
+def _psu(psu: Item, vga: Item, cpu: Item | None, me: Item) -> dict:
+    """The maker's recommended supply for the card, and, where both draws are typed in, processor + card + 150 W. The
+    card's draw is never estimated."""
+    other = vga if me is psu else psu
+    needed = [vga.specs.get("recommended_psu_w")]
+    if cpu and cpu.specs.get("tdp_w") and vga.specs.get("tdp_w"):
+        needed.append(cpu.specs["tdp_w"] + vga.specs["tdp_w"] + 150)
+    needed = [watts for watts in needed if watts]
+    watts = psu.specs.get("psu_watt")
+    if not watts or not needed:
+        return _result("psu_watt", "unknown", f"Chưa đủ số W để kiểm nguồn với tập {other.position}.", other)
+    if watts < max(needed):
+        text = f"Nguồn {watts} W{_at(psu, me)} yếu hơn mức cần {max(needed)} W cho bộ này."
+        return _result("psu_watt", "warn", text, other)
+    return _result("psu_watt", "ok", f"Nguồn {watts} W đủ mức cần {max(needed)} W (tập {other.position}).", other)
+
+
+def _ram_slots(ram: Item, main: Item, me: Item) -> dict | None:
+    """Every board has two slots, so a kit of two is no question when the board's count is not known."""
+    sticks, slots = ram.specs.get("ram_sticks"), main.specs.get("ram_slots")
+    other = main if me is ram else ram
+    if not sticks or (not slots and sticks <= 2):
+        return None
+    if not slots:
+        return _result("ram_slots", "unknown", f"Chưa biết số khe RAM của main tập {main.position}.", other)
+    if sticks > slots:
+        text = f"Kit {sticks} thanh{_at(ram, me)} nhiều hơn {slots} khe của main{_at(main, me)}."
+        return _result("ram_slots", "warn", text, other)
+    return _result("ram_slots", "ok", f"Đủ khe cho {sticks} thanh (tập {other.position}).", other)
+
+
 def _money(value: int) -> str:
     return f"{value:,}đ".replace(",", ".")
 
@@ -130,7 +196,9 @@ def status_of(rules: list[dict]) -> str:
 def check(me: Item, others: list[Item]) -> dict:
     """`me` against the other chosen parts: {status, rules}."""
     parts = {one.part: one for one in [*others, me]}
-    main, cpu, ram, cooler = (parts.get(key) for key in ("main", "cpu", "ram", "cooler"))
+    main, cpu, ram, cooler, case, vga, psu = (
+        parts.get(key) for key in ("main", "cpu", "ram", "cooler", "case", "vga", "psu")
+    )
     rules = []
     if cpu and main and me in (cpu, main):
         rules.append(_socket(cpu, main, me))
@@ -138,9 +206,22 @@ def check(me: Item, others: list[Item]) -> dict:
             rules.append(bios)
     if ram and main and me in (ram, main):
         rules.append(_ram_type(ram, main, me))
+        if slots := _ram_slots(ram, main, me):
+            rules.append(slots)
     held = cpu or main
     if cooler and held and me in (cooler, held):
         rules.append(_cooler_socket(cooler, held, me))
+    if main and case and me in (main, case):
+        rules.append(_board_case(main, case, me))
+    if vga and case and me in (vga, case):
+        rules.append(_fits("gpu_length", vga, "gpu_length_mm", case, "case_gpu_max_mm", me, "VGA dài", spare=10))
+    if cooler and case and me in (cooler, case):
+        if _is_water(cooler):
+            rules.append(_fits("radiator", cooler, "radiator_mm", case, "case_radiator_max_mm", me, "radiator"))
+        else:
+            rules.append(_fits("cooler_height", cooler, "cooler_height_mm", case, "case_cooler_max_mm", me, "tản cao"))
+    if psu and vga and me in (psu, vga, cpu):
+        rules.append(_psu(psu, vga, cpu, me))
     if me.specs.get("variants_ambiguous"):
         chosen = f"đúng phân loại {me.variant}" if me.variant else "đúng phân loại sẽ chọn"
         rules.append(_result("variant", "warn", f"Link có nhiều phân loại: kiểm tra giá {chosen} trên Shopee."))
@@ -159,6 +240,16 @@ def for_product(
     """What choosing `product` for `slot` would give."""
     others = [one for one in chosen(config) if one.position != slot.position]
     return check(item(slot, product, variant), others)
+
+
+def warnings_for_video(db, video_id: int) -> list[dict]:
+    """What the episode of this video says that does not go with the other parts: the pair rules' warnings only (price
+    and variants are the configuration page's business)."""
+    slot = db.scalars(select(BuildpcSlot).where(BuildpcSlot.video_id == video_id)).first()
+    if slot is None or slot.product is None:
+        return []
+    result = for_product(slot.config, slot, slot.product, slot.variant)
+    return [rule for rule in result["rules"] if rule["status"] == "warn" and rule["with_position"] is not None]
 
 
 def whole(config: BuildpcConfig) -> list[dict]:
