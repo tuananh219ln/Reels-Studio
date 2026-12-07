@@ -4,6 +4,7 @@ import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from
 import { App, Button, Flex, Input, Typography } from "antd";
 import { useState } from "react";
 import SansalePhotoRow, { suggestedQuery } from "@/components/video/SansalePhotoRow";
+import SansalePoint from "@/components/video/SansalePoint";
 import {
   errorMessage,
   postForm,
@@ -165,6 +166,13 @@ export default function SansaleReviewFeatures({
             onRemove={() => editFeature(index, { photo_media: null, point: null })}
             onQuery={(photo_query) => editFeature(index, { photo_query })}
           />
+          {photoOf(feature.photo_media) && (
+            <SansalePoint
+              url={photoOf(feature.photo_media)!.url}
+              point={feature.point}
+              onChange={(point) => editFeature(index, { point })}
+            />
+          )}
         </Flex>
       ))}
       {features.length < MAX_FEATURES && (
