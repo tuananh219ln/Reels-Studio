@@ -43,6 +43,7 @@ TRANSITIONS = ("glitch", "stripes", "iris", "blinds")
 FEATURE_STYLES = ("zoom", "callout", "split")
 FEATURE_ICONS = ("wifi", "ram", "vrm", "m2", "pcie", "fan", "size", "power", "none")
 FEATURES_MAX = 3
+SHOP_MAX = 60  # characters of the shop's name
 REVIEW_MIN_SECONDS, REVIEW_MAX_SECONDS = 25, 50  # a review shorter or longer than this only warns
 FEATURE_LABEL_MAX = 16
 FEATURE_SUB_WORDS = 4
@@ -68,6 +69,11 @@ SLOTS = ("MAINBOARD", "CPU", "GPU", "RAM", "SSD", "PSU", "COOLER", "CASE")
 HOOK_LINE_MAX = 14  # characters of a hook line in the template's wide font
 SPEC_MAX = 26  # characters of a spec, a pro or a con
 PRICE_MAX_AGE = timedelta(hours=24)  # a price older than this is shown as "cần kiểm tra"
+
+
+def clean_shop(value: object) -> str:
+    """The shop's name on one line, or "" when there is none."""
+    return " ".join(str(value or "").split())[:SHOP_MAX]
 
 
 def invalid(message: str) -> ApiError:
@@ -183,6 +189,8 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
         episode["voice"] = voice
     if episode["dealPrice"] >= episode["oldPrice"] and not draft:
         raise invalid("Giá deal phải thấp hơn giá tham khảo")
+    if shop := clean_shop(raw.get("shop")):  # only words use it (sansale_shop.py): the render never reads it
+        episode["shop"] = shop
     photo = raw.get("photo")  # a stock product's id (AffiliateProduct): its picture replaces the drawing in the video
     if isinstance(photo, int) and not isinstance(photo, bool) and photo > 0:
         episode["photo"] = photo

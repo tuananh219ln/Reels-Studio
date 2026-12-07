@@ -294,3 +294,36 @@ def test_a_video_that_has_its_own_picture_is_not_told_the_product_has_none(an, d
     video.sansale = {**video.sansale, "episode": {**video.sansale["episode"], "photo_media": "m1"}}
     db.commit()
     assert "no_photo" not in problems(an.get(f"/api/videos/{video.id}"))
+
+
+def test_a_review_says_the_shop_of_its_product_and_follows_a_new_one(an, db):
+    me = db.scalars(select(User)).first()
+    row = product(db, me, name="Bàn phím cơ Aula AU75", price=1_310_000, shop_name="Flash Titan")
+    body = {"topic": "", "kind": "sansale-review", "product_id": row.id, "reference_price": 1_399_000}
+    made = an.post("/api/videos", json=body)
+    assert made.status_code == 201, made.text
+    data = made.json()["sansale"]["episode"]
+    assert data["shop"] == "Flash Titan"
+    assert data["captions"][3] == "Giá này săn ở shop Flash Titan, link ở bình luận ghim!"
+    assert "một củ ba mốt ở shop Flash Titan" in data["voice"]["lines"]["outro"]
+    assert data["voice"]["on"] is False and "Shopee" not in str(data["captions"]) + str(data["voice"])
+    # A new shop typed on the page makes the closing words again; words the member wrote are left alone.
+    again = patch(an, made.json()["id"], episode={"shop": "Hoàng Hà"})
+    assert again.status_code == 200, again.text
+    data = again.json()["sansale"]["episode"]
+    assert data["shop"] == "Hoàng Hà" and "ở shop Hoàng Hà" in data["voice"]["lines"]["outro"]
+    typed = patch(an, made.json()["id"], episode={"captions": [*data["captions"][:3], "Câu của tôi"]})
+    kept = patch(an, made.json()["id"], episode={"shop": "Khác"}).json()["sansale"]["episode"]
+    assert typed.status_code == 200 and kept["captions"][3] == "Câu của tôi"
+    cleared = patch(an, made.json()["id"], episode={"shop": ""}).json()["sansale"]["episode"]
+    assert "shop" not in cleared
+
+
+def test_a_review_of_a_product_without_a_shop_keeps_the_plain_closing(an, db):
+    me = db.scalars(select(User)).first()
+    row = product(db, me, name="Chuột", price=500_000, shop_name="")
+    made = an.post(
+        "/api/videos", json={"topic": "", "kind": "sansale-review", "product_id": row.id, "reference_price": 900_000}
+    )
+    data = made.json()["sansale"]["episode"]
+    assert "shop" not in data and "voice" not in data and data["captions"][3] == "Link mua ở bình luận ghim nhé!"

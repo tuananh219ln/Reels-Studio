@@ -806,6 +806,19 @@ export default function SansaleReview({
                   </Field>
                 ))}
               </Flex>
+              <Field
+                id="sansale-shop"
+                label="Shop"
+                note="tên shop nói trong lời đọc cảnh Kết (không nói tên sàn); để trống thì bỏ phần này"
+              >
+                <Input
+                  id="sansale-shop"
+                  value={episode.shop ?? ""}
+                  maxLength={60}
+                  onChange={(event) => edit({ shop: event.target.value })}
+                  style={TOUCH}
+                />
+              </Field>
               <SansaleReviewProductPhoto video={video} episode={episode} edit={edit} flush={flush} />
             </Flex>
 

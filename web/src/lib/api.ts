@@ -726,6 +726,8 @@ export type SansaleFeature = {
 export type SansaleFit = { tags: string[]; note: string; caption: string };
 
 export type SansaleEpisode = {
+  /** The shop the video says it was hunted at (a Review): from the product, editable; only words use it. */
+  shop?: string;
   point?: SansalePoint | null;
   tap?: number;
   theme: string;
