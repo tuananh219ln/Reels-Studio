@@ -1919,7 +1919,8 @@ def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
     and whether the data changed since the last render; None for a video made of scenes."""
     if video.kind not in sansale.SANSALE_KINDS or not video.sansale:
         return None
-    from . import sansale_photos, sansale_voice  # they read this module for new_key, so are imported here
+    # They read this module for new_key, so are imported here.
+    from . import sansale_issues, sansale_photos, sansale_voice
 
     episode = video.sansale["episode"]
     rendered = video.sansale.get("rendered")
@@ -1927,7 +1928,7 @@ def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
     sound = sansale_voice.sound_state(video)
     voice = sansale_voice.page_state(video, episode)
     reading = voice["on"]
-    return {
+    state = {
         "episode": episode,
         "photos": {
             media_id: sansale_photos.public(video.id, media_id, item)
@@ -1953,6 +1954,9 @@ def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
             },
         ),
     }
+    state["scenes"] = sansale_issues.scenes(video, episode)
+    state["issues"] = sansale_issues.issues(video, episode, state["problems"])
+    return state
 
 
 def video_payload(db: DbSession, video: Video) -> dict:
