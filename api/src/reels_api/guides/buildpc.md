@@ -18,6 +18,10 @@ Dưới bốn ô tổng quan (**Ngân sách**, **Đã chi**, **Tiết kiệm so 
 
    Mỗi dòng trong danh sách có một dấu: **✓** hợp với các món đã chọn và trong ngân sách của món, **?** chưa đủ thông số để kiểm, **⚠** có cảnh báo. Món ✓ xếp trước, rồi ?, rồi ⚠; cùng dấu thì giá gần ngân sách dự kiến đứng trước. Chọn xong, kết quả từng mục hiện ngay dưới ô: socket CPU và main, loại RAM (DDR4/DDR5), socket tản hỗ trợ, nhắc cập nhật BIOS, vượt ngân sách. Thông số được đọc từ **tên sản phẩm**, nên có thể thiếu hoặc sai: app chỉ cảnh báo, không chặn.
 
+   Có số đo thì app kiểm thêm: cỡ main với case, VGA dài bao nhiêu so với case (dư dưới 10 mm cũng cảnh báo), tản khí cao hay radiator của tản nước, công suất nguồn, số khe RAM. Số đo không có trong tên sản phẩm: nhập ở **Affiliate → Sửa → Thông số linh kiện PC**, hoặc nhờ Claude tra trang hãng.
+
+   Trong danh sách **Cả bộ 8 món**, mỗi món đã săn có huy hiệu **✓ Hợp**, **⚠ Cảnh báo** hoặc **? Chưa đủ thông số**, tính lại khi thêm món; bấm để xem từng mục. Trang video của tập cũng nhắc trong **Cần xem lại** khi món của tập không lắp được với món khác.
+
    Link bán nhiều phân loại (ví dụ nhiều đời CPU, nguồn 650W và 750W) hiện thêm ô **Phân loại (bắt buộc)**: ghi đúng loại bạn chọn. App kiểm theo phân loại đó, dùng nó làm tên hiển thị trong video (sửa được), và nhắc bạn kiểm giá đúng phân loại trên Shopee vì giá trong kho có thể là của loại khác.
 2. **Giá deal (tự điền)** lấy từ kho, không sửa ở đây.
 3. **Giá tham khảo sàn khác**: nhập tay, vì kho chỉ có một giá. Phải cao hơn giá deal.
