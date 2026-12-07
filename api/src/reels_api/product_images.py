@@ -15,10 +15,10 @@ from pathlib import Path
 from PIL import Image, ImageOps
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session as DbSession
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import object_session, sessionmaker
 
 from . import remote_media
-from .models import AffiliateProduct
+from .models import AffiliateProduct, Video, VideoAffiliateProduct
 from .sessions import now
 from .storage import DirectoryStorage, get_storage
 from .uploads import UploadRejected, image_extension
@@ -81,7 +81,26 @@ def save(storage: DirectoryStorage, product: AffiliateProduct, data: bytes) -> s
         storage.save_bytes(key_of(image_key, size), content)
     old, product.image_key = product.image_key, image_key
     product.image_from, product.image_error, product.image_updated_at = product.image_url, None, now()
+    if db := object_session(product):
+        _show_in_videos(db, product)
     return old
+
+
+def _show_in_videos(db: DbSession, product: AffiliateProduct) -> None:
+    """A Săn Sale video made while the product had no picture names none (`photo`): it takes this one, as it would
+    have had the picture been there then. A video that already names a picture or has its own keeps it."""
+    from .sansale import SANSALE_KINDS
+
+    videos = db.scalars(
+        select(Video)
+        .join(VideoAffiliateProduct, VideoAffiliateProduct.video_id == Video.id)
+        .where(VideoAffiliateProduct.product_id == product.id, Video.kind.in_(SANSALE_KINDS))
+    )
+    for video in videos:
+        episode = (video.sansale or {}).get("episode")
+        if episode is None or episode.get("photo") is not None or episode.get("photo_media") is not None:
+            continue
+        video.sansale = {**video.sansale, "episode": {**episode, "photo": product.id}}
 
 
 def change_link(product: AffiliateProduct, url: str | None) -> str | None:

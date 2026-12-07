@@ -577,6 +577,7 @@ def problems(
     has_affiliate: bool,
     sound: dict | None = None,
     voice: dict | None = None,
+    has_photo: bool = True,
 ) -> list[dict]:
     """What is not right yet, one dict per item: `id` (a stable name), `field` (the id of the input to fix, so the page
     can focus it) and `message` (what is wrong, in words). The page shows the box only when this is not empty."""
@@ -639,6 +640,8 @@ def problems(
             )
     if not post_title.strip():
         add("no_title", "sansale-post-title", "Chưa có tiêu đề khi đăng.")
+    if not has_photo:
+        add("no_photo", "sansale-photo", "Sản phẩm chưa có ảnh: thêm ảnh cho sản phẩm hoặc dán ảnh vào cảnh Sản phẩm.")
     if not has_affiliate:
         add("no_affiliate", "sansale-affiliate", "Chưa gắn link affiliate.")
     return found

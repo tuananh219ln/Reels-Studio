@@ -1,8 +1,11 @@
 """A "Săn Sale" video (docs/decisions/2026-12-05-sansale-video-kind.md): made from an episode alone, with no scenes, no
 script and no job; edited a part at a time; and told when its data changed after the last render."""
 
+import io
+
 import pytest
 from conftest import first_topic, login, make_user
+from PIL import Image
 from sqlalchemy import func, select
 from test_affiliate_accounts import product
 from test_sansale import BUILD, REVIEW
@@ -262,3 +265,32 @@ def test_the_status_of_a_sansale_video_follows_its_own_fingerprint_not_the_scene
     assert body["mp4_outdated"] is False and body["sansale"]["outdated"] is False
     saved = patch(an, video_id, episode={"theme": "aurora"}).json()
     assert saved["mp4_outdated"] is True and saved["sansale"]["outdated"] is True
+
+
+def test_a_picture_uploaded_after_the_review_was_made_reaches_the_video(an, db, storage):
+    me = db.scalars(select(User)).first()
+    row = product(db, me, name="Bàn phím cơ Aula AU75", price=1_119_000)
+    body = {"topic": "", "kind": "sansale-review", "product_id": row.id, "reference_price": 1_399_000}
+    made = an.post("/api/videos", json=body)
+    assert made.status_code == 201, made.text
+    assert made.json()["sansale"]["episode"].get("photo") is None
+    assert "no_photo" in problems(made)  # the box says the product has no picture yet
+    out = io.BytesIO()
+    Image.new("RGB", (600, 300), "red").save(out, "JPEG")
+    sent = an.post(f"/api/affiliate-products/{row.id}/image", files={"file": ("a.jpg", out.getvalue(), "image/jpeg")})
+    assert sent.status_code == 200, sent.text
+    after = an.get(f"/api/videos/{made.json()['id']}")
+    assert after.json()["sansale"]["episode"]["photo"] == row.id
+    assert "no_photo" not in problems(after)
+
+
+def test_a_video_that_has_its_own_picture_is_not_told_the_product_has_none(an, db):
+    me = db.scalars(select(User)).first()
+    row = product(db, me, name="Chuột", price=500_000)
+    made = an.post(
+        "/api/videos", json={"topic": "", "kind": "sansale-review", "product_id": row.id, "reference_price": 900_000}
+    )
+    video = db.get(Video, made.json()["id"])
+    video.sansale = {**video.sansale, "episode": {**video.sansale["episode"], "photo_media": "m1"}}
+    db.commit()
+    assert "no_photo" not in problems(an.get(f"/api/videos/{video.id}"))

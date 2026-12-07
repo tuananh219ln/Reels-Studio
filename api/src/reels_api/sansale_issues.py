@@ -12,6 +12,7 @@ _SCENE_OF = {
     "price_order": "price",
     "hook_long": "hook",
     "spec_long": "product",
+    "no_photo": "product",
     "outdated": HEADER,
 }
 
