@@ -60,6 +60,8 @@ test("a change is saved 600 ms after the last key and the warnings follow it", a
   await page.locator("#sansale-post-title").fill("CPU 6 nhân giảm 550K");
   await expect(page.getByTestId("sansale-save-status")).toHaveText("Đã lưu");
   await expect(problems.getByTestId("sansale-problem")).toHaveCount(2);
+  // The page opens the first scene that has a warning (the product's picture); the hook is one click away.
+  await page.getByTestId("sansale-line-hook").click();
   // A hook line that is too long is named, and its link focuses the input.
   await page.locator("#sansale-hook-2").fill("MỘT DÒNG HOOK QUÁ DÀI NHÉ");
   await expect(page.getByText(/Dòng hook 2 dài 25 ký tự/)).toBeVisible();
