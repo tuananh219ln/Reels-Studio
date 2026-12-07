@@ -707,7 +707,10 @@ export type SansalePhoto = {
   warnings: string[];
 };
 
+/** Where a scene's pointer line ends: fractions of its picture. */
+export type SansalePoint = { x: number; y: number };
 export type SansaleFeature = {
+  point?: SansalePoint | null;
   /** Stays with the feature when it is moved, with its voice and picture. */
   id?: string;
   /** Its own picture (a key of `SansaleState.photos`); without one the scene of an "own_photo" episode is words only. */
@@ -723,6 +726,7 @@ export type SansaleFeature = {
 export type SansaleFit = { tags: string[]; note: string; caption: string };
 
 export type SansaleEpisode = {
+  point?: SansalePoint | null;
   tap?: number;
   theme: string;
   /** `features`: how the Tính năng scenes move (zoom, callout, split); absent means zoom. */

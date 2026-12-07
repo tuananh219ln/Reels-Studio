@@ -6,6 +6,7 @@ import {FONT, HF, hk} from './font';
 import {Theme, rgba} from './themes';
 import type {Episode as Ep, Feature, FeatureIcon} from './episodes';
 import {Art, bare, SOFT_SHADOW} from './Art';
+import {PointerLine, onPicture} from './Pointer';
 
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 const vnd = (n: number) => n.toLocaleString('vi-VN').replace(/,/g, '.') + 'đ';
@@ -126,6 +127,10 @@ export const OwnFeatureScene: React.FC<{feat: Feature; t: Theme; frames: number;
   const zooms = index % 3 === 2;
   const x = zooms ? 0 : (index % 3 === 0 ? 1 - 2 * p : 2 * p - 1) * room;
   const scale = enter * (zooms ? 1 + (ZOOM - 1) * p : 1);
+  // Điểm chỉ đi theo ảnh khi lia/zoom. Tâm ảnh trên màn: khung bắt đầu sau viền 5 px (PNG trong suốt thì không viền).
+  const edge = feat.transparent ? 0 : 5;
+  const spot = feat.point && feat.aspect ? onPicture(feat.point, feat.aspect, W / ZOOM, H / ZOOM) : null;
+  const drawn = interpolate(f, [OWN_LABEL_AT + 6, OWN_LABEL_AT + 20], [0, 1], clamp);
   return (
     <AbsoluteFill style={{opacity: out}}>
       <div style={bare(feat.transparent, {position: 'absolute', left: (1080 - W) / 2, top, width: W, height: H, borderRadius: 36, overflow: 'hidden', border: `5px solid ${rgba(t.primary, 0.9)}`, boxShadow: `0 0 50px ${rgba(t.primary, 0.45)}`, background: '#0c0d10'})}>
@@ -138,6 +143,7 @@ export const OwnFeatureScene: React.FC<{feat: Feature; t: Theme; frames: number;
         {label}
         {sub}
       </div>
+      {spot && <PointerLine path={[{x: (1080 - W) / 2 + edge + W / 2 + x + scale * spot.x, y: top + edge + H / 2 + scale * spot.y}, {x: 540, y: top + H + 55}]} progress={drawn} color={t.secondary} />}
     </AbsoluteFill>
   );
 };
@@ -150,18 +156,19 @@ export const FitScene: React.FC<{ep: Ep; t: Theme; frames: number}> = ({ep, t, f
   const k = spring({frame: f, fps, config: {damping: 14}});
   const out = interpolate(f, [frames - 4, frames], [1, 0], clamp);
   const lastChip = 14 + 8 * (fit.tags.length - 1);
+  const tight = fit.tags.length > 2; // 3 chip cỡ thường dài tới y 1380, đè dòng DEAL (1240): thu chip lại
   return (
     <AbsoluteFill style={{opacity: out}}>
       <div style={bare(ep.photoTransparent, {position: 'absolute', left: 540 - 243, top: 250, width: 486, height: 486, borderRadius: 30, overflow: 'hidden', border: `5px solid ${rgba(t.primary, 0.9)}`, boxShadow: `0 0 40px ${rgba(t.primary, 0.4)}`, transform: `scale(${interpolate(k, [0, 1], [0.8, 1])})`})}>
         <Art kind={ep.art} slot={ep.slot} photo={ep.photo} transparent={ep.photoTransparent} accent={t.primary} size={486} />
       </div>
       <div style={{position: 'absolute', left: 60, right: 60, top: 800, textAlign: 'center', fontFamily: FONT, fontWeight: 800, fontSize: 40, letterSpacing: 8, color: rgba('#ffffff', 0.7)}}>HỢP VỚI</div>
-      <div style={{position: 'absolute', left: 60, right: 60, top: 880, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 22}}>
+      <div style={{position: 'absolute', left: 60, right: 60, top: 880, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: tight ? 14 : 22}}>
         {fit.tags.map((tag, i) => {
           const s = spring({frame: f - 14 - i * 8, fps, config: {damping: 13}});
           const c = i % 2 ? t.secondary : t.primary;
           return (
-            <div key={tag} style={{opacity: f < 14 + i * 8 ? 0 : 1, transform: `translateX(${(1 - s) * 420}px)`, padding: '18px 44px', borderRadius: 999, border: `4px solid ${c}`, background: rgba(c, 0.16), fontFamily: HF, fontWeight: 900, fontSize: hk(64), color: '#fff'}}>{tag}</div>
+            <div key={tag} style={{opacity: f < 14 + i * 8 ? 0 : 1, transform: `translateX(${(1 - s) * 420}px)`, padding: tight ? '4px 40px' : '18px 44px', lineHeight: tight ? 1.25 : undefined, borderRadius: 999, border: `4px solid ${c}`, background: rgba(c, 0.16), fontFamily: HF, fontWeight: 900, fontSize: hk(tight ? 54 : 64), color: '#fff'}}>{tag}</div>
           );
         })}
       </div>

@@ -9,6 +9,7 @@ import type {Episode as Ep} from './episodes';
 import {extraScenes, layout} from './episodes';
 import {FeatureScene, FitScene, OwnFeatureScene, OWN_LABEL_AT} from './Features';
 import {Art, bare} from './Art';
+import {PointerLine, onPicture} from './Pointer';
 import {Star, Tick, Caret} from './Glyphs';
 import {Rays, Sparks, Flare, StripeWipe, IrisWipe, chroma} from './Fx';
 import {ReviewVerdict, OutroCta} from './Review';
@@ -211,20 +212,34 @@ const ProductTilt: React.FC<{ep: Ep}> = ({ep}) => {
   const floatY = Math.sin(f / 14) * 12;
   const sweep = interpolate(f % 60, [0, 40], [-500, 1300], clamp);
   const line = interpolate(f, [50, 68], [0, 1], clamp);
+  const turn = interpolate(f, [0, 105], [-22, 14]);
+  const tilt = 8 + Math.sin(f / 20) * 3;
+  // Có `point` thì đường chỉ trỏ đúng chỗ đó, kể cả khi khung ảnh đang xoay: cùng phép rotateY·rotateX và phối cảnh 1600 như CSS bên dưới.
+  let aim: {x: number; y: number} | null = null;
+  if (ep.point && ep.photoAspect) {
+    const at = onPicture(ep.point, ep.photoAspect, 740, 740);
+    const a = (turn * Math.PI) / 180, b = (tilt * Math.PI) / 180;
+    const y = at.y * Math.cos(b), z0 = at.y * Math.sin(b);
+    const x = at.x * Math.cos(a) + z0 * Math.sin(a), z = -at.x * Math.sin(a) + z0 * Math.cos(a);
+    const k = 1600 / (1600 - z);
+    aim = {x: 540 + x * k, y: 750 + interpolate(enter, [0, 1], [900, 0]) + floatY + y * k};
+  }
   return (
     <AbsoluteFill>
       {useFx().rays && <Rays cx={540} cy={750} color={t.primary} color2={t.secondary} />}
       <Ring y={1050 + floatY * 0.3} />
       <div style={{position: 'absolute', left: 170, top: 380 + interpolate(enter, [0, 1], [900, 0]) + floatY, width: 740, height: 740, perspective: 1600}}>
-        <div style={bare(ep.photoTransparent, {width: '100%', height: '100%', transform: `rotateY(${interpolate(f, [0, 105], [-22, 14])}deg) rotateX(${8 + Math.sin(f / 20) * 3}deg)`, position: 'relative', overflow: 'hidden', borderRadius: 14, boxShadow: `0 40px 80px rgba(0,0,0,0.8), 0 0 60px ${rgba(t.primary, 0.5)}`})}>
+        <div style={bare(ep.photoTransparent, {width: '100%', height: '100%', transform: `rotateY(${turn}deg) rotateX(${tilt}deg)`, position: 'relative', overflow: 'hidden', borderRadius: 14, boxShadow: `0 40px 80px rgba(0,0,0,0.8), 0 0 60px ${rgba(t.primary, 0.5)}`})}>
           <Art kind={ep.art} slot={ep.slot} photo={ep.photo} transparent={ep.photoTransparent} accent={t.primary} size={740} />
           {!ep.photoTransparent && <div style={{position: 'absolute', top: -200, left: sweep, width: 180, height: 1200, transform: 'rotate(20deg)', background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent)', mixBlendMode: 'overlay'}} />}
         </div>
       </div>
-      <svg width={1080} height={1920} style={{position: 'absolute', top: 0, left: 0}}>
-        <circle cx={540} cy={720 + floatY} r={14 * line} fill={t.secondary} style={{filter: `drop-shadow(0 0 10px ${t.secondary})`}} />
-        <polyline points={`540,${720 + floatY} 330,345 110,345`} fill="none" stroke="#fff" strokeWidth={3} strokeDasharray={700} strokeDashoffset={700 * (1 - line)} />
-      </svg>
+      {aim ? <PointerLine path={[aim, {x: 330, y: 345}, {x: 110, y: 345}]} progress={line} color={t.secondary} /> : (
+        <svg width={1080} height={1920} style={{position: 'absolute', top: 0, left: 0}}>
+          <circle cx={540} cy={720 + floatY} r={14 * line} fill={t.secondary} style={{filter: `drop-shadow(0 0 10px ${t.secondary})`}} />
+          <polyline points={`540,${720 + floatY} 330,345 110,345`} fill="none" stroke="#fff" strokeWidth={3} strokeDasharray={700} strokeDashoffset={700 * (1 - line)} />
+        </svg>
+      )}
       <div style={{position: 'absolute', left: 120, top: 220, opacity: line, borderLeft: `6px solid ${t.secondary}`, paddingLeft: 18}}>
         <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(52), color: '#fff'}}>{ep.callout.label}</div>
         <div style={{fontFamily: FONT, fontWeight: 600, fontSize: 28, color: 'rgba(255,255,255,0.6)', letterSpacing: 4}}>{ep.callout.sub}</div>

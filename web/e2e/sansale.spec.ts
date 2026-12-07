@@ -223,10 +223,14 @@ test("a scene's picture: the suggested Google search, a file from the computer, 
     buffer: Buffer.from(data, "base64"),
   });
   await expect(row.getByTestId("sansale-photo-state")).toContainText("900×900");
+  // The pointer: a click on the picture puts the dot there, and it is kept.
+  await page.getByRole("button", { name: "Đặt điểm chỉ trên ảnh" }).click();
+  await expect(page.getByTestId("sansale-point-dot")).toBeVisible();
   await expect(page.getByTestId("sansale-save-status")).toContainText("Đã lưu");
   await page.reload();
   await page.getByRole("button", { name: "Mở Tính năng 1" }).click();
   await expect(row.getByTestId("sansale-photo-state")).toContainText("900×900");
+  await expect(page.getByTestId("sansale-point-dot")).toBeVisible();
   await row.getByRole("button", { name: "Xoá ảnh" }).click();
   await expect(row.getByTestId("sansale-photo-state")).toContainText("cảnh chỉ chữ");
 });

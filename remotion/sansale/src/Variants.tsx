@@ -5,6 +5,7 @@ import {FONT, HF, hk} from './font';
 import {Theme, rgba} from './themes';
 import type {Episode as Ep} from './episodes';
 import {Art, bare} from './Art';
+import {PointerLine, onPicture} from './Pointer';
 import {Rays, Sparks} from './Fx';
 import {Caret} from './Glyphs';
 
@@ -141,6 +142,7 @@ export const ProductBlueprint: React.FC<P> = ({ep, t, fx}) => {
   const dimH = interpolate(f, [56, 70], [0, 1], {...clamp, easing: Easing.out(Easing.cubic)});
   const lab = interpolate(f, [62, 72], [0, 1], clamp);
   const gridO = interpolate(f, [0, 10, 50, 70], [0, 0.6, 0.6, 0.18], clamp);
+  const spot = ep.point && ep.photoAspect ? onPicture(ep.point, ep.photoAspect, S, S) : null;
   return (
     <AbsoluteFill>
       {fx.rays && <Rays cx={540} cy={750} color={t.primary} color2={t.secondary} />}
@@ -158,6 +160,7 @@ export const ProductBlueprint: React.FC<P> = ({ep, t, fx}) => {
       {/* đo dọc */}
       <div style={{position: 'absolute', left: L + S + 40, top: T0, width: 3, height: S * dimH, background: t.primary}} />
       <div style={{position: 'absolute', left: L + S + 60, top: T0 + S / 2, transform: 'rotate(90deg)', transformOrigin: '0 0', fontFamily: FONT, fontWeight: 800, fontSize: 30, letterSpacing: 6, color: t.primary, opacity: lab, whiteSpace: 'nowrap'}}>{ep.dims?.[1] ?? ''}</div>
+      {spot && <PointerLine path={[{x: L + S / 2 + spot.x, y: T0 + S / 2 + spot.y}, {x: 330, y: 345}, {x: 110, y: 345}]} progress={interpolate(f, [50, 68], [0, 1], clamp)} color={t.secondary} />}
       {/* nhãn */}
       <div style={{position: 'absolute', left: 120, top: 220, opacity: interpolate(f, [50, 62], [0, 1], clamp), transform: `translateX(${interpolate(f, [50, 62], [-60, 0], clamp)}px)`, borderLeft: `6px solid ${t.secondary}`, paddingLeft: 18}}>
         <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(52), color: '#fff'}}>{ep.callout.label}</div>
