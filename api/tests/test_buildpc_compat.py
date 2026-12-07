@@ -176,8 +176,11 @@ def test_the_episode_of_a_part_that_does_not_fit_says_so(an, db):  # noqa: F811
         "/api/videos",
         json={"topic": "", "kind": "sansale-buildpc", "slot_id": slot["id"], "display_name": "Trident Z5 DDR5"},
     ).json()
-    problems = an.get(f"/api/videos/{video['id']}").json()["sansale"]["problems"]
+    state = an.get(f"/api/videos/{video['id']}").json()["sansale"]
+    problems = state["problems"]
     compat = [p for p in problems if p["field"] == "compat"]
     assert [(p["id"], p["message"]) for p in compat] == [
         ("compat_ram_type", "RAM DDR5 không lắp được main DDR4 (tập 1).")
     ]
+    # The scene page lists it under the product scene.
+    assert [i["scene"] for i in state["issues"] if i["id"] == "compat_ram_type"] == ["product"]

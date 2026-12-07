@@ -793,6 +793,10 @@ export type SansaleState = {
   /** The pictures added to the video, by media id. */
   photos?: Record<string, SansalePhoto>;
   problems: SansaleProblem[];
+  /** The scenes in order, with when each plays (seconds); `key` is the voice line's. */
+  scenes?: { key: string; from: number; seconds: number }[];
+  /** `problems` each on its scene ("general": the Chung card, "header": the top bar), with the voices and pictures. */
+  issues?: (SansaleProblem & { scene: string })[];
 };
 
 export type VideoDetail = VideoRow & {
