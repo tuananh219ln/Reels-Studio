@@ -250,6 +250,6 @@ def test_a_sansale_video_edited_after_its_render_is_not_posted(an, db, storage):
 
     video_id = make(an, db).json()["id"]
     with_mp4(db, storage, video_id)
-    assert patch(an, video_id, episode={"series": "ĐÃ SỬA"}).status_code == 200
+    assert patch(an, video_id, episode={"theme": "aurora"}).status_code == 200
     response = an.post(f"/api/videos/{video_id}/publish", json={"fanpage_id": fanpage_id(db, db.scalar(select(User)))})
     assert response.status_code == 409 and response.json()["code"] == "mp4_outdated"
