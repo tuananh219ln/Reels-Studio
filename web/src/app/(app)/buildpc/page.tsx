@@ -1,7 +1,7 @@
 "use client";
 
 import { DeleteOutlined, EditOutlined, MoreOutlined, PlusOutlined } from "@ant-design/icons";
-import { App, Button, Dropdown, Flex, Form, Input, InputNumber, Modal, Popover, Select, Typography } from "antd";
+import { App, Button, Dropdown, Flex, Form, Input, InputNumber, Modal, Popover, Select, Tag, Typography } from "antd";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -143,6 +143,8 @@ export default function BuildpcPage() {
   const [stock, setStock] = useState<AffiliateProduct[]>([]);
   const [showAll, setShowAll] = useState(false);
   const [look, setLook] = useState<number | null>(null);
+  // Without a pick the episode keeps the look of the one before (one look for the whole PC); true asks for another.
+  const [differ, setDiffer] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [picking, setPicking] = useState(false);
   const [making, setMaking] = useState(false);
@@ -280,7 +282,7 @@ export default function BuildpcPage() {
         knowledge_topic_id: config.knowledge_topic_id,
         kind: "sansale-buildpc",
         slot_id: slot.id,
-        ...(look !== null ? { look } : {}),
+        ...(look !== null ? { look } : differ ? { different_look: true } : {}),
         ...(displayName.trim() ? { display_name: displayName.trim() } : {}),
       });
       router.push(`/videos/${video.id}`);
@@ -563,14 +565,23 @@ export default function BuildpcPage() {
                       <Typography.Text>
                         {picked
                           ? `Mẫu ${String(picked.number).padStart(2, "0")} · ${SANSALE_THEMES[picked.theme].name}`
-                          : "Tự chọn, khác tập trước"}
+                          : differ
+                            ? "Khác tập trước"
+                            : done > 0
+                              ? "Giống tập trước"
+                              : "Mẫu 01 (tập đầu của bộ)"}
                       </Typography.Text>
                       <Button type="link" onClick={() => setPicking(true)} style={{ minHeight: 44 }}>
                         Chọn mẫu khác
                       </Button>
+                      {!picked && done > 0 && (
+                        <Button type="link" onClick={() => setDiffer(!differ)} style={{ minHeight: 44 }}>
+                          {differ ? "Giống tập trước" : "Khác tập trước"}
+                        </Button>
+                      )}
                       {picked && (
                         <Button type="link" onClick={() => setLook(null)} style={{ minHeight: 44 }}>
-                          Để tự chọn
+                          Bỏ chọn mẫu
                         </Button>
                       )}
                     </Flex>
@@ -643,13 +654,19 @@ export default function BuildpcPage() {
                       {slot.video_id ? (
                         <>
                           <Typography.Text style={{ flex: "1 1 220px", minWidth: 0 }}>
-                            {slot.product?.name.slice(0, 70) ?? "Sản phẩm đã bị xoá"}
+                            {slot.short_name ?? slot.product?.name.slice(0, 70) ?? "Sản phẩm đã bị xoá"}
                           </Typography.Text>
                           <Typography.Text type="secondary">
                             {slot.product ? money(slot.product.price) : "–"}
                             {slot.reference_price ? ` · tham khảo ${money(slot.reference_price)}` : ""}
                           </Typography.Text>
-                          {slot.video_state && <Typography.Text type="secondary">{slot.video_state}</Typography.Text>}
+                          <Flex gap={4} wrap data-testid={`buildpc-tags-${slot.position}`}>
+                            {slot.video_tags.map((tag) => (
+                              <Tag key={tag.id} color={tag.warn ? "orange" : tag.id === "posted" ? "green" : undefined}>
+                                {tag.text}
+                              </Tag>
+                            ))}
+                          </Flex>
                           <CompatBadge slot={slot} />
                           <Link href={`/videos/${slot.video_id}`}>Mở video</Link>
                         </>

@@ -724,6 +724,14 @@ def pick_look(previous: dict | None, start: int) -> int:
     return start
 
 
+def same_look(previous: dict) -> tuple[str, dict, str]:
+    """The look of the episode before, as it is stored (colour set, the four styles, the transition): a whole PC keeps
+    one look unless the member asks for another."""
+    variants = {name: previous["variants"][name] for name in VARIANTS}
+    transition = (previous.get("fx") or {}).get("transition")
+    return previous["theme"], variants, transition if transition in TRANSITIONS else LOOKS[0][2]
+
+
 def pick_review_look(previous: dict | None) -> int:
     """The look of a new review video: with no review before, aurora (9); otherwise the first from aurora on whose colour
     set and whose styles (the outro apart: a review always ends on its own "cta") differ from the previous review's."""
