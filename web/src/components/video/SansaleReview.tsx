@@ -13,6 +13,7 @@ import SansaleLookPicker from "@/components/video/SansaleLookPicker";
 import { EditorContext } from "@/components/video/AutoSaveField";
 import { PostRows, PublishButton, type Platform } from "@/components/video/PublishCard";
 import MusicCard from "@/components/video/MusicCard";
+import SansaleFeatures from "@/components/video/SansaleFeatures";
 import { SANSALE_LOOKS, SANSALE_THEMES } from "@/components/video/sansaleTemplates";
 import { VoicePicker } from "@/components/video/VideoSettings";
 import {
@@ -718,6 +719,8 @@ export default function SansaleReview({
             </Flex>
           )}
 
+          {buildPc && <SansaleFeatures episode={episode} onChange={edit} />}
+
           <Flex vertical gap={8} className="panel-card" data-testid="sansale-narration">
             <Flex justify="space-between" align="center" gap={8} wrap>
               <Typography.Text strong>Lời đọc và phụ đề</Typography.Text>
@@ -906,7 +909,10 @@ export default function SansaleReview({
           const item = SANSALE_LOOKS[number - 1];
           setPicking(false);
           // A review ends on its "cta" outro whatever the look: the looks' own outros (teaser, poll) need a next part.
-          const variants = buildPc ? item.variants : { ...item.variants, outro: "cta" };
+          // The Tính năng style is the member's own choice, not part of a look.
+          const variants = buildPc
+            ? { ...item.variants, features: episode.variants.features }
+            : { ...item.variants, outro: "cta" };
           edit({ theme: item.theme, variants, fx: { ...episode.fx, transition: item.transition } });
         }}
       />
