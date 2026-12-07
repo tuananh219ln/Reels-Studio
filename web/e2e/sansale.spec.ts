@@ -260,6 +260,8 @@ test("a Review đơn page adds, fills and moves Tính năng scenes, and the leng
   });
   expect(made.ok()).toBe(true);
   await page.goto(`/videos/${(await made.json()).id}`);
+  // The product block has its own photo row (Dán, Tìm Google, Chọn từ máy), as the Build PC's product scene does.
+  await expect(page.getByTestId("sansale-product").getByTestId("sansale-photo")).toBeVisible();
   const block = page.getByTestId("sansale-review-features");
   await expect(block).toBeVisible();
   await block.getByTestId("sansale-add-review-feature").click();

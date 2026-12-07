@@ -198,3 +198,60 @@ export default function SansaleReviewFeatures({
     </Flex>
   );
 }
+
+/**
+ * "Ảnh: [Dán] [Tìm Google] [Chọn từ máy]" of a Review's product scene: the member's own picture, which comes before the
+ * product's stored one (the stock picture shows until there is one).
+ */
+export function SansaleReviewProductPhoto({
+  video,
+  episode,
+  edit,
+  flush,
+}: {
+  video: VideoDetail;
+  episode: SansaleEpisode;
+  edit: (patch: Partial<SansaleEpisode>) => void;
+  flush: () => Promise<void>;
+}) {
+  const { message } = App.useApp();
+  const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState<Record<string, SansalePhoto>>({});
+  const photos = { ...(video.sansale?.photos ?? {}), ...added };
+  const photo = episode.photo_media ? photos[String(episode.photo_media)] : undefined;
+
+  async function putPicture(source: File | string) {
+    setBusy(true);
+    try {
+      await flush();
+      const path = `/sansale/${video.id}/photos`;
+      const made =
+        typeof source === "string"
+          ? await postForm<SansalePhoto>(path, { url: source })
+          : await upload<SansalePhoto>(path, source);
+      setAdded((current) => ({ ...current, [String(made.media_id)]: made }));
+      edit({ photo_media: made.media_id });
+    } catch (err) {
+      message.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <SansalePhotoRow
+      photo={photo}
+      empty={
+        episode.photo
+          ? "Đang dùng ảnh của sản phẩm trong kho; dán ảnh khác để thay."
+          : "Chưa có ảnh: khung sản phẩm sẽ trống."
+      }
+      query={undefined}
+      suggestion={suggestedQuery(episode.brand || episode.shortName || "")}
+      busy={busy}
+      onPicture={(source) => void putPicture(source)}
+      onRemove={() => edit({ photo_media: null })}
+      onQuery={() => {}}
+    />
+  );
+}
