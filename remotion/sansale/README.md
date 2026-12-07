@@ -15,4 +15,4 @@ sh sansale/postfx.sh out/Mau02.mp4 out/Mau02_fx.mp4   # bloom + vignette + -14 L
 
 ## Nhạc mẫu
 
-`samples/minimal-techno-01.mp3` là 22 giây của "Minimal Techno 01" (Alejandro Magaña, Mixkit, giấy phép Mixkit Free Music, dùng thương mại được: https://mixkit.co/license/#musicFree), chỉ để CI thử nhạc chọn từ thư viện (ngắn hơn video nên thử luôn chỗ lặp nối). Không phải nhạc của kênh.
+Nhạc thử cho mẫu có giọng không nằm trong git: `samples/make-test-music.sh` tạo bằng ffmpeg đoạn 22 giây (120 BPM, trống nền mỗi nhịp, hợp âm Am – F – C – G mỗi ô nhịp 2 giây) để nghe chỗ nối vòng lặp và mức hạ nhạc khi có giọng. Không có nhạc của bên thứ ba trong repo (repo công khai); nhạc thật của kênh chọn từ thư viện trong app.

@@ -184,14 +184,16 @@ jobs:
       # voice-eleven-01..07 by the group's ElevenLabs voice; hook, product, price, features 1-3, closing) with a track laid under it.
       # No service is called here. Each prints the finished sound's length, loudness, loudness range and true peak, then the
       # compressor trial on its raw sound. A sample whose MP3s are not in the repository yet is skipped, and the step says so.
+      # The track under the voice is made here by ffmpeg (samples/make-test-music.sh), so no third-party music is committed.
       - name: Sansale voice samples
         run: |
+          docker run --rm -v "$PWD/remotion/sansale/samples/make-test-music.sh:/make.sh:ro" -v "$PWD/sansale-out:/out" reels-worker:ci sh /make.sh /out/test-music.mp3
           {
             echo "### Sansale voice samples"
             for voice in voice-trifuong voice-eleven; do
               if [ ! -f "remotion/sansale/samples/voice/$voice-01.mp3" ]; then echo "- $voice: skipped, no MP3s in samples/voice yet"; continue; fi
               echo "#### $voice"
-              docker run --rm -e HOME=/tmp -v "$PWD/sansale-out:/out" reels-worker:ci                 python -m reels_api.sansale_render /out Features-TufB760M-voice "$voice" samples/minimal-techno-01.mp3 | grep AUDIO
+              docker run --rm -e HOME=/tmp -v "$PWD/sansale-out:/out" reels-worker:ci                 python -m reels_api.sansale_render /out Features-TufB760M-voice "$voice" /out/test-music.mp3 | grep AUDIO
               docker run --rm -e HOME=/tmp -v "$PWD/sansale-out:/out" reels-worker:ci python -m reels_api.sansale_audio_trial /out/raw.mp4
             done
           } | tee -a "$GITHUB_STEP_SUMMARY"

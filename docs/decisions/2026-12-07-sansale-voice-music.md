@@ -46,8 +46,8 @@ yet" of [the video kind](2026-12-05-sansale-video-kind.md) and the "the scene la
   which measured the old mix.
 - **MCP.** `update_sansale_voice` writes `enabled`, the lines (`voice` and/or `caption` per key), `voice_id`, `voice_speed`, and with
   `generate` queues the voice job; "Đọc video" returns `sansale.voice` with each line's made seconds and the cost.
-- **CI samples.** `Features-TufB760M-voice` (same content, every scene but "Hợp với ai" read, a 22 s library-style track under it so the
-  loop join is heard) is rendered twice from MP3s made in the app and kept in `remotion/sansale/samples/voice/` (`voice-trifuong-01..07`,
+- **CI samples.** `Features-TufB760M-voice` (same content, every scene but "Hợp với ai" read, a 22 s test track under it, made in CI by ffmpeg (`samples/make-test-music.sh`: 120 BPM, a kick and a chord change every 2 s bar,
+  so the loop join and the ducking are heard; no third-party music is committed, the repository is public) is rendered twice from MP3s made in the app and kept in `remotion/sansale/samples/voice/` (`voice-trifuong-01..07`,
   `voice-eleven-01..07`: hook, product, price, features 1–3, closing). No secret and no call to a voice service in CI; the step skips a
   sample whose MP3s are not in the repository yet. It prints each MP4's length, LUFS, LRA and true peak. Tests use the fake services.
 
