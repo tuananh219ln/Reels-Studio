@@ -347,8 +347,19 @@ def fail_pending(db: DbSession, job: Job) -> None:
         db.commit()
 
 
+def build_check(folder: Path) -> None:
+    """The Docker build's check: render a short scene, or stop the build with what HyperFrames said."""
+    import sys
+
+    try:
+        made = render_clip(folder, '<div id="t" style="font-size:96px">Cảnh động</div>', 1.5, None)
+    except MotionError as err:
+        print(err.message, err.detail, sep="\n", file=sys.stderr)
+        raise SystemExit(1) from None
+    print(f"motion check: {check_clip(made).seconds:.2f}s")
+
+
 if __name__ == "__main__":
     import sys
 
-    made = render_clip(Path(sys.argv[1]), '<div id="t" style="font-size:96px">Cảnh động</div>', 1.5, None)
-    print(f"motion check: {check_clip(made).seconds:.2f}s")
+    build_check(Path(sys.argv[1]))

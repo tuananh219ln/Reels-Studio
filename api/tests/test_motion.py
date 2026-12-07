@@ -197,3 +197,17 @@ def test_the_assistant_queues_a_motion_scene_and_cannot_queue_a_second_meanwhile
     assert storage.exists(scene.motion["photo_key"]) and scene.image_key  # the photo stays until the clip is made
     again = call(mcp_client, token, "set_scene_motion", scene_id=scene.id, html=GOOD, seconds=3)
     assert again["isError"]
+
+
+def test_the_build_check_prints_what_hyperframes_said_when_the_render_fails(monkeypatch, tmp_path, capsys):
+    # The Docker build runs `python -m reels_api.motion`; without HyperFrames' own output the log only said it failed.
+    def failing_render(*_args):
+        raise motion.MotionError("HyperFrames không render được cảnh động", "Chrome exited: out of shared memory")
+
+    monkeypatch.setattr(motion, "render_clip", failing_render)
+    with pytest.raises(SystemExit) as stopped:
+        motion.build_check(tmp_path)
+    assert stopped.value.code == 1
+    err = capsys.readouterr().err
+    assert "HyperFrames không render được cảnh động" in err
+    assert "Chrome exited: out of shared memory" in err

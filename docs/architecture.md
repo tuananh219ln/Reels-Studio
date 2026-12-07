@@ -417,7 +417,8 @@ the video as before: HyperFrames never renders the whole video. A "Săn Sale" vi
   rules below, and makes it the scene's clip with the scene's seconds fixed to the motion's (`seconds_auto` off).
   A failed job leaves the scene's photo or clip as it was and keeps the markup for the assistant to fix.
 - **The image build proves it works:** `python -m reels_api.motion` renders a short scene during the build, so a
-  worker image whose Chrome cannot start never deploys. Tests use a fake `hyperframes` on PATH.
+  worker image whose Chrome cannot start never deploys; a failed check prints HyperFrames' own output into the build
+  log. Tests use a fake `hyperframes` on PATH.
 - **"Cảnh kết Theo dõi & Chia sẻ"** ([outro.py](../api/src/reels_api/outro.py), `knowledge_topics.outro_cta`): when a
   group has the switch on, every way of writing its new videos (hand-written, the team's script job, "Nhân bản",
   "Từ video mẫu", MCP from the group's prompt) ends them on one fixed motion scene of 4.5 s: no on-screen text, the
