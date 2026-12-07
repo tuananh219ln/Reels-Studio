@@ -28,7 +28,7 @@ const FIELDS: Record<string, Field[]> = {
   main: ["socket", "ram_type", "ram_slots", "board_size"],
   ram: ["ram_type", "ram_sticks"],
   ssd: [],
-  vga: ["gpu_length_mm", "recommended_psu_w"],
+  vga: ["gpu_length_mm", "recommended_psu_w", "tdp_w"],
   psu: ["psu_watt"],
   case: ["case_boards", "case_gpu_max_mm", "case_cooler_max_mm", "case_radiator_max_mm"],
   cooler: ["socket", "cooler_height_mm", "radiator_mm"],

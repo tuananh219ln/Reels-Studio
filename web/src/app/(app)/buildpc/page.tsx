@@ -1,7 +1,7 @@
 "use client";
 
 import { DeleteOutlined, EditOutlined, MoreOutlined, PlusOutlined } from "@ant-design/icons";
-import { App, Button, Dropdown, Flex, Form, Input, InputNumber, Modal, Select, Typography } from "antd";
+import { App, Button, Dropdown, Flex, Form, Input, InputNumber, Modal, Popover, Select, Typography } from "antd";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,6 +19,7 @@ import {
   type BuildpcConfig,
   type BuildpcConfigSummary,
   type BuildpcSlot,
+  type Compat,
   type CompatStatus,
   type Knowledge,
   type VideoDetail,
@@ -56,6 +57,33 @@ const MARKS: Record<CompatStatus, { mark: string; color: string }> = {
   warn: { mark: "⚠", color: "#B45309" },
   unknown: { mark: "?", color: "#6B7280" },
 };
+
+function CompatRules({ compat, testid }: { compat: Compat; testid: string }) {
+  return (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0 }} data-testid={testid}>
+      {compat.rules.map((rule) => (
+        <li key={rule.code} style={{ color: MARKS[rule.status].color, fontSize: 13 }}>
+          {MARKS[rule.status].mark} {rule.message}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const BADGES: Record<CompatStatus, string> = { ok: "Hợp", warn: "Cảnh báo", unknown: "Chưa đủ thông số" };
+
+/** The badge of a chosen part in "Cả bộ 8 món": pressed, it lists what each rule says. */
+function CompatBadge({ slot }: { slot: BuildpcSlot }) {
+  if (!slot.compat) return null;
+  const { status } = slot.compat;
+  return (
+    <Popover trigger="click" content={<CompatRules compat={slot.compat} testid="buildpc-rules" />}>
+      <Button size="small" style={{ color: MARKS[status].color }} data-testid={`buildpc-badge-${slot.position}`}>
+        {MARKS[status].mark} {BADGES[status]}
+      </Button>
+    </Popover>
+  );
+}
 
 /** A product name with "|" or over 40 characters is not shown as it is in the video: the member words it. */
 const needsDisplayName = (name: string) => name.includes("|") || name.length > 40;
@@ -435,15 +463,7 @@ export default function BuildpcPage() {
                           {showAll ? `Chỉ hiện ${next.label}` : "Hiện cả kho"}
                         </Button>
                       )}
-                      {next.compat && (
-                        <ul style={{ listStyle: "none", padding: 0, margin: 0 }} data-testid="buildpc-compat">
-                          {next.compat.rules.map((rule) => (
-                            <li key={rule.code} style={{ color: MARKS[rule.status].color, fontSize: 13 }}>
-                              {MARKS[rule.status].mark} {rule.message}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
+                      {next.compat && <CompatRules compat={next.compat} testid="buildpc-compat" />}
                     </Flex>
                     {next.product?.variants_ambiguous && (
                       <Flex vertical gap={4}>
@@ -630,6 +650,7 @@ export default function BuildpcPage() {
                             {slot.reference_price ? ` · tham khảo ${money(slot.reference_price)}` : ""}
                           </Typography.Text>
                           {slot.video_state && <Typography.Text type="secondary">{slot.video_state}</Typography.Text>}
+                          <CompatBadge slot={slot} />
                           <Link href={`/videos/${slot.video_id}`}>Mở video</Link>
                         </>
                       ) : isNext ? (

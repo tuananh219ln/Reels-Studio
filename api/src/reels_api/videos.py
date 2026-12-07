@@ -41,6 +41,7 @@ from . import (
     affiliate,
     analytics,
     brands,
+    buildpc_compat,
     competitors,
     facebook,
     fanpages,
@@ -1927,6 +1928,8 @@ def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
     sound = sansale_voice.sound_state(video)
     voice = sansale_voice.page_state(video, episode)
     reading = voice["on"]
+    session = object_session(video)
+    compat = buildpc_compat.warnings_for_video(session, video.id) if session and video.kind == "sansale-buildpc" else []
     return {
         "episode": episode,
         # With a voice the length is the audio's (the scenes last as long as it); the page says when some line is not made yet.
@@ -1935,7 +1938,8 @@ def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
         "outdated": sansale.is_outdated(episode, video.kind, rendered, sound),
         "rendered": rendered is not None,
         "voice": voice,
-        "problems": sansale.problems(
+        "problems": [{"id": f"compat_{r['code']}", "field": "compat", "message": r["message"]} for r in compat]
+        + sansale.problems(
             episode,
             video.kind,
             now=datetime.now(UTC),
