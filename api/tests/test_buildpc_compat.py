@@ -88,7 +88,15 @@ def test_the_list_the_part_and_the_episode(an, db):  # noqa: F811
     assert chosen["slots"][2]["compat"]["status"] == "warn"
     assert [row["position"] for row in an.get(f"{url}/compat").json()["slots"]] == [1, 3]
     # A warning does not stop the episode.
-    made = an.post("/api/videos", json={"topic": "", "kind": "sansale-buildpc", "slot_id": chosen["slots"][2]["id"]})
+    made = an.post(
+        "/api/videos",
+        json={
+            "topic": "",
+            "kind": "sansale-buildpc",
+            "slot_id": chosen["slots"][2]["id"],
+            "display_name": "Fury Beast DDR5",
+        },
+    )
     assert made.status_code == 201, made.text
 
 
