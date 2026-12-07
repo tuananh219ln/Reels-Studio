@@ -7,7 +7,7 @@ differs from the member's latest review (`sansale.pick_review_look`), aurora whe
 
 from sqlalchemy.orm import Session as DbSession
 
-from . import affiliate, sansale
+from . import affiliate, sansale, sansale_shop
 from .buildpc import spoken_price
 from .errors import ApiError
 from .models import AffiliateProduct
@@ -51,6 +51,9 @@ def episode_for_product(
     short = _short(shown)
     saved = reference_price - deal
     theme, variants, transition = sansale.look(look_number or sansale.pick_review_look(previous))
+    shop = sansale.clean_shop(product.shop_name)
+    # The shop is kept for the page, but named in the words only once "Nói tên shop" is ticked (a booking with it).
+    outro_caption, _ = sansale_shop.closing("sansale-review", "", short, deal)
     return {
         "theme": theme,
         "variants": {**variants, "outro": "cta"},
@@ -70,6 +73,7 @@ def episode_for_product(
             f"{short} mà giảm tận {saved // 1000} nghìn?" if saved >= 1000 else f"{short} giá tốt đây!",
             _cut(shown, 120),
             f"Sàn khác {spoken_price(reference_price)}, deal này chỉ {spoken_price(deal)}",
-            "Link mua ở bình luận ghim nhé!",
+            outro_caption,
         ],
+        **({"shop": shop} if shop else {}),
     }
