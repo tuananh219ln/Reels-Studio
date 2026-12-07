@@ -696,7 +696,23 @@ export type VideoKind = "chia-canh" | "sansale-buildpc" | "sansale-review";
 
 /** The template's episode (remotion/sansale/src/episodes.ts), as the api keeps it (api sansale.check_episode). */
 export type SansaleFocus = { x: number; y: number; w: number; h: number };
+/** A picture added to a Săn Sale episode (api sansale_photos). */
+export type SansalePhoto = {
+  media_id: number;
+  url: string;
+  width: number;
+  height: number;
+  transparent: boolean;
+  source_url: string | null;
+  warnings: string[];
+};
+
 export type SansaleFeature = {
+  /** Stays with the feature when it is moved, with its voice and picture. */
+  id?: string;
+  /** Its own picture (a key of `SansaleState.photos`); without one the scene of an "own_photo" episode is words only. */
+  photo_media?: number | null;
+  photo_query?: string | null;
   label: string;
   sub: string;
   caption: string;
@@ -717,6 +733,10 @@ export type SansaleEpisode = {
   photo?: number | null;
   /** The Tính năng scenes (up to 3) and the "Hợp với ai" scene of a Build PC episode. */
   features?: SansaleFeature[];
+  feature_mode?: "own_photo" | "legacy";
+  /** The episode's own main picture, instead of the stock product's. */
+  photo_media?: number | null;
+  photo_query?: string | null;
   fit?: SansaleFit;
   shortName?: string;
   hook: string[];
@@ -770,6 +790,8 @@ export type SansaleState = {
   outdated: boolean;
   rendered: boolean;
   voice?: SansaleVoice;
+  /** The pictures added to the video, by media id. */
+  photos?: Record<string, SansalePhoto>;
   problems: SansaleProblem[];
 };
 

@@ -28,6 +28,9 @@ const ICONS = [
   { value: "power", label: "Nguồn" },
 ];
 
+/** The id a feature keeps from the moment it is added (the api takes the same shape). */
+const newFeatureId = () => `f_${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`;
+
 /** Drag on the product's picture to draw the region a feature scene looks at. */
 function FocusBox({
   photo,
@@ -127,18 +130,9 @@ export default function SansaleFeatures({
   function editFeature(index: number, patch: Partial<SansaleFeature>) {
     onChange({ features: features.map((item, at) => (at === index ? { ...item, ...patch } : item)) });
   }
-  /** Reorder or delete: the spoken text typed for a scene (f1…f3) goes with its feature, not with its number. */
+  /** Reorder or delete: a feature's spoken text, voice and picture go with its id. */
   function arrange(order: number[]) {
-    const patch: Partial<SansaleEpisode> = { features: order.map((at) => features[at]) };
-    const lines = episode.voice?.lines ?? {};
-    if (["f1", "f2", "f3"].some((key) => lines[key])) {
-      const moved = { ...lines };
-      for (let at = 0; at < MAX_FEATURES; at += 1) {
-        moved[`f${at + 1}`] = at < order.length ? (lines[`f${order[at] + 1}`] ?? "") : "";
-      }
-      patch.voice = { on: episode.voice?.on ?? false, lines: moved };
-    }
-    onChange(patch);
+    onChange({ features: order.map((at) => features[at]) });
   }
   function swap(index: number, other: number) {
     const order = features.map((_, at) => at);
@@ -272,7 +266,12 @@ export default function SansaleFeatures({
           icon={<PlusOutlined />}
           disabled={features.length >= MAX_FEATURES}
           onClick={() =>
-            onChange({ features: [...features, { label: "", sub: "", caption: "", focus: null, icon: "none" }] })
+            onChange({
+              features: [
+                ...features,
+                { id: newFeatureId(), label: "", sub: "", caption: "", focus: null, icon: "none" },
+              ],
+            })
           }
           style={TOUCH}
           data-testid="sansale-add-feature"

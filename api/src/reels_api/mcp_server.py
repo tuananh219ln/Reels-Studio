@@ -1601,6 +1601,10 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
                 description="Kiểu của mọi cảnh tính năng: zoom (mặc định), callout (ảnh đứng yên, chỉ phủ màu), split"
             ),
         ] = None,
+        episode_photo_url: Annotated[
+            str | None,
+            Field(max_length=2000, description='Link ảnh chính riêng của tập (thay ảnh kho); "" quay về ảnh kho'),
+        ] = None,
     ) -> dict:
         """Ghi các cảnh Tính năng và "Hợp với ai" của video Săn Sale Build PC, như mục tương ứng trên trang video (kiểm tra
         và lưu y hệt, kể cả bản nháp). Giới hạn: tối đa 3 tính năng; chữ lớn 1–16 ký tự; dòng phụ tối đa 4 từ; phụ đề tối
@@ -1611,7 +1615,9 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         Build PC; Review đơn không có các cảnh này."""
         return await run_in_threadpool(
             invoke,
-            lambda db, me: video_link(sansale_features.save(db, me, video_id, features, fit, feature_style)),
+            lambda db, me: video_link(
+                sansale_features.save(db, me, video_id, features, fit, feature_style, get_storage(), episode_photo_url)
+            ),
             write=True,
         )
 

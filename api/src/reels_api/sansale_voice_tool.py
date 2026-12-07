@@ -105,6 +105,8 @@ def save(
     db.refresh(video)
     stored = video.sansale["episode"]
     state = sansale_voice.page_state(video, stored)
+    # The tool names a feature's line by its number.
+    numbers = {sansale_voice.feature_key(stored, n): f"f{n + 1}" for n in range(len(stored.get("features") or []))}
     return {
         "id": video_id,
         "voice": {
@@ -113,7 +115,7 @@ def save(
             "speed": state["speed"],
             "lines": [
                 {
-                    "key": line["key"],
+                    "key": numbers.get(line["key"], line["key"]),
                     "caption": line["caption"],
                     "voice": line["typed"] or line["caption"],
                     "made_seconds": line["made"]["seconds"] if line["made"] else None,

@@ -10,6 +10,7 @@ This module only checks and fingerprints the data and lists what is wrong with i
 import hashlib
 import json
 import re
+import secrets
 from datetime import UTC, datetime, timedelta
 
 from .errors import ApiError
@@ -48,6 +49,11 @@ CAPTION_WORDS = 20
 FIT_TAGS_MAX = 3
 FEATURE_FRAMES, FEATURE_LONG_FRAMES, FIT_FRAMES = 96, 120, 90
 EXTRA_MAX_FRAMES = 14 * 30  # the scenes between the price and the progress board: longer than this only warns
+# "own_photo": each feature scene shows its own picture, or its words alone. "legacy": the scenes made before, over the
+# product's picture (docs/decisions/2026-12-07-sansale-scene-photos.md).
+FEATURE_MODES = ("own_photo", "legacy")
+FEATURE_ID = re.compile(r"^f_[a-z0-9]{4,12}$")
+PHOTO_QUERY_MAX = 120
 ARTS = (
     "main",
     "cpu",
@@ -139,6 +145,8 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
         # The scenes after the price: absent, the video is what it was before they existed (nothing is stored for them).
         if features := _features(raw.get("features"), draft):
             episode["features"] = features
+            if raw.get("feature_mode") is not None:
+                episode["feature_mode"] = _choice(raw["feature_mode"], FEATURE_MODES, "kiểu ảnh tính năng")
             if variants.get("features") is not None:
                 episode["variants"]["features"] = _choice(variants["features"], FEATURE_STYLES, "kiểu cảnh tính năng")
         if (fit := _fit(raw.get("fit"))) is not None and fit["tags"]:
@@ -175,6 +183,7 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
     photo = raw.get("photo")  # a stock product's id (AffiliateProduct): its picture replaces the drawing in the video
     if isinstance(photo, int) and not isinstance(photo, bool) and photo > 0:
         episode["photo"] = photo
+    episode |= _own_photo(raw)
     if raw.get("priced_at"):
         episode["priced_at"] = _moment(raw["priced_at"])
     return episode
@@ -182,6 +191,25 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
 
 VOICE_LINE_KEYS = ("hook", "product", "price", "f1", "f2", "f3", "fit", "outro")
 VOICE_LINE_MAX = 400
+
+
+def _own_photo(raw: dict) -> dict:
+    """The episode's or a feature's own picture (`photo_media`, an id in `videos.sansale["photos"]`) and the words
+    typed for "Tìm Google" (`photo_query`); nothing is stored for the ones not set."""
+    found: dict = {}
+    media = raw.get("photo_media")
+    if media is not None:
+        if isinstance(media, bool) or not isinstance(media, int) or media <= 0:
+            raise invalid("Ảnh đã chọn không đúng")
+        found["photo_media"] = media
+    if query := _text(raw.get("photo_query"), "từ khoá tìm ảnh", PHOTO_QUERY_MAX, empty=True):
+        found["photo_query"] = query
+    return found
+
+
+def is_line_key(key: str) -> bool:
+    """A scene that can be read: a fixed one, a feature by its id ("f:f_8k2p"), or by its number as before ids."""
+    return key in VOICE_LINE_KEYS or (key.startswith("f:") and bool(FEATURE_ID.match(key[2:])))
 
 
 def _voice(raw) -> dict | None:
@@ -193,12 +221,10 @@ def _voice(raw) -> dict | None:
     if not isinstance(raw, dict):
         raise invalid("Lời đọc phải có bật/tắt và các câu")
     lines = raw.get("lines") if isinstance(raw.get("lines"), dict) else {}
-    unknown = [key for key in lines if key not in VOICE_LINE_KEYS]
+    unknown = [key for key in lines if not is_line_key(key)]
     if unknown:
         raise invalid(f"Câu lời đọc “{unknown[0]}” không có (hook, product, price, f1, f2, f3, fit, outro)")
-    kept = {
-        key: text for key in VOICE_LINE_KEYS if (text := _text(lines.get(key), "lời đọc", VOICE_LINE_MAX, empty=True))
-    }
+    kept = {key: text for key in lines if (text := _text(lines.get(key), "lời đọc", VOICE_LINE_MAX, empty=True))}
     on = bool(raw.get("on"))
     return {"on": on, "lines": kept} if on or kept else None
 
@@ -275,6 +301,11 @@ def _features(raw, draft: bool) -> list[dict]:
     found = []
     for number, item in enumerate(raw, start=1):
         item = item if isinstance(item, dict) else {}
+        key = item.get("id")
+        if key is not None and (not isinstance(key, str) or not FEATURE_ID.match(key)):
+            raise invalid(f"Tính năng {number}: mã tính năng không đúng")
+        if key is not None and any(other.get("id") == key for other in found):
+            raise invalid(f"Tính năng {number}: trùng mã với tính năng khác")
         try:
             found.append(
                 {
@@ -283,6 +314,8 @@ def _features(raw, draft: bool) -> list[dict]:
                     "caption": _feature_text(item.get("caption"), "phụ đề của tính năng", 160, CAPTION_WORDS, True),
                     "focus": _focus(item.get("focus")),
                     "icon": _choice(item.get("icon", "none"), FEATURE_ICONS, "biểu tượng"),
+                    **({"id": key} if key else {}),
+                    **_own_photo(item),
                 }
             )
         except ApiError as err:  # say which one, so a tool that sent three knows where to look
@@ -350,6 +383,8 @@ RENDER_FIELDS = (
     "specs",
 )
 RENDER_FIELDS += (
+    "photo_media",
+    "feature_mode",
     "photo",
     "dims",
     "oldPrice",
@@ -374,11 +409,107 @@ def signature(episode: dict, kind: str, sound: dict | None = None) -> str:
     fields = {key: episode[key] for key in RENDER_FIELDS if key in episode}
     if not (episode.get("voice") or {}).get("on"):
         fields.pop("voice", None)
+    _as_rendered(fields)
     parts: list = [kind, fields]
     if sound:
         parts.append(sound)
     plain = json.dumps(parts, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(plain.encode()).hexdigest()
+
+
+def _as_rendered(fields: dict) -> None:
+    """What is only the app's bookkeeping leaves the fingerprint: a feature's id and search words, "legacy", and the id
+    in a voice line's key (read by position, as the video shows it). So an episode made before these keeps the
+    fingerprint of its last render."""
+    if fields.get("feature_mode") == "legacy":
+        del fields["feature_mode"]
+    features = fields.get("features")
+    if not features:
+        return
+    position = {f"f:{item['id']}": f"f{number}" for number, item in enumerate(features, 1) if item.get("id")}
+    fields["features"] = [{k: v for k, v in item.items() if k not in ("id", "photo_query")} for item in features]
+    if voice := fields.get("voice"):
+        lines = {position.get(key, key): text for key, text in (voice.get("lines") or {}).items()}
+        fields["voice"] = {**voice, "lines": lines}
+
+
+def new_feature_id() -> str:
+    return f"f_{secrets.token_hex(3)}"
+
+
+def identified(features: list, before: list) -> list:
+    """The features with their ids: one sent without takes the id of the feature before it that it matches (same words,
+    then the same big word, then the same place), so its voice stays with it; else a new one."""
+    result = [dict(item) if isinstance(item, dict) else item for item in features]
+    taken = {item.get("id") for item in result if isinstance(item, dict)}
+
+    def label(item) -> str:
+        return str(item.get("label") or "").strip().upper()
+
+    tests = (
+        lambda new, old, i, j: label(new) == label(old) and new.get("caption") == old.get("caption"),
+        lambda new, old, i, j: bool(label(new)) and label(new) == label(old),
+        lambda new, old, i, j: i == j,
+    )
+    for same in tests:
+        for i, item in enumerate(result):
+            if not isinstance(item, dict) or item.get("id"):
+                continue
+            for j, old in enumerate(before):
+                key = old.get("id")
+                if key and key not in taken and same(item, old, i, j):
+                    item["id"] = key
+                    taken.add(key)
+                    break
+    for item in result:
+        if isinstance(item, dict) and not item.get("id"):
+            item["id"] = new_feature_id()
+    return result
+
+
+def keyed_patch(before: dict, patch: dict) -> dict:
+    """A change as it is merged: its features have ids, and a voice line named by number (f1) is the line of the feature
+    that has that place after the change."""
+    patch = dict(patch)
+    features = before.get("features") or []
+    if isinstance(patch.get("features"), list):
+        features = patch["features"] = identified(patch["features"], features)
+    voice = patch.get("voice")
+    if isinstance(voice, dict) and isinstance(voice.get("lines"), dict):
+        keys = {
+            f"f{n}": f"f:{item['id']}"
+            for n, item in enumerate(features, 1)
+            if isinstance(item, dict) and item.get("id")
+        }
+        patch["voice"] = {**voice, "lines": {keys.get(key, key): text for key, text in voice["lines"].items()}}
+    return patch
+
+
+def settle(episode: dict, before: dict | None = None) -> dict:
+    """A checked episode ready to keep (`before`: what was stored, None for a new one): every feature has an id, the
+    voice lines follow the ids and those of a removed feature go, and the features' kind of picture is set. A new set of
+    features is "own_photo"; one made before stays "legacy" until a feature gets a picture or the page asks."""
+    episode = dict(episode)
+    old = (before or {}).get("features") or []
+    features = episode.get("features")
+    if features:
+        features = episode["features"] = identified(features, old)
+        if any(item.get("photo_media") for item in features) or episode.get("feature_mode") == "own_photo":
+            episode["feature_mode"] = "own_photo"
+        else:
+            episode["feature_mode"] = episode.get("feature_mode") or ("legacy" if old else "own_photo")
+    else:
+        episode.pop("feature_mode", None)
+    if voice := episode.get("voice"):
+        keys = {f"f{n}": f"f:{item['id']}" for n, item in enumerate(features or [], 1)}
+        live = set(keys.values())
+        lines = {keys.get(key, key): text for key, text in voice["lines"].items()}
+        lines = {key: text for key, text in lines.items() if not key.startswith("f:") or key in live}
+        if voice["on"] or lines:
+            episode["voice"] = {**voice, "lines": lines}
+        else:
+            del episode["voice"]
+    return episode
 
 
 def is_outdated(episode: dict, kind: str, rendered: str | None, sound: dict | None = None) -> bool:

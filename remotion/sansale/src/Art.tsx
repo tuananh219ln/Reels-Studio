@@ -6,15 +6,20 @@ import type {Art as ArtKind} from './episodes';
 // Tên linh kiện ghi trên khung trung tính của 'none' (khoá ô → chữ trên hình).
 const SLOT_NAME: Record<string, string> = {MAINBOARD: 'MAINBOARD', CPU: 'CPU', RAM: 'RAM', SSD: 'SSD', CASE: 'CASE', GPU: 'VGA', PSU: 'NGUỒN', COOLER: 'TẢN NHIỆT'};
 
+// PNG trong suốt đặt thẳng lên nền: bóng đổ mềm thay cho khung chữ nhật.
+export const SOFT_SHADOW = 'drop-shadow(0 34px 30px rgba(0,0,0,0.65))';
+export const bare = (transparent: boolean | undefined, style: React.CSSProperties): React.CSSProperties =>
+  transparent ? {...style, boxShadow: 'none', border: 'none', background: 'transparent', overflow: 'visible'} : style;
+
 // Minh hoạ linh kiện vẽ bằng SVG (chung chung, không thương hiệu). Có ảnh PNG thật thì thay bằng <Img>.
 // 'none' (chưa có hình vẽ cho linh kiện này): khung trung tính ghi tên linh kiện (`slot`), không mượn hình của món khác.
 // `photo` (tên file trong public/, ảnh thật của sản phẩm từ kho Shopee) được ưu tiên hơn hình vẽ: ảnh nằm gọn trong khung vuông,
 // không cắt, trên nền tối của khung.
-export const Art: React.FC<{kind: ArtKind; accent: string; size: number; slot?: string; photo?: string}> = ({kind, accent, size, slot, photo}) => {
+export const Art: React.FC<{kind: ArtKind; accent: string; size: number; slot?: string; photo?: string; transparent?: boolean}> = ({kind, accent, size, slot, photo, transparent}) => {
   if (photo) {
     return (
-      <div style={{width: size, height: size, background: '#0c0d10', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
-        <Img src={staticFile(photo)} style={{width: '100%', height: '100%', objectFit: 'contain', display: 'block'}} />
+      <div style={{width: size, height: size, background: transparent ? 'transparent' : '#0c0d10', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
+        <Img src={staticFile(photo)} style={{width: '100%', height: '100%', objectFit: 'contain', display: 'block', filter: transparent ? SOFT_SHADOW : undefined}} />
       </div>
     );
   }

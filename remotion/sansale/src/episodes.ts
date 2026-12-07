@@ -2,7 +2,8 @@
 export type Art = 'main' | 'cpu' | 'ram' | 'ssd' | 'none' | 'keyboard'; // 'none': linh kiện chưa có hình vẽ, khung trung tính ghi tên linh kiện
 export type FeatureIcon = 'wifi' | 'ram' | 'vrm' | 'm2' | 'pcie' | 'fan' | 'size' | 'power' | 'none';
 // Đoạn "Tính năng" (docs/decisions/2026-12-06-sansale-features.md): 0–3 cảnh giữa cảnh giá và cảnh tiến độ, mỗi cảnh một tính năng.
-export type Feature = {label: string; sub: string; caption: string; focus: {x: number; y: number; w: number; h: number} | null; icon: FeatureIcon};
+// `photo`/`transparent`: ảnh riêng của cảnh (tên file trong public/, worker điền), chỉ dùng khi `feature_mode` là 'own_photo'.
+export type Feature = {label: string; sub: string; caption: string; focus: {x: number; y: number; w: number; h: number} | null; icon: FeatureIcon; photo?: string; transparent?: boolean};
 export type Fit = {tags: string[]; note: string; caption: string};
 export type Owned = {slot: string; name: string; price: number; saved: number; art: Art};
 
@@ -32,6 +33,11 @@ export type Episode = {
   poll: [string, string];  // 2 lựa chọn bình chọn (poll)
   captions: [string, string, string, string];
   features?: Feature[];    // chỉ Build PC; không có thì video y hệt trước khi có đoạn này
+  // docs/decisions/2026-12-07-sansale-scene-photos.md. 'own_photo': mỗi cảnh tính năng một ảnh riêng, không có ảnh thì chỉ chữ;
+  // 'legacy' hoặc không có: như trước (zoom trên ảnh sản phẩm).
+  feature_mode?: 'own_photo' | 'legacy';
+  photoTransparent?: boolean; // ảnh chính là PNG trong suốt: không khung chữ nhật
+  boardPhoto?: boolean;       // ô của tập này trên bảng tiến độ dùng ảnh chính thay hình vẽ
   fit?: Fit;               // cảnh "Hợp với ai" (1–3 chip); tags rỗng thì bỏ cảnh
   // Lời đọc và nhạc (docs/decisions/2026-12-07-sansale-voice-music.md). `voice` là dữ liệu của api (câu nào đọc, đọc gì); mẫu không đọc nó.
   // Ba trường sau do api điền khi render, từ giọng đã tạo: không có thì video y hệt trước khi có giọng.
