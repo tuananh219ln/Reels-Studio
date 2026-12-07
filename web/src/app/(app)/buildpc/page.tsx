@@ -4,7 +4,7 @@ import { DeleteOutlined, EditOutlined, MoreOutlined, PlusOutlined } from "@ant-d
 import { App, Button, Dropdown, Flex, Form, Input, InputNumber, Modal, Select, Typography } from "antd";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { COLORS } from "@/app/theme";
 import EmptyState from "@/components/EmptyState";
 import GuideButton from "@/components/GuideButton";
@@ -15,9 +15,11 @@ import {
   api,
   errorMessage,
   type AffiliateProduct,
+  type BuildpcCandidate,
   type BuildpcConfig,
   type BuildpcConfigSummary,
   type BuildpcSlot,
+  type CompatStatus,
   type Knowledge,
   type VideoDetail,
 } from "@/lib/api";
@@ -48,12 +50,20 @@ function isOfPart(product: AffiliateProduct, part: string): boolean {
   return (PART_WORDS[part] ?? []).some((word) => text.includes(word));
 }
 
-/** Why "Tạo tập" is locked, or null when the episode can be made. */
+/** The badge of a product in the list, and of each rule under it. */
+const MARKS: Record<CompatStatus, { mark: string; color: string }> = {
+  ok: { mark: "✓", color: "#15803D" },
+  warn: { mark: "⚠", color: "#B45309" },
+  unknown: { mark: "?", color: "#6B7280" },
+};
+
 /** A product name with "|" or over 40 characters is not shown as it is in the video: the member words it. */
 const needsDisplayName = (name: string) => name.includes("|") || name.length > 40;
 
+/** Why "Tạo tập" is locked, or null when the episode can be made. A warning does not lock it: it asks first. */
 function lockReason(slot: BuildpcSlot, displayName: string): string | null {
   if (!slot.product) return "Chưa chọn sản phẩm đã duyệt trong kho.";
+  if (slot.product.variants_ambiguous && !slot.variant) return "Chưa ghi phân loại đã chọn.";
   if (needsDisplayName(slot.product.name) && !displayName.trim()) return "Chưa nhập tên hiển thị trong video.";
   if (!slot.reference_price) return "Chưa nhập giá tham khảo sàn khác.";
   if (slot.product.price >= slot.reference_price) return "Giá deal phải thấp hơn giá tham khảo.";
@@ -108,6 +118,9 @@ export default function BuildpcPage() {
   const [displayName, setDisplayName] = useState("");
   const [picking, setPicking] = useState(false);
   const [making, setMaking] = useState(false);
+  const [candidates, setCandidates] = useState<BuildpcCandidate[]>([]);
+  // The latest save of a part, so "Tạo tập" pressed straight after typing asks about what was just saved.
+  const savingSlot = useRef<Promise<BuildpcConfig | null>>(Promise.resolve(null));
 
   const loadList = useCallback(async () => {
     try {
@@ -144,15 +157,56 @@ export default function BuildpcPage() {
       .catch((err) => message.error(errorMessage(err)));
   }, [topic, message]);
 
-  async function saveSlot(slot: BuildpcSlot, fields: { product_id?: number | null; reference_price?: number | null }) {
+  const nextPosition = config?.slots.find((slot) => !slot.video_id)?.position;
+  useEffect(() => {
+    if (!config || !nextPosition) return;
+    api<BuildpcCandidate[]>(`/buildpc-configs/${config.id}/slots/${nextPosition}/candidates`)
+      .then(setCandidates)
+      .catch((err) => message.error(errorMessage(err)));
+  }, [config, nextPosition, message]);
+
+  type SlotFields = { product_id?: number | null; reference_price?: number | null; variant?: string | null };
+
+  function saveSlot(slot: BuildpcSlot, fields: SlotFields) {
     if (!config) return;
-    try {
-      setConfig(await api<BuildpcConfig>(`/buildpc-configs/${config.id}/slots/${slot.position}`, "PUT", fields));
-      if (fields.product_id !== undefined) setDisplayName(""); // another product: its own name for the video
-      await loadList();
-    } catch (err) {
-      message.error(errorMessage(err));
-    }
+    const url = `/buildpc-configs/${config.id}/slots/${slot.position}`;
+    savingSlot.current = savingSlot.current.then(async () => {
+      try {
+        const next = await api<BuildpcConfig>(url, "PUT", fields);
+        setConfig(next);
+        if (fields.product_id !== undefined) setDisplayName(""); // another product: its own name for the video
+        // The variant is the name the video shows, until the member words their own.
+        if (fields.variant !== undefined) {
+          setDisplayName((shown) => (!shown.trim() || shown === slot.variant ? (fields.variant ?? "") : shown));
+        }
+        await loadList();
+        return next;
+      } catch (err) {
+        message.error(errorMessage(err));
+        return null;
+      }
+    });
+  }
+
+  /** Asks first when the part has a warning; the episode is made either way the member chooses. */
+  async function askEpisode(slot: BuildpcSlot) {
+    const saved = await savingSlot.current;
+    const current = saved?.id === config?.id ? saved?.slots.find((one) => one.id === slot.id) : undefined;
+    const warnings = (current ?? slot).compat?.rules.filter((rule) => rule.status === "warn") ?? [];
+    if (warnings.length === 0) return makeEpisode(slot);
+    modal.confirm({
+      title: `Tập ${slot.position} còn cảnh báo`,
+      content: (
+        <ul style={{ paddingLeft: 18, margin: 0 }} data-testid="buildpc-warnings">
+          {warnings.map((rule) => (
+            <li key={rule.code}>{rule.message}</li>
+          ))}
+        </ul>
+      ),
+      okText: "Vẫn tạo",
+      cancelText: "Chọn món khác",
+      onOk: () => makeEpisode(slot),
+    });
   }
 
   async function remove() {
@@ -222,8 +276,12 @@ export default function BuildpcPage() {
   );
   const reason = next ? lockReason(next, displayName) : null;
   const usedElsewhere = new Set(slots.filter((slot) => slot !== next && slot.product).map((slot) => slot.product!.id));
-  const ofPart = next ? stock.filter((product) => isOfPart(product, next.part)) : [];
-  const offered = (showAll || ofPart.length === 0 ? stock : ofPart).filter((product) => !usedElsewhere.has(product.id));
+  // Best first (api): what fits, then what cannot be told, then what is warned.
+  const rank = new Map(candidates.map((one, index) => [one.product_id, { ...one, index }]));
+  const ofPart = next ? stock.filter((product) => rank.get(product.id)?.of_part || isOfPart(product, next.part)) : [];
+  const offered = (showAll || ofPart.length === 0 ? stock : ofPart)
+    .filter((product) => !usedElsewhere.has(product.id))
+    .sort((a, b) => (rank.get(a.id)?.index ?? stock.length) - (rank.get(b.id)?.index ?? stock.length));
   const picked = look !== null ? SANSALE_LOOKS[look - 1] : null;
 
   return (
@@ -351,10 +409,14 @@ export default function BuildpcPage() {
                           ...(next.product && !offered.some((one) => one.id === next.product?.id)
                             ? [{ value: next.product.id, label: next.product.name }]
                             : []),
-                          ...offered.map((product) => ({
-                            value: product.id,
-                            label: `${product.name.slice(0, 70)} · ${money(product.price)}`,
-                          })),
+                          ...offered.map((product) => {
+                            const status = rank.get(product.id)?.status;
+                            const mark = status ? `${MARKS[status].mark} ` : "";
+                            return {
+                              value: product.id,
+                              label: `${mark}${product.name.slice(0, 70)} · ${money(product.price)}`,
+                            };
+                          }),
                         ]}
                         data-testid={`slot-product-${next.position}`}
                       />
@@ -373,7 +435,38 @@ export default function BuildpcPage() {
                           {showAll ? `Chỉ hiện ${next.label}` : "Hiện cả kho"}
                         </Button>
                       )}
+                      {next.compat && (
+                        <ul style={{ listStyle: "none", padding: 0, margin: 0 }} data-testid="buildpc-compat">
+                          {next.compat.rules.map((rule) => (
+                            <li key={rule.code} style={{ color: MARKS[rule.status].color, fontSize: 13 }}>
+                              {MARKS[rule.status].mark} {rule.message}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </Flex>
+                    {next.product?.variants_ambiguous && (
+                      <Flex vertical gap={4}>
+                        <label htmlFor="buildpc-next-variant" style={{ fontSize: 13 }}>
+                          Phân loại (bắt buộc)
+                        </label>
+                        <Input
+                          id="buildpc-next-variant"
+                          maxLength={60}
+                          disabled={!config.can_edit}
+                          defaultValue={next.variant ?? ""}
+                          key={`${next.id}-${next.product.id}`}
+                          status={next.variant ? undefined : "error"}
+                          placeholder="Ví dụ: i5 14400F, 750W"
+                          onBlur={(event) => {
+                            const value = event.target.value.trim() || null;
+                            if (value !== next.variant) saveSlot(next, { variant: value });
+                          }}
+                          style={{ minHeight: 44 }}
+                          data-testid="buildpc-next-variant"
+                        />
+                      </Flex>
+                    )}
                     {next.product && (
                       <Flex vertical gap={4}>
                         <label htmlFor="buildpc-next-display" style={{ fontSize: 13 }}>
@@ -437,7 +530,7 @@ export default function BuildpcPage() {
                           onBlur={(event) => {
                             const value = Number(event.target.value.replace(/\D/g, ""));
                             const price = value > 0 ? value : null;
-                            if (price !== next.reference_price) void saveSlot(next, { reference_price: price });
+                            if (price !== next.reference_price) saveSlot(next, { reference_price: price });
                           }}
                           style={{ width: "100%", minHeight: 44 }}
                           addonAfter="đ"
@@ -469,7 +562,7 @@ export default function BuildpcPage() {
                         loading={making}
                         aria-describedby="buildpc-next-reason"
                         data-testid={`slot-episode-${next.position}`}
-                        onClick={() => void makeEpisode(next)}
+                        onClick={() => void askEpisode(next)}
                         style={{ minHeight: 44 }}
                       >
                         Tạo tập {next.position}

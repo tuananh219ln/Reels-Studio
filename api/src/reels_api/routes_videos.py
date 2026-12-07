@@ -450,7 +450,7 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
         slot = buildpc_config.slot_for_episode(db, body.slot_id)
         body = body.model_copy(update={"knowledge_topic_id": slot.config.knowledge_topic_id})
         episode = sansale.check_episode(
-            sansale_buildpc.episode_for_slot(db, slot, body.look, body.display_name), body.kind
+            sansale_buildpc.episode_for_slot(db, slot, body.look, body.display_name or slot.variant), body.kind
         )
     elif body.kind == "sansale-review" and body.product_id is not None:
         product = sansale_review.product_for_review(db, body.product_id)

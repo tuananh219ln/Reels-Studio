@@ -3361,6 +3361,15 @@ export type VideoStory = {
   text: string;
 };
 
+/** Whether a part fits the others and its budget (api buildpc_compat): the rules warn, they never block. */
+export type CompatStatus = "ok" | "warn" | "unknown";
+export type Compat = {
+  status: CompatStatus;
+  rules: { code: string; status: CompatStatus; message: string; with_position: number | null }[];
+};
+/** A product offered for a part, in the order to show them (api …/candidates). */
+export type BuildpcCandidate = Compat & { product_id: number; of_part: boolean; price: number };
+
 /** One part of a Cấu hình of the Build PC series (api buildpc_config.payload). */
 export type BuildpcSlot = {
   id: number;
@@ -3370,7 +3379,11 @@ export type BuildpcSlot = {
   label: string;
   /** Its share of the budget, VND. */
   planned: number;
-  product: { id: number; name: string; price: number; image: string | null } | null;
+  product: { id: number; name: string; price: number; image: string | null; variants_ambiguous: boolean } | null;
+  /** Which one it is, where the product's link sells several. */
+  variant: string | null;
+  /** Against the other chosen parts; null without a product. */
+  compat: Compat | null;
   reference_price: number | null;
   video_id: number | null;
   /** What the list says of the episode made from this part: "Chưa render" or "Đã render"; null without a video. */

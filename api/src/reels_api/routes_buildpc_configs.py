@@ -3,12 +3,13 @@ each, one episode a day. Any member sees them all; only the member who made one 
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from . import buildpc_config
+from . import affiliate, buildpc_compat, buildpc_config
 from .db import get_db
 from .errors import ApiError
-from .models import BuildpcConfig, BuildpcSlot, KnowledgeTopic, Session
+from .models import AffiliateProduct, BuildpcConfig, BuildpcSlot, KnowledgeTopic, Session
 from .sessions import current_member
 
 router = APIRouter(prefix="/api/buildpc-configs")
@@ -32,6 +33,14 @@ class ConfigPatch(BaseModel):
 class SlotPatch(BaseModel):
     product_id: int | None = None
     reference_price: int | None = None
+    variant: str | None = None
+
+
+def _slot(config: BuildpcConfig, position: int) -> BuildpcSlot:
+    slot = next((s for s in config.slots if s.position == position), None)
+    if slot is None:
+        raise ApiError(404, "slot_not_found", "Không tìm thấy ô của cấu hình")
+    return slot
 
 
 def _config(db: DbSession, config_id: int) -> BuildpcConfig:
@@ -98,9 +107,55 @@ def put_slot(
     """Chooses the product and the reference price of a part: what the body names is set (a null product empties it)."""
     config = _config(db, config_id)
     _mine(config, me)
-    slot: BuildpcSlot | None = next((s for s in config.slots if s.position == position), None)
-    if slot is None:
-        raise ApiError(404, "slot_not_found", "Không tìm thấy ô của cấu hình")
+    slot = _slot(config, position)
     buildpc_config.set_slot(db, config, slot, body.model_dump(exclude_unset=True))
     db.commit()
     return buildpc_config.payload(config, me.user_id)
+
+
+@router.get("/{config_id}/compat")
+def compat(
+    config_id: int,
+    product_id: int | None = None,
+    position: int | None = None,
+    variant: str | None = None,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+) -> dict:
+    """Without `product_id`: every chosen part against the others. With it: what that product gives for the part at
+    `position` (by default the part its specs say it is, else the next one without a video)."""
+    config = _config(db, config_id)
+    if product_id is None:
+        return {"slots": buildpc_compat.whole(config)}
+    product = db.get(AffiliateProduct, product_id)
+    if product is None:
+        raise ApiError(404, "product_not_found", "Không tìm thấy sản phẩm (có thể đã bị xóa)")
+    if position is not None:
+        slot = _slot(config, position)
+    else:
+        part = (product.specs or {}).get("part")
+        slot = next(
+            (s for s in config.slots if buildpc_compat.SPEC_PARTS[s.part] == part),
+            next((s for s in config.slots if s.video_id is None), config.slots[-1]),
+        )
+    if variant is None and slot.product_id == product.id:
+        variant = slot.variant
+    result = buildpc_compat.for_product(config, slot, product, variant)
+    return {"product_id": product.id, "position": slot.position, **result}
+
+
+@router.get("/{config_id}/slots/{position}/candidates")
+def candidates(
+    config_id: int, position: int, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+) -> list[dict]:
+    """The group's usable Shopee products with how each would fit the part, best first."""
+    config = _config(db, config_id)
+    slot = _slot(config, position)
+    products = db.scalars(
+        select(AffiliateProduct).where(
+            AffiliateProduct.knowledge_topic_id == config.knowledge_topic_id,
+            AffiliateProduct.platform == "shopee",
+            AffiliateProduct.status == "approved",
+        )
+    ).all()
+    return buildpc_compat.ranked(config, slot, [p for p in products if affiliate.usable(p)])
