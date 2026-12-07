@@ -131,6 +131,14 @@ def copy_own_photos(storage: DirectoryStorage, video: Video, public: Path, job_i
     return found
 
 
+def _aspect(picture: Path) -> float:
+    try:
+        with Image.open(picture) as image:
+            return round(image.width / image.height, 4)
+    except OSError:
+        raise SansaleRenderError("Không đọc được ảnh sản phẩm", "Chọn ảnh khác cho sản phẩm hoặc bỏ điểm chỉ") from None
+
+
 def _run(argv: list[str], cwd: Path, what: str) -> None:
     try:
         done = subprocess.run(
@@ -221,10 +229,9 @@ def run(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
             raise SansaleRenderError(err.message, err.detail) from None
         signature = sansale.signature(episode, video.kind, sansale_voice.sound_state(video))
         started = time.monotonic()
-        stock_aspect = None
-        if photo is not None:
-            with Image.open(photo) as picture:
-                stock_aspect = round(picture.width / picture.height, 4)
+        # Only a pointer on the stock picture needs its shape.
+        pointed = photo is not None and "point" in video.sansale["episode"]
+        stock_aspect = _aspect(photo) if pointed else None
         props = props_of(video, photo.name if photo else None, sound, own, stock_aspect)
         output = render_file(props, folder / "video.mp4", photo)
         elapsed = time.monotonic() - started
