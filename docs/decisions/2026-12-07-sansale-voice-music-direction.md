@@ -21,5 +21,6 @@ Asked by the owner after [the audio peak fix](2026-12-07-sansale-audio-peak.md) 
   stretch to the voice, ducking); [its decision](2026-12-07-sansale-voice-music.md) says how.
 - **Real voices for the CI samples**: CI has no ElevenLabs or VieNeu key and AGENTS.md forbids calling the real APIs from
   tests, so the owner makes the voice lines in the production app (videos "Tự viết") and pins the MP3s into the PR as fixtures;
-  CI renders the two `Features-TufB760M-voice` samples from them (`vieneu:Trí Phương` and ElevenLabs), with no API call.
+  CI renders `Features-TufB760M-voice` from them with no API call. Only the voice of Trí Phương (`vieneu:Trí Phương`) has MP3s: the
+  ElevenLabs sample was dropped by the owner and CI skips it.
 - **A person listens to these renders** (AGENTS.md) before the voice-music PR is merged.
