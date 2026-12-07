@@ -41,7 +41,7 @@ def test_an_episode_makes_a_video_with_no_scenes_no_script_and_no_job(an, db):
     assert body["kind"] == "sansale-buildpc" and body["can_render"] is False and body["scenes"] == []
     assert body["sansale"]["episode"]["hook"] == BUILD["hook"] and body["sansale"]["rendered"] is False
     # Nothing is wrong with the data; the post still has no title and no affiliate link.
-    assert set(problems(response)) == {"no_title", "no_affiliate"}
+    assert set(problems(response)) == {"no_title", "no_affiliate", "no_photo"}
 
 
 def test_the_page_is_told_how_long_the_video_will_be(an, db):

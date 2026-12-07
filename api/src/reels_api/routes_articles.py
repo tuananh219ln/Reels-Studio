@@ -332,7 +332,7 @@ def create_from_product(
     if stored is not None:
         warnings.extend(_stored_photo(article_id, stored, bool(caption), me, db, storage))
     elif not photo:
-        warnings.append("Sản phẩm chưa có ảnh: thêm ảnh vào bài")
+        warnings.append("Sản phẩm chưa có link ảnh: thêm ảnh vào bài")
     else:
         warnings.extend(_product_photo(article_id, photo, bool(caption), me, db, storage))
     return article_posts.payload(db, db.get(Article, article_id)) | {"warnings": warnings}

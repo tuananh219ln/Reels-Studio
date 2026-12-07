@@ -52,7 +52,7 @@ def test_a_part_makes_an_episode_filled_in_from_it(an, db):
     assert data["hook"] == ["MAINBOARD", "GIẢM", "700K?!"] and data["next"] == "CPU" and data["poll"] == ["CPU", "RAM"]
     assert "*B760M-PLUS*" in data["brand"] and data["callout"]["sub"] == "INTEL"
     # The draft respects the template's limits: only the post's title is left to write.
-    assert {p["id"] for p in body["sansale"]["problems"]} == {"no_title"}
+    assert {p["id"] for p in body["sansale"]["problems"]} == {"no_title", "no_photo"}
     video = db.get(Video, body["id"])
     slot = db.scalars(select(BuildpcSlot).where(BuildpcSlot.position == 1)).one()
     assert slot.video_id == video.id and video.knowledge_topic_id == made["knowledge_topic_id"]
