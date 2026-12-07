@@ -13,7 +13,7 @@ import SansaleLookPicker from "@/components/video/SansaleLookPicker";
 import { EditorContext } from "@/components/video/AutoSaveField";
 import { PostRows, PublishButton, type Platform } from "@/components/video/PublishCard";
 import MusicCard from "@/components/video/MusicCard";
-import SansaleReviewFeatures from "@/components/video/SansaleReviewFeatures";
+import SansaleReviewFeatures, { SansaleReviewProductPhoto } from "@/components/video/SansaleReviewFeatures";
 import SansaleScenes from "@/components/video/SansaleScenes";
 import { SANSALE_LOOKS, SANSALE_THEMES } from "@/components/video/sansaleTemplates";
 import { VoicePicker } from "@/components/video/VideoSettings";
@@ -806,6 +806,7 @@ export default function SansaleReview({
                   </Field>
                 ))}
               </Flex>
+              <SansaleReviewProductPhoto video={video} episode={episode} edit={edit} flush={flush} />
             </Flex>
 
             <SansaleReviewFeatures video={video} episode={episode} edit={edit} flush={flush} />
