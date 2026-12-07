@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session as DbSession
 
-from . import sansale, sansale_voice
+from . import sansale, sansale_buildpc, sansale_voice
 from .db import get_db
 from .errors import ApiError
 from .models import Session, Video
@@ -53,6 +53,9 @@ def patch_episode(
         elif "priced_at" in before:
             episode["priced_at"] = before["priced_at"]
         data["episode"] = episode
+        # The app's own name follows the short name; a name a member typed is left alone.
+        if data.get("name_prefix") and video.name in (None, data.get("auto_name")):
+            video.name = data["auto_name"] = sansale_buildpc.internal_name(data["name_prefix"], episode)
     if body.post_title is not None:
         title = " ".join(body.post_title.split())
         if len(title) > MAX_POST_TITLE:
