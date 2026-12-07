@@ -434,4 +434,4 @@ def test_a_review_draft_from_a_product_is_kept_and_only_its_texts_are_missing():
     assert (kept["photo"], kept["series"], kept["variants"]["outro"], kept["art"]) == (7, "review", "cta", "none")
     assert kept["hook"][2] == "280K?!" and "*AU75*" in kept["brand"]
     found = sansale.problems(kept, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True)
-    assert {item["id"] for item in found} == {"empty", "no_score"}
+    assert {item["id"] for item in found} == {"empty", "no_score", "review_short"}
