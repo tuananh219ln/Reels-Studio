@@ -294,3 +294,41 @@ def test_a_video_that_has_its_own_picture_is_not_told_the_product_has_none(an, d
     video.sansale = {**video.sansale, "episode": {**video.sansale["episode"], "photo_media": "m1"}}
     db.commit()
     assert "no_photo" not in problems(an.get(f"/api/videos/{video.id}"))
+
+
+def test_a_review_names_the_shop_only_once_it_is_ticked_and_then_follows_it(an, db):
+    me = db.scalars(select(User)).first()
+    row = product(db, me, name="Bàn phím cơ Aula AU75", price=1_310_000, shop_name="Flash Titan")
+    body = {"topic": "", "kind": "sansale-review", "product_id": row.id, "reference_price": 1_399_000}
+    made = an.post("/api/videos", json=body)
+    assert made.status_code == 201, made.text
+    video_id = made.json()["id"]
+    data = made.json()["sansale"]["episode"]
+    # The product's shop is there for the page, but not named: there may be no booking with it.
+    assert data["shop"] == "Flash Titan" and "say_shop" not in data and "voice" not in data
+    assert data["captions"][3] == "Link mua ở bình luận ghim nhé!"
+    ticked = patch(an, video_id, episode={"say_shop": True})
+    assert ticked.status_code == 200, ticked.text
+    data = ticked.json()["sansale"]["episode"]
+    assert data["captions"][3] == "Giá này săn ở shop Flash Titan, link ở bình luận ghim!"
+    assert "một củ ba mốt ở shop Flash Titan" in data["voice"]["lines"]["outro"]
+    assert data["voice"]["on"] is False and "Shopee" not in str(data["captions"]) + str(data["voice"])
+    # A new shop typed on the page makes the words again; words the member wrote are left alone.
+    again = patch(an, video_id, episode={"shop": "Hoàng Hà"}).json()["sansale"]["episode"]
+    assert "ở shop Hoàng Hà" in again["voice"]["lines"]["outro"]
+    patch(an, video_id, episode={"captions": [*again["captions"][:3], "Câu của tôi"]})
+    kept = patch(an, video_id, episode={"shop": "Khác"}).json()["sansale"]["episode"]
+    assert kept["captions"][3] == "Câu của tôi"
+    # Unticked: the shop stays in its box, the words that were made for it go.
+    off = patch(an, video_id, episode={"say_shop": False}).json()["sansale"]["episode"]
+    assert "say_shop" not in off and off["shop"] == "Khác" and "ở shop" not in str(off.get("voice", {}))
+
+
+def test_a_review_of_a_product_without_a_shop_keeps_the_plain_closing(an, db):
+    me = db.scalars(select(User)).first()
+    row = product(db, me, name="Chuột", price=500_000, shop_name="")
+    made = an.post(
+        "/api/videos", json={"topic": "", "kind": "sansale-review", "product_id": row.id, "reference_price": 900_000}
+    )
+    data = made.json()["sansale"]["episode"]
+    assert "shop" not in data and "voice" not in data and data["captions"][3] == "Link mua ở bình luận ghim nhé!"
