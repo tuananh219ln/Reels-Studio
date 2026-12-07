@@ -11,7 +11,7 @@ import VideoStatusTags from "@/components/VideoStatusTags";
 import DeleteVideoContent, { deleteBlock } from "@/components/video/DeleteVideoContent";
 import SansaleLookPicker from "@/components/video/SansaleLookPicker";
 import { EditorContext } from "@/components/video/AutoSaveField";
-import { PostRows, PublishButton } from "@/components/video/PublishCard";
+import { PostRows, PublishButton, type Platform } from "@/components/video/PublishCard";
 import MusicCard from "@/components/video/MusicCard";
 import { SANSALE_LOOKS, SANSALE_THEMES } from "@/components/video/sansaleTemplates";
 import { VoicePicker } from "@/components/video/VideoSettings";
@@ -248,6 +248,31 @@ export default function SansaleReview({
   };
   // "Đăng bài" only for an MP4 that says what the page says (the api checks the same: 409 mp4_outdated).
   const postable = rendered && !state.outdated && !busy;
+  // What is still wrong besides the render (price over 24 h old, no title, no affiliate link...): posting asks first.
+  const toCheck = problems.filter((problem) => problem.id !== "outdated");
+  const [postRequest, setPostRequest] = useState<{ platform: Platform; at: number } | null>(null);
+  function openPost() {
+    setPostRequest({ platform: video.platform, at: Date.now() });
+  }
+  function askToPost() {
+    if (toCheck.length === 0) {
+      openPost();
+      return;
+    }
+    modal.confirm({
+      title: "Video còn mục cần xem lại, vẫn đăng?",
+      content: (
+        <ul style={{ margin: 0, paddingLeft: 18 }}>
+          {toCheck.map((problem) => (
+            <li key={problem.id}>{problem.message}</li>
+          ))}
+        </ul>
+      ),
+      okText: "Vẫn đăng",
+      cancelText: "Quay lại sửa",
+      onOk: openPost,
+    });
+  }
   async function renderNow() {
     try {
       await flush();
@@ -359,22 +384,18 @@ export default function SansaleReview({
                       : "Tạo MP4 từ dữ liệu của tập."}
             </Typography.Text>
           </Flex>
-          {rendered &&
-            (postable ? (
-              <EditorContext.Provider value={editor}>
+          {rendered && (
+            <EditorContext.Provider value={editor}>
+              <Tooltip title={postable ? undefined : "Hãy render lại cho khớp dữ liệu rồi đăng"}>
                 <span data-testid="sansale-publish">
-                  <PublishButton video={video} />
-                </span>
-              </EditorContext.Provider>
-            ) : (
-              <Tooltip title="Hãy render lại cho khớp dữ liệu rồi đăng">
-                <span data-testid="sansale-publish">
-                  <Button disabled style={TOUCH}>
+                  <Button disabled={!postable} onClick={askToPost} style={TOUCH}>
                     Đăng bài
                   </Button>
                 </span>
               </Tooltip>
-            ))}
+              <PublishButton video={video} request={postRequest} trigger={false} />
+            </EditorContext.Provider>
+          )}
           <Dropdown
             trigger={["click"]}
             menu={{
@@ -793,30 +814,40 @@ export default function SansaleReview({
                       <Tag>chưa tạo</Tag>
                     )}
                   </Flex>
-                  <Field id={`sansale-caption-${line.key}`} label="Phụ đề (viết chuẩn)">
-                    <Input
-                      id={`sansale-caption-${line.key}`}
-                      value={index === undefined ? line.caption : episode.captions[index]}
-                      readOnly={index === undefined}
-                      onChange={(event) => index !== undefined && editList("captions", index, event.target.value)}
-                      style={TOUCH}
-                    />
-                  </Field>
-                  <Field
-                    id={`sansale-voice-${line.key}`}
-                    label="Lời đọc"
-                    note="số và tên tiếng Anh viết như đọc; để trống thì đọc đúng phụ đề"
-                  >
-                    <Input
-                      id={`sansale-voice-${line.key}`}
-                      value={episode.voice?.lines?.[line.key] ?? ""}
-                      placeholder={line.caption}
-                      onChange={(event) =>
-                        editVoice({ lines: { ...(episode.voice?.lines ?? {}), [line.key]: event.target.value } })
-                      }
-                      style={TOUCH}
-                    />
-                  </Field>
+                  <Flex gap={8} wrap align="start">
+                    <div style={{ flex: "1 1 260px", minWidth: 0 }}>
+                      <Field id={`sansale-caption-${line.key}`} label="Phụ đề (viết chuẩn)">
+                        <Input.TextArea
+                          id={`sansale-caption-${line.key}`}
+                          value={index === undefined ? line.caption : episode.captions[index]}
+                          readOnly={index === undefined}
+                          autoSize={{ minRows: 1 }}
+                          onPressEnter={(event) => event.preventDefault()}
+                          onChange={(event) => index !== undefined && editList("captions", index, event.target.value)}
+                          style={{ minHeight: 44 }}
+                        />
+                      </Field>
+                    </div>
+                    <div style={{ flex: "1 1 260px", minWidth: 0 }}>
+                      <Field
+                        id={`sansale-voice-${line.key}`}
+                        label="Lời đọc"
+                        note="số và tên tiếng Anh viết như đọc; để trống thì đọc đúng phụ đề"
+                      >
+                        <Input.TextArea
+                          id={`sansale-voice-${line.key}`}
+                          value={episode.voice?.lines?.[line.key] ?? ""}
+                          placeholder={line.caption}
+                          autoSize={{ minRows: 1 }}
+                          onPressEnter={(event) => event.preventDefault()}
+                          onChange={(event) =>
+                            editVoice({ lines: { ...(episode.voice?.lines ?? {}), [line.key]: event.target.value } })
+                          }
+                          style={{ minHeight: 44 }}
+                        />
+                      </Field>
+                    </div>
+                  </Flex>
                 </Flex>
               );
             })}

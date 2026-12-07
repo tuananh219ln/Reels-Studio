@@ -20,7 +20,7 @@ from .ownership import ensure_can_take_down, ensure_page_owner
 from .routes_videos import MAX_SCHEDULE_DELAY, MIN_SCHEDULE_DELAY, invalid
 from .sessions import current_member, now
 from .storage import DirectoryStorage, get_storage
-from .videos import active_job, ensure_unlocked, lock_video, render_signature, split_scenes, video_payload
+from .videos import active_job, ensure_unlocked, lock_video, mp4_is_current, split_scenes, video_payload
 
 router = APIRouter(prefix="/api/instagram")
 
@@ -40,7 +40,7 @@ def publish(
     if not video.mp4_key:
         raise ApiError(409, "no_mp4", "Video chưa có MP4, hãy render trước")
     title, scenes = split_scenes(db, video)
-    if video.rendered_signature != render_signature(video, title, scenes):
+    if not mp4_is_current(video, title, scenes):
         raise ApiError(409, "mp4_outdated", "MP4 chưa cập nhật theo bản sửa, hãy render lại rồi đăng")
     review.ensure_approved(video)
     when = body.scheduled_at

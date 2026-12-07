@@ -253,3 +253,12 @@ def test_a_sansale_video_edited_after_its_render_is_not_posted(an, db, storage):
     assert patch(an, video_id, episode={"theme": "aurora"}).status_code == 200
     response = an.post(f"/api/videos/{video_id}/publish", json={"fanpage_id": fanpage_id(db, db.scalar(select(User)))})
     assert response.status_code == 409 and response.json()["code"] == "mp4_outdated"
+
+
+def test_the_status_of_a_sansale_video_follows_its_own_fingerprint_not_the_scenes(an, db, storage):
+    video_id = make(an, db).json()["id"]
+    with_mp4(db, storage, video_id)
+    body = an.get(f"/api/videos/{video_id}").json()
+    assert body["mp4_outdated"] is False and body["sansale"]["outdated"] is False
+    saved = patch(an, video_id, episode={"theme": "aurora"}).json()
+    assert saved["mp4_outdated"] is True and saved["sansale"]["outdated"] is True
