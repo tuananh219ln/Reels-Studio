@@ -695,14 +695,29 @@ export type UploadText = {
 export type VideoKind = "chia-canh" | "sansale-buildpc" | "sansale-review";
 
 /** The template's episode (remotion/sansale/src/episodes.ts), as the api keeps it (api sansale.check_episode). */
+export type SansaleFocus = { x: number; y: number; w: number; h: number };
+export type SansaleFeature = {
+  label: string;
+  sub: string;
+  caption: string;
+  /** A box on the product's picture, in fractions of its width and height; null: the picture only drifts. */
+  focus: SansaleFocus | null;
+  icon: string;
+};
+export type SansaleFit = { tags: string[]; note: string; caption: string };
+
 export type SansaleEpisode = {
   tap?: number;
   theme: string;
-  variants: { hook: string; product: string; price: string; outro: string };
+  /** `features`: how the Tính năng scenes move (zoom, callout, split); absent means zoom. */
+  variants: { hook: string; product: string; price: string; outro: string; features?: string };
   fx?: { transition: string; rays?: boolean; sparks?: boolean; flare?: boolean; chroma?: boolean };
   slot?: string;
   /** A stock product (AffiliateProduct) id: its picture replaces the drawing in the video. */
   photo?: number | null;
+  /** The Tính năng scenes (up to 3) and the "Hợp với ai" scene of a Build PC episode. */
+  features?: SansaleFeature[];
+  fit?: SansaleFit;
   shortName?: string;
   hook: string[];
   brand: string;

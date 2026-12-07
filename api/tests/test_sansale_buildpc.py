@@ -127,3 +127,22 @@ def test_a_short_name_needs_no_display_name_but_may_have_one(an, db):
     choose(an, db, made, 1, "Main ASUS TUF B760M", 2_700_000, 3_400_000)
     data = episode(an, made, 1, display_name="Main TUF B760M").json()["sansale"]["episode"]
     assert data["captions"][1] == "Main TUF B760M"
+
+
+def test_the_internal_name_is_made_from_the_configuration_the_part_and_the_short_name(an, db):
+    made = config(an, db)
+    choose(an, db, made, 2, "i5 14400F", 3_500_000, 4_200_000)
+    video = episode(an, made, 2).json()
+    short = video["sansale"]["episode"]["shortName"]
+    label = video["sansale"]["episode"]["callout"]["label"]
+    assert video["name"].startswith("Intel · 30tr · Tập 2/8 · ")
+    assert video["name"].endswith(short) and label.casefold() in video["name"].casefold()
+
+    # A new short name renames the video while its name is still the app's own.
+    saved = an.patch(f"/api/sansale/{video['id']}", json={"episode": {"shortName": "I5 MỚI"}}).json()
+    assert saved["name"].endswith("I5 MỚI")
+
+    # A name a member typed stays.
+    assert an.patch(f"/api/videos/{video['id']}", json={"name": "Tên của tôi"}).status_code == 200
+    saved = an.patch(f"/api/sansale/{video['id']}", json={"episode": {"shortName": "KHÁC"}}).json()
+    assert saved["name"] == "Tên của tôi"
