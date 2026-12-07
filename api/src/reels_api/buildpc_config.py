@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import object_session
 
-from . import affiliate, product_images
+from . import affiliate, buildpc_compat, product_images
 from .errors import ApiError
 from .models import AffiliateProduct, BuildpcConfig, BuildpcSlot, Video
 
@@ -95,7 +95,7 @@ def set_slot(db: DbSession, config: BuildpcConfig, slot: BuildpcSlot, fields: di
         if product_id is None:
             # The relationship too, not only the id: sessions here do not expire on commit, so a product already loaded
             # (or loaded as none) would be read stale until the session is dropped.
-            slot.product, slot.product_id = None, None
+            slot.product, slot.product_id, slot.variant = None, None, None
         else:
             product = db.get(AffiliateProduct, product_id)
             if product is None:
@@ -108,7 +108,11 @@ def set_slot(db: DbSession, config: BuildpcConfig, slot: BuildpcSlot, fields: di
                 )
             if any(other.product_id == product.id and other.id != slot.id for other in config.slots):
                 raise ApiError(409, "product_in_config", "Sản phẩm này đã nằm ở một ô khác của cấu hình")
+            if product.id != slot.product_id:
+                slot.variant = None  # it was the other product's
             slot.product, slot.product_id = product, product.id
+    if "variant" in fields:
+        slot.variant = _name(fields["variant"], "phân loại", 60, required=False) or None
     if "reference_price" in fields:
         price = fields["reference_price"]
         slot.reference_price = None if price is None else _money(price, "giá tham khảo", 1000, MAX_PRICE)
@@ -169,6 +173,8 @@ def slot_for_episode(db: DbSession, slot_id: int) -> BuildpcSlot:
         raise ApiError(404, "slot_not_found", "Không tìm thấy ô của cấu hình")
     if slot.product_id is None:
         raise ApiError(409, "slot_without_product", "Ô này chưa chọn sản phẩm")
+    if (slot.product.specs or {}).get("variants_ambiguous") and not slot.variant:
+        raise ApiError(409, "slot_without_variant", "Link có nhiều phân loại, hãy ghi phân loại đã chọn")
     if slot.video_id is not None and db.get(Video, slot.video_id) is not None:
         raise ApiError(409, "slot_has_episode", "Ô này đã có tập, xoá video của nó trước nếu muốn làm lại")
     return slot
@@ -178,6 +184,7 @@ def payload(config: BuildpcConfig, viewer_id: int) -> dict:
     from .routes_affiliate import _picture  # the stock's own picture address, as the product table shows it
 
     db = object_session(config)
+    compat = {row.pop("position"): row for row in buildpc_compat.whole(config)}
     slots = []
     for slot in config.slots:
         product = slot.product
@@ -196,7 +203,10 @@ def payload(config: BuildpcConfig, viewer_id: int) -> dict:
                     "name": product.name,
                     "price": product.price,
                     "image": _picture(product, str(product_images.SQUARES[0])),
+                    "variants_ambiguous": bool((product.specs or {}).get("variants_ambiguous")),
                 },
+                "variant": slot.variant,
+                "compat": compat.get(slot.position),
                 "reference_price": slot.reference_price,
                 "video_id": slot.video_id,
                 # What the list says of the episode: only where it stands as a file (posting is the video page's).

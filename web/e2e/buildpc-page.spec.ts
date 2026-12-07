@@ -71,3 +71,29 @@ test("Đã chi and Tiết kiệm count only the parts whose episode was made, no
   await expect(stats).not.toContainText("6.383.000");
   await expect(stats).toContainText("500.000đ"); // the saving of the first part alone
 });
+
+test("a warned part asks before Tạo tập, listing the warnings", async ({ page }) => {
+  await loginAsSeed(page);
+  await newConfig(page);
+  const message = "RAM DDR5 không lắp được main DDR4 (tập 1).";
+  // The warning itself is the api's (test_buildpc_compat.py); here, what the page does with it.
+  await page.route(/\/api\/buildpc-configs\/\d+$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const body = await (await route.fetch()).json();
+    body.slots[0].product = { id: 1, name: "RAM", price: 100_000, image: null, variants_ambiguous: false };
+    body.slots[0].reference_price = 200_000;
+    body.slots[0].compat = {
+      status: "warn",
+      rules: [{ code: "ram_type", status: "warn", message, with_position: 1 }],
+    };
+    return route.fulfill({ json: body });
+  });
+  await page.goto("/buildpc");
+  await expect(page.getByTestId("buildpc-compat")).toContainText(`⚠ ${message}`);
+  await page.getByTestId("slot-episode-1").click();
+  await expect(page.getByTestId("buildpc-warnings")).toContainText(message);
+  await expect(page.getByRole("button", { name: "Vẫn tạo" })).toBeVisible();
+  await page.getByRole("button", { name: "Chọn món khác" }).click();
+  await expect(page.getByTestId("buildpc-warnings")).toBeHidden();
+  await expect(page).toHaveURL(/\/buildpc$/);
+});
