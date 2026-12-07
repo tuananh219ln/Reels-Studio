@@ -822,7 +822,7 @@ export default function SansaleReview({
               <Field
                 id="sansale-shop"
                 label="Shop"
-                note="tên shop của sản phẩm; chỉ nói trong video khi tích “Nhà tài trợ”"
+                note="tên shop của sản phẩm; chỉ nói trong video khi tích ô bên cạnh (shop tài trợ, đã booking)"
               >
                 <Flex wrap gap={12} align="center">
                   <Input
@@ -838,7 +838,7 @@ export default function SansaleReview({
                     onChange={(event) => edit({ say_shop: event.target.checked })}
                     data-testid="sansale-say-shop"
                   >
-                    {(episode.shop ?? "").trim() || "Shop"} (Nhà tài trợ)
+                    {(episode.shop ?? "").trim() || "Shop"}
                   </Checkbox>
                 </Flex>
               </Field>

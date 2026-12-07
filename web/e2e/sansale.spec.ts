@@ -266,7 +266,7 @@ test("a Review đơn page adds, fills and moves Tính năng scenes, and the leng
   await expect(page.locator("#sansale-shop")).toHaveValue("");
   await expect(page.getByTestId("sansale-say-shop")).toBeDisabled();
   await page.locator("#sansale-shop").fill("Flash Titan");
-  await expect(page.getByText("Flash Titan (Nhà tài trợ)")).toBeVisible();
+  await expect(page.getByTestId("sansale-say-shop").locator("xpath=ancestor::label")).toContainText("Flash Titan");
   await page.getByTestId("sansale-say-shop").check();
   await expect(page.getByTestId("sansale-save-status")).toHaveText("Đã lưu");
   const block = page.getByTestId("sansale-review-features");

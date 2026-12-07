@@ -1,11 +1,11 @@
 # Review đơn nói tên shop (chỉ lời đọc và phụ đề)
 
 **Quyết định.** Phần "SĂN TẠI" của spec được làm trước ở mức chữ: `episode.shop` (từ `shop_name` của sản phẩm, sửa được ở khối
-"Sản phẩm và giá") làm câu mặc định (khi tích "Nhà tài trợ") của cảnh Kết (phụ đề và lời đọc) nhắc tên shop và giá deal đọc lóng ("một củ ba mốt").
+"Sản phẩm và giá") làm câu mặc định (khi tích ô tên shop) của cảnh Kết (phụ đề và lời đọc) nhắc tên shop và giá deal đọc lóng ("một củ ba mốt").
 Thẻ hình "SĂN TẠI", cảnh "Chốt deal" và thứ tự cảnh cuối vẫn là #512.
 
 **Chỉ khi là nhà tài trợ.** Nói tên shop nghĩa là đã có booking với shop, nên câu chỉ nhắc shop khi người dùng tích ô
-**<tên shop> (Nhà tài trợ)** (`episode.say_shop`, mặc định tắt). Tên shop vẫn giữ trong ô để tích một lần là xong; bỏ tích thì
+mang tên shop (`episode.say_shop`, mặc định tắt; shop tài trợ, đã booking). Tên shop vẫn giữ trong ô để tích một lần là xong; bỏ tích thì
 câu quay lại "Link mua ở bình luận ghim nhé!" và video không nhắc shop.
 
 **Không nói tên sàn.** Video đăng cả TikTok nên câu chỉ nói "săn ở shop <tên>", không có "Shopee".
