@@ -1,11 +1,11 @@
 // Đoạn "Tính năng" và cảnh "Hợp với ai" của Build PC (docs/decisions/2026-12-06-sansale-features.md).
 // Frame cục bộ: 0 = frame đầu của cảnh (Sequence do Episode.tsx đặt). Mỗi cảnh dài FEATURE_FRAMES / FIT_FRAMES (episodes.ts).
 import React from 'react';
-import {AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring, Easing} from 'remotion';
+import {AbsoluteFill, Img, staticFile, useCurrentFrame, useVideoConfig, interpolate, spring, Easing} from 'remotion';
 import {FONT, HF, hk} from './font';
 import {Theme, rgba} from './themes';
 import type {Episode as Ep, Feature, FeatureIcon} from './episodes';
-import {Art} from './Art';
+import {Art, bare, SOFT_SHADOW} from './Art';
 
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 const vnd = (n: number) => n.toLocaleString('vi-VN').replace(/,/g, '.') + 'đ';
@@ -87,6 +87,61 @@ export const FeatureScene: React.FC<{ep: Ep; feat: Feature; t: Theme; frames: nu
   );
 };
 
+// Cảnh tính năng của tập 'own_photo' (docs/decisions/2026-12-07-sansale-scene-photos.md): ảnh riêng hiện trọn, không cắt; không có
+// ảnh thì chỉ chữ, to gấp rưỡi, giữa màn. Không lớp phủ, đường chỉ hay biểu tượng.
+export const OWN_LABEL_AT = 10; // frame chữ lớn vào, cũng là lúc "ting"
+const ZOOM = 1.08;
+export const OwnFeatureScene: React.FC<{feat: Feature; t: Theme; frames: number; index: number}> = ({feat, t, frames, index}) => {
+  const f = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const out = interpolate(f, [frames - 4, frames], [1, 0], clamp);
+  const inK = spring({frame: f - OWN_LABEL_AT, fps, config: {damping: 14}});
+  const subK = interpolate(f, [OWN_LABEL_AT + 5, OWN_LABEL_AT + 17], [0, 1], clamp);
+  const shown = f < OWN_LABEL_AT ? 0 : 1;
+  const base = Math.min(124, Math.floor(1560 / Math.max(feat.label.length, 6)));
+  // Chỉ chữ: to gấp rưỡi, được xuống dòng; từ dài nhất vẫn phải vừa bề ngang.
+  const longest = Math.max(6, ...feat.label.split(/\s+/).map((word) => word.length));
+  const size = feat.photo ? base : Math.min(186, Math.floor(1360 / longest), Math.round(base * 1.5));
+  const label = (
+    <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(size), color: '#fff', lineHeight: 1.1, textAlign: 'center', textWrap: 'balance', textShadow: `0 0 30px ${rgba(t.primary, 0.7)}`}}>{feat.label}</div>
+  );
+  const sub = feat.sub ? (
+    <div style={{marginTop: 26, textAlign: 'center', fontFamily: FONT, fontWeight: 800, fontSize: feat.photo ? 38 : 48, letterSpacing: 8, color: t.highlight, opacity: subK}}>{feat.sub}</div>
+  ) : null;
+  if (!feat.photo) {
+    return (
+      <AbsoluteFill style={{opacity: out}}>
+        <div style={{position: 'absolute', left: 60, right: 60, top: 820, opacity: shown, transform: `translateY(-50%) translateY(${(1 - inK) * 70}px) scale(${interpolate(inK, [0, 1], [0.82, 1])})`}}>
+          {label}
+          {sub}
+        </div>
+      </AbsoluteFill>
+    );
+  }
+  const W = STAGE_W, H = 900, top = 270;
+  const p = interpolate(f, [0, frames], [0, 1], {...clamp, easing: Easing.inOut(Easing.quad)});
+  const enter = interpolate(f, [0, 12], [0.92, 1], {...clamp, easing: Easing.out(Easing.cubic)});
+  // Ảnh nằm trong khung nhỏ hơn 1,08 lần nên lia hay zoom cũng không chạm mép: 0 lia sang trái, 1 lia sang phải, 2 zoom vào.
+  const room = (W - W / ZOOM) / 2;
+  const zooms = index % 3 === 2;
+  const x = zooms ? 0 : (index % 3 === 0 ? 1 - 2 * p : 2 * p - 1) * room;
+  const scale = enter * (zooms ? 1 + (ZOOM - 1) * p : 1);
+  return (
+    <AbsoluteFill style={{opacity: out}}>
+      <div style={bare(feat.transparent, {position: 'absolute', left: (1080 - W) / 2, top, width: W, height: H, borderRadius: 36, overflow: 'hidden', border: `5px solid ${rgba(t.primary, 0.9)}`, boxShadow: `0 0 50px ${rgba(t.primary, 0.45)}`, background: '#0c0d10'})}>
+        {feat.transparent && <div style={{position: 'absolute', left: W * 0.15, right: W * 0.15, bottom: 10, height: 70, borderRadius: '50%', background: rgba(t.primary, 0.35), filter: 'blur(34px)'}} />}
+        <div style={{position: 'absolute', left: room, right: room, top: (H - H / ZOOM) / 2, bottom: (H - H / ZOOM) / 2, transform: `translateX(${x}px) scale(${scale})`}}>
+          <Img src={staticFile(feat.photo)} style={{width: '100%', height: '100%', objectFit: 'contain', display: 'block', filter: feat.transparent ? SOFT_SHADOW : undefined}} />
+        </div>
+      </div>
+      <div style={{position: 'absolute', left: 60, right: 60, top: top + H + 70, opacity: shown, transform: `translateY(${(1 - inK) * 40}px)`}}>
+        {label}
+        {sub}
+      </div>
+    </AbsoluteFill>
+  );
+};
+
 // "Hợp với ai": ảnh nhỏ, các chip hiện lần lượt, dòng giá deal, dòng lưu ý.
 export const FitScene: React.FC<{ep: Ep; t: Theme; frames: number}> = ({ep, t, frames}) => {
   const f = useCurrentFrame();
@@ -97,8 +152,8 @@ export const FitScene: React.FC<{ep: Ep; t: Theme; frames: number}> = ({ep, t, f
   const lastChip = 14 + 8 * (fit.tags.length - 1);
   return (
     <AbsoluteFill style={{opacity: out}}>
-      <div style={{position: 'absolute', left: 540 - 243, top: 250, width: 486, height: 486, borderRadius: 30, overflow: 'hidden', border: `5px solid ${rgba(t.primary, 0.9)}`, boxShadow: `0 0 40px ${rgba(t.primary, 0.4)}`, transform: `scale(${interpolate(k, [0, 1], [0.8, 1])})`}}>
-        <Art kind={ep.art} slot={ep.slot} photo={ep.photo} accent={t.primary} size={486} />
+      <div style={bare(ep.photoTransparent, {position: 'absolute', left: 540 - 243, top: 250, width: 486, height: 486, borderRadius: 30, overflow: 'hidden', border: `5px solid ${rgba(t.primary, 0.9)}`, boxShadow: `0 0 40px ${rgba(t.primary, 0.4)}`, transform: `scale(${interpolate(k, [0, 1], [0.8, 1])})`})}>
+        <Art kind={ep.art} slot={ep.slot} photo={ep.photo} transparent={ep.photoTransparent} accent={t.primary} size={486} />
       </div>
       <div style={{position: 'absolute', left: 60, right: 60, top: 800, textAlign: 'center', fontFamily: FONT, fontWeight: 800, fontSize: 40, letterSpacing: 8, color: rgba('#ffffff', 0.7)}}>HỢP VỚI</div>
       <div style={{position: 'absolute', left: 60, right: 60, top: 880, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 22}}>

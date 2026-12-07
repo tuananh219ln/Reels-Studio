@@ -1920,7 +1920,8 @@ def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
     and whether the data changed since the last render; None for a video made of scenes."""
     if video.kind not in sansale.SANSALE_KINDS or not video.sansale:
         return None
-    from . import sansale_voice  # it reads this module for new_key, so it is imported here
+    # They read this module for new_key, so are imported here.
+    from . import sansale_issues, sansale_photos, sansale_voice
 
     episode = video.sansale["episode"]
     rendered = video.sansale.get("rendered")
@@ -1930,8 +1931,12 @@ def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
     reading = voice["on"]
     session = object_session(video)
     compat = buildpc_compat.warnings_for_video(session, video.id) if session and video.kind == "sansale-buildpc" else []
-    return {
+    state = {
         "episode": episode,
+        "photos": {
+            media_id: sansale_photos.public(video.id, media_id, item)
+            for media_id, item in (video.sansale.get("photos") or {}).items()
+        },
         # With a voice the length is the audio's (the scenes last as long as it); the page says when some line is not made yet.
         "seconds": voice["seconds"] if reading else sansale.seconds(episode),
         "post_title": post_title,
@@ -1953,6 +1958,9 @@ def sansale_state(video: Video, has_affiliate: bool) -> dict | None:
             },
         ),
     }
+    state["scenes"] = sansale_issues.scenes(video, episode)
+    state["issues"] = sansale_issues.issues(video, episode, state["problems"])
+    return state
 
 
 def video_payload(db: DbSession, video: Video) -> dict:

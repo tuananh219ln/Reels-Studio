@@ -3,12 +3,12 @@ typed, and the new list of what is wrong sent back with the video so the page sh
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session as DbSession
 
-from . import sansale, sansale_buildpc, sansale_voice
+from . import sansale, sansale_buildpc, sansale_photos, sansale_voice
 from .db import get_db
 from .errors import ApiError
 from .models import Session, Video
@@ -47,7 +47,9 @@ def patch_episode(
     if body.episode:
         before = data["episode"]
         patch = {key: value for key, value in body.episode.items() if key != "priced_at"}
-        episode = sansale.check_episode(sansale.merged(before, patch), video.kind, draft=True)
+        patch = sansale.keyed_patch(before, patch)
+        episode = sansale.settle(sansale.check_episode(sansale.merged(before, patch), video.kind, draft=True), before)
+        sansale_photos.ensure_known(data, episode)
         if any(episode.get(key) != before.get(key) for key in ("oldPrice", "dealPrice")):
             episode["priced_at"] = datetime.now(UTC).isoformat()
         elif "priced_at" in before:
@@ -105,3 +107,41 @@ def line_audio(
         raise ApiError(404, "video_not_found", "Không tìm thấy video")
     made = sansale_voice.made_state(video).get(line)
     return _inline(storage, made["file"] if made else None, "audio/mpeg")
+
+
+@router.post("/{video_id}/photos", status_code=201)
+def add_photo(
+    video_id: int,
+    file: UploadFile | None = File(None),
+    url: str | None = Form(None),
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    """ "Dán" or "Chọn từ máy": a picture (the file, or a link the server fetches at once) kept with the video. It is put
+    on a scene by saving `photo_media` with the id this answers."""
+    video = _sansale(db, video_id)
+    ensure_unlocked(db, video)
+    if file is not None:
+        added = sansale_photos.add(db, storage, video, me.user_id, file.file.read(sansale_photos.MAX_BYTES + 1))
+    elif url and url.strip():
+        added = sansale_photos.add_link(db, storage, video, me.user_id, url.strip())
+    else:
+        raise sansale.invalid("Hãy chọn ảnh hoặc dán link ảnh")
+    db.commit()
+    return added
+
+
+@router.get("/{video_id}/photos/{media_id}")
+def get_photo(
+    video_id: int,
+    media_id: int,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> FileResponse:
+    video = db.get(Video, video_id)
+    item = sansale_photos.of(video.sansale if video else None).get(str(media_id))
+    if item is None:
+        raise ApiError(404, "photo_not_found", "Không tìm thấy ảnh")
+    return _inline(storage, item["file"], sansale_photos.media_type(item["file"]))

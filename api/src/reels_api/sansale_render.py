@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from reels_render.ffmpeg import find_tools, probe
 
-from . import product_images, qc, sansale, sansale_voice
+from . import product_images, qc, sansale, sansale_photos, sansale_voice
 from .models import AffiliateProduct, Job, Video
 from .sessions import now
 from .storage import DirectoryStorage
@@ -53,24 +53,40 @@ def template_dir() -> Path:
     raise SansaleRenderError("Không tìm thấy khuôn Remotion trong image worker")
 
 
-def props_of(video: Video, photo: str | None, sound: dict | None = None) -> dict:
-    """The template's `Episode` for this video: the stored episode, an id, the photo as a file name in public/, and what the
-    template reads of the sound (`sansale_voice.render_inputs`: the scenes' frames, the voice lines, the music). The voice
-    block itself is the api's (what is said); the template gets the lines already made."""
-    episode = {
-        key: value for key, value in video.sansale["episode"].items() if key not in ("photo", "priced_at", "voice")
-    }
+def props_of(video: Video, photo: str | None, sound: dict | None = None, own: dict[str, dict] | None = None) -> dict:
+    """The template's `Episode` for this video: the stored episode, an id, the pictures as file names in public/, and
+    what the template reads of the sound (`sansale_voice.render_inputs`: the scenes' frames, the voice lines, the music).
+    The voice block itself is the api's (what is said); the template gets the lines already made. `own` is the member's
+    pictures by media id: {file, transparent}."""
+    hidden = ("photo", "priced_at", "voice", "photo_media", "photo_query")
+    stored = video.sansale["episode"]
+    episode = {key: value for key, value in stored.items() if key not in hidden}
     episode["id"] = f"Video{video.id}"
     if photo:
         episode["photo"] = photo
+    own = own or {}
+    if main := own.get(str(stored.get("photo_media"))):
+        episode["photo"], episode["photoTransparent"] = main["file"], main["transparent"]
+    # The progress board shows the picture too, in the episodes made since it could be the member's own.
+    if episode.get("photo") and (main or stored.get("feature_mode") == "own_photo"):
+        episode["boardPhoto"] = True
+    if features := stored.get("features"):
+        episode["features"] = []
+        for item in features:
+            shown = {k: v for k, v in item.items() if k not in ("id", "photo_media", "photo_query")}
+            if mine := own.get(str(item.get("photo_media"))):
+                shown["photo"], shown["transparent"] = mine["file"], mine["transparent"]
+            episode["features"].append(shown)
     return {"ep": {**episode, **(sound or {})}}
 
 
 def copy_photo(db: DbSession, storage: DirectoryStorage, video: Video, public: Path, job_id: int) -> Path | None:
     """The product's large picture beside the template's own files, or None when the episode has no photo (it keeps
-    its drawing). A product that lost its picture fails the render with the way out, never a silent drawing."""
-    product_id = video.sansale["episode"].get("photo")
-    if product_id is None:
+    its drawing) or has its own. A product that lost its picture fails the render with the way out, never a silent
+    drawing."""
+    episode = video.sansale["episode"]
+    product_id = episode.get("photo")
+    if product_id is None or episode.get("photo_media") is not None:
         return None
     product = db.get(AffiliateProduct, product_id)
     key = product_images.key_of(product.image_key, product_images.LARGE) if product and product.image_key else None
@@ -79,6 +95,21 @@ def copy_photo(db: DbSession, storage: DirectoryStorage, video: Video, public: P
             "Sản phẩm của tập chưa có ảnh trong kho", "Chọn ảnh khác cho sản phẩm hoặc bỏ ảnh thật"
         )
     return storage.copy_to(key, public / f"{PHOTO_PREFIX}{job_id}.webp")
+
+
+def copy_own_photos(storage: DirectoryStorage, video: Video, public: Path, job_id: int) -> dict[str, dict]:
+    """The member's pictures the episode shows, copied beside the template's files: {media id: {file, transparent}}."""
+    episode = video.sansale["episode"]
+    named = [episode.get("photo_media"), *(item.get("photo_media") for item in episode.get("features") or [])]
+    found: dict[str, dict] = {}
+    for media_id in {str(media) for media in named if media is not None}:
+        item = sansale_photos.of(video.sansale).get(media_id)
+        if item is None or not storage.exists(item["file"]):
+            raise SansaleRenderError("Không thấy một ảnh của tập", "Dán lại ảnh rồi render")
+        name = f"{PHOTO_PREFIX}{job_id}-{media_id}.{item['file'].rsplit('.', 1)[-1]}"
+        storage.copy_to(item["file"], public / name)
+        found[media_id] = {"file": name, "transparent": item["transparent"]}
+    return found
 
 
 def _run(argv: list[str], cwd: Path, what: str) -> None:
@@ -148,9 +179,12 @@ def run(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
     folder.mkdir(parents=True)
     photo: Path | None = None
     sound_files: list[Path] = []
+    own: dict[str, dict] = {}
+    public: Path | None = None
     try:
         public = template_dir() / "sansale" / "public"
         photo = copy_photo(db, storage, video, public, job.id)
+        own = copy_own_photos(storage, video, public, job.id)
         try:
             # The lines still to make are made first (only those: a line that is already current costs nothing).
             if sansale_voice.voice_on(episode):
@@ -168,7 +202,8 @@ def run(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
             raise SansaleRenderError(err.message, err.detail) from None
         signature = sansale.signature(episode, video.kind, sansale_voice.sound_state(video))
         started = time.monotonic()
-        output = render_file(props_of(video, photo.name if photo else None, sound), folder / "video.mp4", photo)
+        props = props_of(video, photo.name if photo else None, sound, own)
+        output = render_file(props, folder / "video.mp4", photo)
         elapsed = time.monotonic() - started
         seconds = float(probe(find_tools().ffprobe, output)["format"]["duration"])
         measured = qc.measure(output, expect_sound=True)
@@ -177,6 +212,8 @@ def run(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
     finally:
         if photo is not None:
             photo.unlink(missing_ok=True)
+        for item in own.values():
+            (public / item["file"]).unlink(missing_ok=True)
         sansale_voice.cleanup(sound_files)
         shutil.rmtree(folder, ignore_errors=True)
 

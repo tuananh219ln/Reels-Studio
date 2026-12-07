@@ -59,6 +59,7 @@ from . import (
     review,
     sansale,
     sansale_buildpc,
+    sansale_photos,
     sansale_review,
     sansale_voice,
     script_split,
@@ -472,6 +473,8 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
     if group is None:
         raise invalid("Hãy chọn nhóm chủ đề")
     topic = " ".join(body.topic.split()) or sansale.plain_brand(episode["brand"])
+    episode = sansale.settle(episode)
+    sansale_photos.ensure_known({}, episode)  # a new video has no picture of its own yet
     video = Video(
         topic=topic[:MAX_TOPIC_LENGTH],
         knowledge_topic_id=group.id,

@@ -162,15 +162,17 @@ test("the voice switch shows a line per scene with its own spoken text, the cost
     await expect(page.getByTestId(`sansale-line-${key}`)).toContainText("chưa tạo");
   }
   await expect(page.getByTestId("sansale-voice-cost")).toContainText("4 câu cần tạo");
-  // What is said can differ from the caption, and is kept.
+  // What is said can differ from the caption, and is kept. One scene is open at a time.
+  await page.getByTestId("sansale-line-price").click();
   await page.locator("#sansale-voice-price").fill("hai củ ba rưỡi");
   await expect(page.getByTestId("sansale-save-status")).toHaveText("Đã lưu");
   await page.reload();
+  await page.getByTestId("sansale-line-price").click();
   await expect(page.locator("#sansale-voice-price")).toHaveValue("hai củ ba rưỡi");
   await expect(page.getByTestId("sansale-music")).toBeVisible();
 });
 
-test("the Tính năng and Hợp với ai scenes are edited on the page and kept after a reload", async ({ page }) => {
+test("the Tính năng and Hợp với ai scenes are edited scene by scene and kept after a reload", async ({ page }) => {
   await loginAsSeed(page);
   const id = await sansaleVideo(page);
   await page.goto(`/videos/${id}`);
@@ -180,11 +182,51 @@ test("the Tính năng and Hợp với ai scenes are edited on the page and kept 
   await page.locator("#sansale-feature-2-label").fill("4 khe ram");
   // The second feature goes first.
   await page.getByRole("button", { name: "Đưa tính năng 2 lên" }).click();
-  await page.locator("#sansale-fit-tags").fill("BUILD PC MỚI");
+  await expect(page.getByTestId("sansale-scene-label")).toContainText("Cảnh 4 · Tính năng 1");
+  await page.getByTestId("sansale-line-fit").click();
+  await page.getByRole("switch", { name: "Bật cảnh Hợp với ai" }).click();
+  await page.locator("#sansale-fit-tags").fill("NÂNG CẤP");
   await page.locator("#sansale-fit-tags").press("Enter");
   await expect(page.getByTestId("sansale-save-status")).toContainText("Đã lưu");
   await page.reload();
+  await expect(page.getByTestId("sansale-strip").getByRole("button")).toHaveCount(7);
+  await page.getByRole("button", { name: "Mở Tính năng 1" }).click();
   await expect(page.locator("#sansale-feature-1-label")).toHaveValue("4 KHE RAM");
+  await page.getByRole("button", { name: "Mở Tính năng 2" }).click();
   await expect(page.locator("#sansale-feature-2-label")).toHaveValue("WIFI 6");
-  await expect(page.getByTestId("sansale-fit")).toContainText("BUILD PC MỚI");
+  await expect(page.getByTestId("sansale-line-fit")).toContainText("NÂNG CẤP");
+  await expect(page.getByText("Vùng nhấn")).toHaveCount(0);
+  await expect(page.getByText("Biểu tượng")).toHaveCount(0);
+});
+
+test("a scene's picture: the suggested Google search, a file from the computer, and removing it", async ({ page }) => {
+  await loginAsSeed(page);
+  const id = await sansaleVideo(page);
+  await page.goto(`/videos/${id}`);
+  await page.getByTestId("sansale-add-feature").click();
+  await page.locator("#sansale-feature-1-label").fill("XUNG 4,4 GHZ");
+  const row = page.getByTestId("sansale-photo");
+  await expect(row.getByTestId("sansale-photo-query")).toHaveText("intel core i5-12400f boost clock");
+  await expect(row.getByRole("link", { name: "Tìm Google" })).toHaveAttribute(
+    "href",
+    "https://www.google.com/search?tbm=isch&tbs=isz:l&q=intel%20core%20i5-12400f%20boost%20clock",
+  );
+  const data = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 900;
+    canvas.getContext("2d")!.fillRect(0, 0, 900, 900);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await row.locator('input[type="file"]').setInputFiles({
+    name: "chip.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(data, "base64"),
+  });
+  await expect(row.getByTestId("sansale-photo-state")).toContainText("900×900");
+  await expect(page.getByTestId("sansale-save-status")).toContainText("Đã lưu");
+  await page.reload();
+  await page.getByRole("button", { name: "Mở Tính năng 1" }).click();
+  await expect(row.getByTestId("sansale-photo-state")).toContainText("900×900");
+  await row.getByRole("button", { name: "Xoá ảnh" }).click();
+  await expect(row.getByTestId("sansale-photo-state")).toContainText("cảnh chỉ chữ");
 });

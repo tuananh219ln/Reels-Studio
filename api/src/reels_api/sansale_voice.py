@@ -44,7 +44,6 @@ BEAT_FILE, BEAT_VOLUME = "beat.wav", 0.6  # the template's own music when none i
 HOOK, PRODUCT, PRICE, OUTRO = 77, 103, 120, 150
 FEATURE, FEATURE_LONG, FIT = 96, 120, 90
 LABELS = {"hook": "Hook", "product": "Sản phẩm", "price": "Giá", "fit": "Hợp với ai", "outro": "Kết"}
-LINE_KEYS = ("hook", "product", "price", "f1", "f2", "f3", "fit", "outro")
 MAX_LINE = 400
 # The first word of a line is said a little after its start and the last a little before its end: the silence at each end is
 # cut off the span the words are spread over.
@@ -57,22 +56,24 @@ class VoiceError(Exception):
         self.message, self.detail = message, detail
 
 
-def label_of(key: str) -> str:
-    return f"Tính năng {key[1]}" if key[0] == "f" and key[1:].isdigit() else LABELS[key]
+def feature_key(episode: dict, index: int) -> str:
+    """The line of the feature at `index`: by its id, so it stays with it when moved; by number for one without."""
+    item = episode["features"][index]
+    return f"f:{item['id']}" if item.get("id") else f"f{index + 1}"
 
 
 # ---- what is said ----
 
 
 def captions_of(episode: dict) -> dict[str, str]:
-    """The caption of every scene that can have one, by line key (empty when it has none)."""
+    """The caption of every scene that can have one, by line key, in the video's order (empty when it has none)."""
     captions = episode.get("captions") or ["", "", "", ""]
-    found = {"hook": captions[0], "product": captions[1], "price": captions[2], "outro": captions[3]}
-    for number in range(1, 4):
-        features = episode.get("features") or []
-        found[f"f{number}"] = features[number - 1]["caption"] if number <= len(features) else ""
+    found = {"hook": captions[0], "product": captions[1], "price": captions[2]}
+    for index, item in enumerate(episode.get("features") or []):
+        found[feature_key(episode, index)] = item["caption"]
     fit = episode.get("fit")
     found["fit"] = fit["caption"] if fit and fit.get("tags") else ""
+    found["outro"] = captions[3]
     return found
 
 
@@ -80,13 +81,15 @@ def lines_of(episode: dict) -> list[dict]:
     """The lines to read, in order: `key`, `label`, `caption` and `text` (what is said: the typed voice line, else the
     caption). A scene with no text says nothing and is left out."""
     typed = (episode.get("voice") or {}).get("lines") or {}
-    captions = captions_of(episode)
+    labels = dict(LABELS)
+    for index in range(len(episode.get("features") or [])):
+        labels[feature_key(episode, index)] = f"Tính năng {index + 1}"
     found = []
-    for key in LINE_KEYS:
-        caption = captions[key].strip()
+    for key, caption in captions_of(episode).items():
+        caption = caption.strip()
         text = (typed.get(key) or "").strip() or caption
         if text:
-            found.append({"key": key, "label": label_of(key), "caption": caption, "text": text})
+            found.append({"key": key, "label": labels[key], "caption": caption, "text": text})
     return found
 
 
@@ -190,7 +193,8 @@ def timeline(episode: dict, spoken: dict[str, float] | None = None) -> dict:
     extras = []
     for index, item in enumerate(episode.get("features") or []):
         own = FEATURE_LONG if len(item["caption"].split()) > 12 else FEATURE
-        extras.append({"kind": "feature", "index": index, "frames": frames_for(own, spoken.get(f"f{index + 1}"))})
+        said = spoken.get(feature_key(episode, index))
+        extras.append({"kind": "feature", "index": index, "frames": frames_for(own, said)})
     fit = episode.get("fit")
     if fit and fit.get("tags"):
         extras.append({"kind": "fit", "frames": frames_for(FIT, spoken.get("fit"))})
@@ -338,7 +342,7 @@ def make(db: DbSession, video: Video, storage: DirectoryStorage, only: set[str] 
             data, used, words = _narrate(db, video, line["text"], failed)
         except tts.TtsError as err:
             raise VoiceError(f"{line['label']}: {err.message}", err.detail) from None
-        key = new_key(video.id, f"sansale-voice-{line['key']}", "mp3")
+        key = new_key(video.id, f"sansale-voice-{_in_file(line['key'])}", "mp3")
         storage.save_bytes(key, data)
         try:
             length = audio_seconds(find_tools().ffprobe, storage.path(key))
@@ -527,16 +531,18 @@ def render_inputs(
     spoken = {key: item["seconds"] for key, item in (made or {}).items()}
     plan = timeline(episode, spoken)
     if made is not None:
-        starts = _starts(plan)
+        starts = _starts(episode, plan)
+        # The template knows a feature's line by its number.
+        shown = {feature_key(episode, n): f"f{n + 1}" for n in range(len(episode.get("features") or []))}
         levels, clips = [], []
         for line in lines_of(episode):
             item = made[line["key"]]
-            name = f"voice-job-{job_id}-{line['key']}.wav"
+            name = f"voice-job-{job_id}-{_in_file(line['key'])}.wav"
             levels.append(leveled(item["path"], public / name))
             written.append(public / name)
             clips.append(
                 {
-                    "key": line["key"],
+                    "key": shown.get(line["key"], line["key"]),
                     "file": name,
                     "from": starts[line["key"]] + LEAD_FRAMES,
                     "frames": math.ceil(item["seconds"] * FPS),
@@ -568,7 +574,11 @@ def render_inputs(
     return props, written
 
 
-def _starts(plan: dict) -> dict[str, int]:
+def _in_file(key: str) -> str:
+    return key.replace(":", "-")
+
+
+def _starts(episode: dict, plan: dict) -> dict[str, int]:
     """The frame each line's scene starts at."""
     at = 0
     found = {"hook": 0}
@@ -578,7 +588,7 @@ def _starts(plan: dict) -> dict[str, int]:
     found["price"] = at
     at += plan["price"]
     for item in plan["extras"]:
-        found["fit" if item["kind"] == "fit" else f"f{item['index'] + 1}"] = at
+        found["fit" if item["kind"] == "fit" else feature_key(episode, item["index"])] = at
         at += item["frames"]
     found["outro"] = at
     return found

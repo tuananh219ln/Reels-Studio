@@ -7,8 +7,8 @@ import {FONT, HF, hk, headVars} from './font';
 import {THEMES, Theme, rgba} from './themes';
 import type {Episode as Ep} from './episodes';
 import {extraScenes, layout} from './episodes';
-import {FeatureScene, FitScene} from './Features';
-import {Art} from './Art';
+import {FeatureScene, FitScene, OwnFeatureScene, OWN_LABEL_AT} from './Features';
+import {Art, bare} from './Art';
 import {Star, Tick, Caret} from './Glyphs';
 import {Rays, Sparks, Flare, StripeWipe, IrisWipe, chroma} from './Fx';
 import {ReviewVerdict, OutroCta} from './Review';
@@ -216,9 +216,9 @@ const ProductTilt: React.FC<{ep: Ep}> = ({ep}) => {
       {useFx().rays && <Rays cx={540} cy={750} color={t.primary} color2={t.secondary} />}
       <Ring y={1050 + floatY * 0.3} />
       <div style={{position: 'absolute', left: 170, top: 380 + interpolate(enter, [0, 1], [900, 0]) + floatY, width: 740, height: 740, perspective: 1600}}>
-        <div style={{width: '100%', height: '100%', transform: `rotateY(${interpolate(f, [0, 105], [-22, 14])}deg) rotateX(${8 + Math.sin(f / 20) * 3}deg)`, position: 'relative', overflow: 'hidden', borderRadius: 14, boxShadow: `0 40px 80px rgba(0,0,0,0.8), 0 0 60px ${rgba(t.primary, 0.5)}`}}>
-          <Art kind={ep.art} slot={ep.slot} photo={ep.photo} accent={t.primary} size={740} />
-          <div style={{position: 'absolute', top: -200, left: sweep, width: 180, height: 1200, transform: 'rotate(20deg)', background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent)', mixBlendMode: 'overlay'}} />
+        <div style={bare(ep.photoTransparent, {width: '100%', height: '100%', transform: `rotateY(${interpolate(f, [0, 105], [-22, 14])}deg) rotateX(${8 + Math.sin(f / 20) * 3}deg)`, position: 'relative', overflow: 'hidden', borderRadius: 14, boxShadow: `0 40px 80px rgba(0,0,0,0.8), 0 0 60px ${rgba(t.primary, 0.5)}`})}>
+          <Art kind={ep.art} slot={ep.slot} photo={ep.photo} transparent={ep.photoTransparent} accent={t.primary} size={740} />
+          {!ep.photoTransparent && <div style={{position: 'absolute', top: -200, left: sweep, width: 180, height: 1200, transform: 'rotate(20deg)', background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent)', mixBlendMode: 'overlay'}} />}
         </div>
       </div>
       <svg width={1080} height={1920} style={{position: 'absolute', top: 0, left: 0}}>
@@ -245,9 +245,9 @@ const ProductSpecs: React.FC<{ep: Ep}> = ({ep}) => {
     <AbsoluteFill>
       {useFx().rays && <Rays cx={540} cy={790} color={t.primary} color2={t.secondary} />}
       <Ring y={1000} />
-      <div style={{position: 'absolute', left: 280, top: 530 + Math.sin(f / 14) * 10, width: 520, height: 520, transform: `scale(${z}) rotate(${rot}deg)`, borderRadius: 24, overflow: 'hidden', boxShadow: `0 0 0 4px ${rgba(t.primary, 0.7)}, 0 0 80px ${rgba(t.primary, 0.55)}, 0 0 160px ${rgba(t.secondary, 0.25)}`}}>
-        <Art kind={ep.art} slot={ep.slot} photo={ep.photo} accent={t.primary} size={520} />
-        <div style={{position: 'absolute', top: -200, left: interpolate(f % 50, [0, 35], [-400, 1000], clamp), width: 160, height: 1000, transform: 'rotate(20deg)', background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)', mixBlendMode: 'overlay'}} />
+      <div style={bare(ep.photoTransparent, {position: 'absolute', left: 280, top: 530 + Math.sin(f / 14) * 10, width: 520, height: 520, transform: `scale(${z}) rotate(${rot}deg)`, borderRadius: 24, overflow: 'hidden', boxShadow: `0 0 0 4px ${rgba(t.primary, 0.7)}, 0 0 80px ${rgba(t.primary, 0.55)}, 0 0 160px ${rgba(t.secondary, 0.25)}`})}>
+        <Art kind={ep.art} slot={ep.slot} photo={ep.photo} transparent={ep.photoTransparent} accent={t.primary} size={520} />
+        {!ep.photoTransparent && <div style={{position: 'absolute', top: -200, left: interpolate(f % 50, [0, 35], [-400, 1000], clamp), width: 160, height: 1000, transform: 'rotate(20deg)', background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)', mixBlendMode: 'overlay'}} />}
       </div>
       {ep.specs.map((s, i) => {
         const at = 40 + i * 10;
@@ -421,7 +421,7 @@ const Progress: React.FC<{ep: Ep}> = ({ep}) => {
           const br = f - UNLOCK;
           return (
             <div key={s} style={{position: 'relative', height: 150, borderRadius: 20, background: on ? rgba(c, 0.12) : 'rgba(255,255,255,0.05)', border: `3px solid ${on ? c : 'rgba(255,255,255,0.15)'}`, boxShadow: on ? `0 0 ${isCur ? 30 + 15 * Math.sin(f / 4) : 18}px ${rgba(c, 0.55)}` : 'none', transform: `scale(${sIn}) translateX(${isCur ? lockShake : 0}px)`, display: 'flex', alignItems: 'center', padding: '0 22px', gap: 18}}>
-              {on && item && <div style={{width: 96, height: 96, borderRadius: 10, overflow: 'hidden', flexShrink: 0}}><Art kind={item.art} slot={item.slot} accent={c} size={96} /></div>}
+              {on && item && <div style={{width: 96, height: 96, borderRadius: 10, overflow: 'hidden', flexShrink: 0}}><Art kind={item.art} slot={item.slot} accent={c} size={96} photo={isCur && ep.boardPhoto ? ep.photo : undefined} transparent={isCur && ep.boardPhoto ? ep.photoTransparent : undefined} /></div>}
               <div>
                 <div style={{fontFamily: FONT, fontWeight: 800, fontSize: on ? 30 : 36, color: on ? '#fff' : 'rgba(255,255,255,0.75)'}}>{on && item ? item.name : s}</div>
                 {on && item && <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(27), color: c}}>{vnd(item.price)}<Tick size={26} color={c} /></div>}
@@ -552,7 +552,9 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
           <Sequence from={L.priceFrom} durationInFrames={L.price}>{V.price === 'slot' ? <PriceSlot ep={ep} /> : V.price === 'bars' ? <PriceBars ep={ep} /> : <PriceTag ep={ep} t={theme} fx={fx} after={<SavingsAndStamp ep={ep} top={1070} xpStart={985} xpRise={1.2} />} />}</Sequence>
           {extras.map((x) => (
             <Sequence key={x.from} from={x.from} durationInFrames={x.frames}>
-              {x.kind === 'feature' ? <FeatureScene ep={ep} feat={ep.features![x.index]} t={theme} frames={x.frames} index={x.index} /> : <FitScene ep={ep} t={theme} frames={x.frames} />}
+              {x.kind === 'feature' ? (ep.feature_mode === 'own_photo'
+                  ? <OwnFeatureScene feat={ep.features![x.index]} t={theme} frames={x.frames} index={x.index} />
+                  : <FeatureScene ep={ep} feat={ep.features![x.index]} t={theme} frames={x.frames} index={x.index} />) : <FitScene ep={ep} t={theme} frames={x.frames} />}
             </Sequence>
           ))}
           <Sequence from={L.outroFrom} durationInFrames={L.outro}>{ep.series === 'review' ? <ReviewVerdict ep={ep} t={theme} fx={fx} /> : <Progress ep={ep} />}</Sequence>
@@ -575,7 +577,7 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
         {V.price === 'slot' ? [sfx('ticks.wav', L.priceFrom + 42), sfx('kaching.wav', L.priceFrom + 76)] : [sfx('ticks.wav', L.priceFrom + 10), sfx('kaching.wav', L.priceFrom + 76)]}
         {sfx('boom.wav', L.priceFrom + 92)}
         {extras.map((x) => (x.kind === 'feature'
-          ? [sfx('ting.wav', x.from + 34, 0.6)]
+          ? [sfx('ting.wav', x.from + (ep.feature_mode === 'own_photo' ? OWN_LABEL_AT : 34), 0.6)]
           : ep.fit!.tags.map((_, i) => sfx('click.wav', x.from + 14 + i * 8))))}
         {ep.series === 'review' ? [10, 20, 30].map((x) => sfx('click.wav', L.outroFrom + x)) : [35, 43, 50].map((x) => sfx('click.wav', L.outroFrom + x))}
         {sfx('boom.wav', L.outroFrom + 55)}{sfx('kaching.wav', L.outroFrom + 57, 0.7)}

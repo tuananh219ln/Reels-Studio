@@ -1055,3 +1055,198 @@ body {
 .ant-layout-sider-collapsed .ant-menu .ant-menu-item-group:first-child .ant-menu-item-group-title {
   display: none;
 }
+
+/* The Build PC episode's page: the open scene on the left, staying in view, the scenes on the right. */
+.sansale-studio {
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.sansale-left {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.sansale-frame {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  width: 100%;
+  max-width: 330px;
+  margin-inline: auto;
+  border: 2px solid;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.sansale-frame video {
+  width: 100%;
+  height: 100%;
+}
+.sansale-still {
+  position: absolute;
+  inset: 0;
+  padding: 16px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 26px;
+  line-height: 1.15;
+  color: #fff;
+}
+.sansale-still img {
+  max-width: 88%;
+  max-height: 40%;
+  object-fit: contain;
+}
+.sansale-still small {
+  font-size: 14px;
+}
+.sansale-still p {
+  margin: 12px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sansale-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 72%);
+  color: #fff;
+  font-size: 12px;
+}
+.sansale-badge-low {
+  top: 36px;
+}
+.sansale-watch {
+  display: none;
+}
+.sansale-strip {
+  overflow-x: auto;
+  padding-block: 2px;
+}
+.sansale-strip button {
+  position: relative;
+  flex: 1 0 32px;
+  height: 56px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: #1d1d22 center / cover;
+  color: #fff;
+  font-size: 11px;
+  cursor: pointer;
+}
+.sansale-strip button[aria-current="true"] {
+  border-color: #f25c26;
+}
+.sansale-strip .sansale-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+.sansale-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+}
+.sansale-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 4px 10px;
+  border: 0;
+  border-bottom: 1px solid #f0f0f0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sansale-row strong {
+  flex: 0 0 116px;
+}
+.sansale-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sansale-row-time {
+  flex: 0 0 60px;
+  text-align: right;
+  font-size: 13px;
+}
+.sansale-thumb-cell {
+  flex: 0 0 40px;
+}
+.sansale-thumb {
+  display: block;
+  width: 40px;
+  height: 30px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.sansale-thumb-empty {
+  border: 1px dashed #bbb;
+  background: #f3f4f6;
+}
+.sansale-open {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #f25c26;
+  border-radius: 8px;
+  background: #fff7f3;
+}
+@media (max-width: 1023px) {
+  .sansale-studio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sansale-left {
+    position: static;
+    display: contents;
+  }
+  .sansale-studio > * {
+    order: 3;
+  }
+  .sansale-inline-preview {
+    order: 0;
+  }
+  .sansale-inline-preview .sansale-frame {
+    width: auto;
+    height: 420px;
+  }
+  .sansale-strip {
+    order: 1;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: #fff;
+  }
+  .sansale-left > .panel-card {
+    order: 2;
+  }
+}
+@media (max-width: 639px) {
+  .sansale-inline-preview {
+    display: none;
+  }
+  .sansale-watch {
+    display: inline-block;
+    order: 0;
+  }
+  .sansale-row strong {
+    flex-basis: 96px;
+  }
+}

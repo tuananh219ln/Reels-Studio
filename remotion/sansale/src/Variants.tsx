@@ -4,7 +4,7 @@ import {AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring, rand
 import {FONT, HF, hk} from './font';
 import {Theme, rgba} from './themes';
 import type {Episode as Ep} from './episodes';
-import {Art} from './Art';
+import {Art, bare} from './Art';
 import {Rays, Sparks} from './Fx';
 import {Caret} from './Glyphs';
 
@@ -123,8 +123,8 @@ export const ProductOrbit: React.FC<P> = ({ep, t, fx}) => {
         );
       })}
       <div style={{position: 'absolute', zIndex: 2, left: 540 - S / 2, top: 800 - S / 2 + interpolate(enter, [0, 1], [700, 0]) + Math.sin(f / 14) * 12, width: S, height: S, perspective: 1400}}>
-        <div style={{width: '100%', height: '100%', transform: `rotateY(${Math.sin(f / 22) * 16}deg) rotateZ(${Math.sin(f / 30) * 3}deg)`, borderRadius: 16, overflow: 'hidden', boxShadow: `0 30px 70px rgba(0,0,0,0.8), 0 0 70px ${rgba(t.primary, 0.55)}`}}>
-          <Art kind={ep.art} slot={ep.slot} photo={ep.photo} accent={t.primary} size={S} />
+        <div style={bare(ep.photoTransparent, {width: '100%', height: '100%', transform: `rotateY(${Math.sin(f / 22) * 16}deg) rotateZ(${Math.sin(f / 30) * 3}deg)`, borderRadius: 16, overflow: 'hidden', boxShadow: `0 30px 70px rgba(0,0,0,0.8), 0 0 70px ${rgba(t.primary, 0.55)}`})}>
+          <Art kind={ep.art} slot={ep.slot} photo={ep.photo} transparent={ep.photoTransparent} accent={t.primary} size={S} />
         </div>
       </div>
       <Typed ep={ep} t={t} top={1330} />
@@ -145,8 +145,8 @@ export const ProductBlueprint: React.FC<P> = ({ep, t, fx}) => {
     <AbsoluteFill>
       {fx.rays && <Rays cx={540} cy={750} color={t.primary} color2={t.secondary} />}
       <div style={{position: 'absolute', left: L - 40, top: T0 - 40, width: S + 80, height: S + 80, opacity: gridO, backgroundImage: `linear-gradient(${rgba(t.secondary, 0.5)} 1px, transparent 1px), linear-gradient(90deg, ${rgba(t.secondary, 0.5)} 1px, transparent 1px)`, backgroundSize: '35px 35px', border: `2px solid ${t.secondary}`}} />
-      <div style={{position: 'absolute', left: L, top: T0, width: S, height: S, clipPath: `inset(0 0 ${100 - rev}% 0)`, boxShadow: `0 0 60px ${rgba(t.primary, 0.5)}`}}>
-        <Art kind={ep.art} slot={ep.slot} photo={ep.photo} accent={t.primary} size={S} />
+      <div style={bare(ep.photoTransparent, {position: 'absolute', left: L, top: T0, width: S, height: S, clipPath: `inset(0 0 ${100 - rev}% 0)`, boxShadow: `0 0 60px ${rgba(t.primary, 0.5)}`})}>
+        <Art kind={ep.art} slot={ep.slot} photo={ep.photo} transparent={ep.photoTransparent} accent={t.primary} size={S} />
         <div style={{position: 'absolute', inset: 0, background: `linear-gradient(180deg, transparent ${Math.max(0, rev - 12)}%, ${rgba(t.secondary, 0.45)} ${rev}%)`, mixBlendMode: 'screen'}} />
       </div>
       {rev < 100 && <div style={{position: 'absolute', left: L - 60, width: S + 120, top: T0 + (S * rev) / 100 - 2, height: 4, background: '#fff', boxShadow: `0 0 30px 8px ${t.secondary}`}} />}
