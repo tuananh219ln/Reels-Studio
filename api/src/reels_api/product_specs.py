@@ -180,3 +180,102 @@ def refreshed(specs: dict | None, name: str) -> dict:
     if urls:
         merged["source_url"] = urls
     return merged
+
+
+# What a member or an assistant may write, and how each is checked.
+LABELS = {
+    "part": "Loại linh kiện",
+    "socket": "Socket",
+    "ram_type": "Loại RAM",
+    "ram_slots": "Số khe RAM",
+    "ram_sticks": "Số thanh RAM",
+    "board_size": "Cỡ main",
+    "case_boards": "Cỡ main case nhận",
+    "gpu_length_mm": "Chiều dài VGA (mm)",
+    "case_gpu_max_mm": "VGA dài tối đa (mm)",
+    "cooler_height_mm": "Chiều cao tản (mm)",
+    "case_cooler_max_mm": "Tản cao tối đa (mm)",
+    "radiator_mm": "Radiator (mm)",
+    "case_radiator_max_mm": "Radiator tối đa (mm)",
+    "psu_watt": "Công suất nguồn (W)",
+    "recommended_psu_w": "Nguồn khuyến nghị (W)",
+    "tdp_w": "TDP (W)",
+    "variants_ambiguous": "Link có nhiều phân loại",
+}
+BOARD_SIZES = ("ATX", "mATX", "ITX")
+_CHOICES = {"part": PARTS, "ram_type": RAM_TYPES, "board_size": BOARD_SIZES}
+_NUMBERS = {
+    "ram_slots": (1, 8),
+    "ram_sticks": (1, 8),
+    "gpu_length_mm": (50, 600),
+    "case_gpu_max_mm": (50, 600),
+    "cooler_height_mm": (10, 250),
+    "case_cooler_max_mm": (10, 250),
+    "radiator_mm": (80, 480),
+    "case_radiator_max_mm": (80, 480),
+    "psu_watt": (100, 3000),
+    "recommended_psu_w": (100, 3000),
+    "tdp_w": (1, 1000),
+}
+# Measured numbers an assistant looks up: each needs the maker's page it was read from.
+MEASURES = tuple(key for key in _NUMBERS if key.endswith(("_mm", "_w", "_watt")))
+
+
+class SpecError(ValueError):
+    """What is wrong, in words for the member."""
+
+
+def _list(value, allowed, label: str) -> list[str]:
+    if not isinstance(value, list) or not value or any(one not in allowed for one in value):
+        raise SpecError(f"{label}: chọn trong {', '.join(allowed)}")
+    return [one for one in allowed if one in value]
+
+
+def checked(field: str, value, part: str | None):
+    """A written value as it is kept. `part` says whether a socket is one (processor, board) or a list (cooler)."""
+    label = LABELS.get(field)
+    if label is None:
+        raise SpecError(f"Không có thông số “{field}”")
+    if field in _NUMBERS:
+        low, high = _NUMBERS[field]
+        if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+            raise SpecError(f"{label}: nhập số nguyên từ {low} đến {high}")
+        return value
+    if field == "variants_ambiguous":
+        if not isinstance(value, bool):
+            raise SpecError(f"{label}: chọn có hoặc không")
+        return value
+    if field == "case_boards":
+        return _list(value, BOARD_SIZES, label)
+    if field == "socket":
+        if part == "cooler":
+            return _list([value] if isinstance(value, str) else value, SOCKETS, label)
+        value = value[0] if isinstance(value, list) and len(value) == 1 else value
+        choices = SOCKETS
+    else:
+        choices = _CHOICES[field]
+    if value not in choices:
+        raise SpecError(f"{label}: chọn một trong {', '.join(choices)}")
+    return value
+
+
+def written(specs: dict | None, name: str, fields: dict, by: str, source_url: str | None = None) -> dict:
+    """`specs` after `fields` are written by a member ("manual") or an assistant ("mcp"). None clears a field, and the
+    name may fill it again."""
+    specs = dict(specs or {})
+    source = dict(specs.pop("source", {}))
+    urls = dict(specs.pop("source_url", {}))
+    part = fields.get("part") or specs.get("part") or part_of(name)
+    for field, value in fields.items():
+        urls.pop(field, None)
+        if value is None:
+            if field not in LABELS:
+                raise SpecError(f"Không có thông số “{field}”")
+            specs.pop(field, None)
+            source.pop(field, None)
+            continue
+        specs[field] = checked(field, value, part)
+        source[field] = by
+        if source_url:
+            urls[field] = source_url
+    return refreshed({**specs, "source": source, "source_url": urls}, name)

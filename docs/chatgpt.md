@@ -52,6 +52,9 @@ for it. `create_video_from_script` (below) is also marked as written by the memb
 The tools give the assistant what it needs to make an affiliate product video without the team's AI
 service:
 
+Build PC parts: `get_product_specs`, `set_product_specs` (specs looked up on the maker's page, kept as `mcp`; mm and
+W figures need `source_url`), `check_buildpc_compat`, and `list_affiliate_products(buildpc_config_id=…)`.
+
 1. `list_affiliate_products` finds the team's Shopee/TikTok Shop products (name, price, commission,
    photo and links), approved ones by default and only those the member added (`whose="all"` adds
    teammates', each row saying `created_by` and `mine`); `video_id` puts the products of the video's topic

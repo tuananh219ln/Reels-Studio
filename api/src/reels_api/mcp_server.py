@@ -41,6 +41,7 @@ from . import (
     articles,
     auto_approve,
     brands,
+    buildpc_compat,
     changelog,
     clips,
     comment_replies,
@@ -55,6 +56,7 @@ from . import (
     media_tags,
     motion,
     muse_tasks,
+    product_specs,
     qc_config,
     remote_media,
     review,
@@ -76,6 +78,7 @@ from . import plans as plans_module
 from . import routes_affiliate as affiliate_routes
 from . import routes_article_plans as article_plans_routes
 from . import routes_articles as article_routes
+from . import routes_buildpc_configs as buildpc_routes
 from . import routes_comments as comment_routes
 from . import routes_custom_link as affiliate_links
 from . import routes_layers as layer_routes
@@ -2101,6 +2104,9 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         ] = None,
         offset: Annotated[int, Field(ge=0)] = 0,
         limit: Annotated[int, Field(ge=1, le=50)] = 20,
+        buildpc_config_id: Annotated[
+            int | None, Field(description="Cấu hình Build PC: mỗi linh kiện kèm compat với các món đã chọn")
+        ] = None,
     ) -> dict:
         """Tìm trong danh sách sản phẩm Shopee/TikTok Shop của nhóm, xếp theo hoa hồng dự kiến. Dùng tên, giá,
         ảnh và link để viết kịch bản video sản phẩm. Chỉ sản phẩm đã duyệt mới gắn được vào video. Mặc định chỉ
@@ -2124,14 +2130,74 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             keep = ("id", "topic", "platform_label", "name", "url", "page_url", "image_url", "shop_name", "rating")
             keep += ("sold", "price", "commission_rate", "xtra_rate", "expected_commission", "status", "problems")
             keep += ("created_by", "sub_id1", "sub_id2", "note", "hook", "benefits", "paused")
-            keep += ("video_state", "photo_state")
-            return {
-                "products": [
-                    {**{key: row[key] for key in keep}, "mine": row["created_by_id"] == me.user_id}
-                    for row in rows[offset : offset + limit]
-                ],
-                "total": len(rows),
-            }
+            keep += ("video_state", "photo_state", "specs")
+            products = [
+                {**{key: row[key] for key in keep}, "mine": row["created_by_id"] == me.user_id}
+                for row in rows[offset : offset + limit]
+            ]
+            if buildpc_config_id is not None:
+                for product in products:
+                    if product["specs"].get("part") in buildpc_compat.SPEC_PARTS.values():
+                        answer = buildpc_routes.compat(buildpc_config_id, product["id"], None, None, me, db)
+                        product["compat"] = answer
+            return {"products": products, "total": len(rows)}
+
+        return await run_in_threadpool(invoke, operation)
+
+    @tool("Đọc thông số linh kiện", read=True)
+    async def get_product_specs(product_id: int) -> dict:
+        """Thông số linh kiện PC của một sản phẩm trong kho (specs): loại món, socket, loại RAM, cỡ main, số đo mm và W.
+        source cho biết từng trường từ đâu: name (đọc từ tên sản phẩm), manual (người nhập), mcp (trợ lý nhập);
+        source_url là trang đã lấy số. Trường vắng mặt là chưa biết."""
+
+        def operation(db, me):
+            product = affiliate_routes.get_product(product_id, me, db)
+            return {key: product[key] for key in ("id", "name", "page_url", "specs")}
+
+        return await run_in_threadpool(invoke, operation)
+
+    @tool("Ghi thông số linh kiện", read=False)
+    async def set_product_specs(
+        product_id: int,
+        fields: Annotated[
+            dict,
+            Field(
+                description=(
+                    "Các trường cần ghi, null để xóa. part: cpu|main|ram|ssd|vga|psu|case|cooler|other; socket: "
+                    "LGA1700|LGA1851|AM4|AM5 (tản: danh sách); ram_type: DDR4|DDR5; board_size: ATX|mATX|ITX; "
+                    "case_boards: danh sách cỡ; số nguyên: ram_slots, ram_sticks, gpu_length_mm, case_gpu_max_mm, "
+                    "cooler_height_mm, case_cooler_max_mm, radiator_mm, case_radiator_max_mm, psu_watt, "
+                    "recommended_psu_w, tdp_w; variants_ambiguous: true|false"
+                )
+            ),
+        ],
+        source_url: Annotated[
+            str | None,
+            Field(max_length=2000, description="Trang của hãng đã lấy số; bắt buộc khi ghi trường mm hoặc W"),
+        ] = None,
+    ) -> dict:
+        """GHI thông số linh kiện tra được từ trang của hãng (source = mcp). Không đoán hay ghi theo trí nhớ: số đo (mm,
+        W) phải đọc từ trang hãng và truyền source_url. Một lần gọi dùng một source_url, số từ trang khác thì gọi
+        riêng. Không đổi giá, tên hay trạng thái duyệt."""
+        if not (source_url or "").strip() and any(
+            key in product_specs.MEASURES and value is not None for key, value in fields.items()
+        ):
+            raise ToolError("Số đo (mm, W) cần source_url là trang của hãng đã lấy số")
+
+        def operation(db, me):
+            product = affiliate_routes.write_specs(db, product_id, fields, "mcp", source_url)
+            return changed({key: product[key] for key in ("id", "name", "specs")})
+
+        return await run_in_threadpool(invoke, operation, write=True)
+
+    @tool("Kiểm tra tương thích cấu hình Build PC", read=True)
+    async def check_buildpc_compat(config_id: int, product_id: int | None = None) -> dict:
+        """Cảnh báo tương thích của một Cấu hình Build PC (socket, loại RAM, tản, BIOS, ngân sách, link nhiều phân loại).
+        Có product_id: sản phẩm đó với các món đã chọn. Không có: từng món đã chọn với cả bộ. status: ok, warn (cảnh
+        báo, không chặn) hoặc unknown (thiếu thông số, không được coi là hợp)."""
+
+        def operation(db, me):
+            return buildpc_routes.compat(config_id, product_id, None, None, me, db)
 
         return await run_in_threadpool(invoke, operation)
 

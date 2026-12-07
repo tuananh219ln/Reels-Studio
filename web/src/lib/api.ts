@@ -2228,7 +2228,31 @@ export type ProductContentItem = {
   created_at: string;
 };
 
+/** A PC part's "Thông số linh kiện" (api product_specs); {} for anything else. */
+export type ProductSpecs = {
+  part?: string;
+  socket?: string | string[];
+  ram_type?: string;
+  ram_slots?: number;
+  ram_sticks?: number;
+  board_size?: string;
+  case_boards?: string[];
+  gpu_length_mm?: number;
+  case_gpu_max_mm?: number;
+  cooler_height_mm?: number;
+  case_cooler_max_mm?: number;
+  radiator_mm?: number;
+  case_radiator_max_mm?: number;
+  psu_watt?: number;
+  recommended_psu_w?: number;
+  tdp_w?: number;
+  variants_ambiguous?: boolean;
+  source?: Record<string, "name" | "manual" | "mcp">;
+  source_url?: Record<string, string>;
+};
+
 export type AffiliateProduct = {
+  specs: ProductSpecs;
   id: number;
   /** Only they delete it. */
   created_by_id: number;
