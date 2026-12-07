@@ -74,7 +74,14 @@ def test_moving_a_feature_takes_its_voice_and_picture_along(an, db):
     video = db.get(Video, video_id)
     line = sansale_voice.lines_of(video.sansale["episode"])
     spoken = next(item for item in line if item["key"] == f"f:{first['id']}")
-    made_line = {"sig": sansale_voice.signature_of(video, spoken["text"]), "seconds": 2.0, "file": "x", "words": []}
+    made_line = {
+        "sig": sansale_voice.signature_of(video, spoken["text"]),
+        "seconds": 2.0,
+        "file": "x",
+        "words": [],
+        "voice": "v",
+        "fallback": False,
+    }
     video.sansale = {**video.sansale, "voice_made": {spoken["key"]: made_line}}
     db.commit()
 
