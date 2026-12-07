@@ -219,3 +219,37 @@ def test_a_review_refuses_a_missing_reference_price_a_price_not_above_the_deal_a
     refused = an.post("/api/videos", json={**base, "product_id": pending.id, "reference_price": 900_000})
     assert refused.status_code == 409 and refused.json()["code"] == "product_not_approved"
     assert db.scalar(select(func.count()).select_from(Video)) == 0
+
+
+# --- Posting a rendered Săn Sale video (no scenes: "current" means the episode's own fingerprint, not the scenes') ---
+
+
+def with_mp4(db, storage, video_id) -> None:
+    """As if a render had finished and the video had been approved (the review gate) on the data now stored."""
+    video = db.get(Video, video_id)
+    video.mp4_key = f"videos/{video.id}/video-x.mp4"
+    storage.save_bytes(video.mp4_key, b"mp4 bytes")
+    signature = sansale.signature(video.sansale["episode"], video.kind)
+    video.rendered_signature, video.approved_signature, video.review_status = signature, signature, "approved"
+    video.sansale = {**video.sansale, "rendered": signature}
+    db.commit()
+
+
+def test_a_rendered_sansale_video_can_be_posted(an, db, storage):
+    from test_publish import fanpage_id
+
+    video_id = make(an, db).json()["id"]
+    with_mp4(db, storage, video_id)
+    response = an.post(f"/api/videos/{video_id}/publish", json={"fanpage_id": fanpage_id(db, db.scalar(select(User)))})
+    assert response.status_code == 200, response.text
+    assert response.json()["active_job"]["kind"] == "publish"
+
+
+def test_a_sansale_video_edited_after_its_render_is_not_posted(an, db, storage):
+    from test_publish import fanpage_id
+
+    video_id = make(an, db).json()["id"]
+    with_mp4(db, storage, video_id)
+    assert patch(an, video_id, episode={"series": "ĐÃ SỬA"}).status_code == 200
+    response = an.post(f"/api/videos/{video_id}/publish", json={"fanpage_id": fanpage_id(db, db.scalar(select(User)))})
+    assert response.status_code == 409 and response.json()["code"] == "mp4_outdated"

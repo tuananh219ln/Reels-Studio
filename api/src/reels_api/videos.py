@@ -863,6 +863,18 @@ def upload_signature(video: Video, edits: dict) -> str:
     return hashlib.sha256(plain.encode()).hexdigest()
 
 
+def mp4_is_current(video: Video, title: Scene | None, scenes: list[Scene]) -> bool:
+    """The MP4 still says what the video says now. A "Săn Sale" video has no scenes: its own fingerprint (the episode and
+    the sound settings, `sansale.signature`) is what the render stored, so that is what it is compared with."""
+    if video.kind in sansale.SANSALE_KINDS and video.sansale:
+        from . import sansale_voice  # it reads this module for new_key, so it is imported here
+
+        return video.rendered_signature == sansale.signature(
+            video.sansale["episode"], video.kind, sansale_voice.sound_state(video)
+        )
+    return video.rendered_signature == render_signature(video, title, scenes)
+
+
 def render_signature(video: Video, title: Scene | None, scenes: list[Scene]) -> str:
     """Fingerprint of what changes the MP4 (text, seconds, photo, order, music, volume, narration); captions and
     keywords are left out."""

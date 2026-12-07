@@ -145,6 +145,7 @@ from .videos import (
     lock_video,
     made_from,
     made_voice_seconds,
+    mp4_is_current,
     new_key,
     pending_publication,
     photo_fit,
@@ -152,7 +153,6 @@ from .videos import (
     publications_of,
     refresh_thumbnail,
     remove_custom_voice,
-    render_signature,
     resolve_video_mode,
     run_checks,
     scene_still,
@@ -1077,7 +1077,7 @@ def publish(
     if not video.mp4_key:
         raise ApiError(409, "no_mp4", "Video chưa có MP4, hãy render trước")
     title, scenes = split_scenes(db, video)
-    if video.rendered_signature != render_signature(video, title, scenes):
+    if not mp4_is_current(video, title, scenes):
         raise ApiError(409, "mp4_outdated", "MP4 chưa cập nhật theo bản sửa, hãy render lại rồi đăng")
     review.ensure_approved(video)
     when = body.scheduled_at

@@ -21,10 +21,10 @@ from .videos import (
     OPEN_POST_STATUSES,
     active_job,
     lock_video,
+    mp4_is_current,
     pending_publication,
     posted_fanpage_ids,
     publications_of,
-    render_signature,
     split_scenes,
 )
 
@@ -131,7 +131,7 @@ def problem(db: DbSession, video: Video, page: Fanpage | None = None) -> str | N
     if not video.mp4_key:
         return "Video chưa có MP4, hãy render trước"
     title, scenes = split_scenes(db, video)
-    if video.rendered_signature != render_signature(video, title, scenes):
+    if not mp4_is_current(video, title, scenes):
         return "MP4 chưa cập nhật theo bản sửa, hãy render lại"
     if (reason := review.publish_blocker(video)) is not None:
         return reason

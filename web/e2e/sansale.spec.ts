@@ -46,6 +46,8 @@ test("a Săn Sale video has its own page: one main button, Render, and no scenes
   await expect(page.getByTestId("sansale-not-rendered")).toHaveText("Chưa render");
   await expect(page.getByTestId("scene")).toHaveCount(0);
   await expect(page.getByTestId("scene-count")).toHaveCount(0);
+  // Nothing to post before there is an MP4 (the e2e stack has no Remotion, so "Đăng bài" after a render is the api test's).
+  await expect(page.getByTestId("sansale-publish")).toHaveCount(0);
 });
 
 test("a change is saved 600 ms after the last key and the warnings follow it", async ({ page }) => {
