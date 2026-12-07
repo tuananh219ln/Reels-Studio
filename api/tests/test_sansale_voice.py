@@ -221,3 +221,29 @@ def test_the_mcp_tool_writes_the_voice_lines_the_captions_and_the_voice(mcp_clie
     episode = db.get(Video, video_id).sansale["episode"]
     assert episode["captions"][2] == "2,9 triệu" and episode["voice"]["lines"] == {"price": "hai củ chín"}
     assert call(mcp_client, token, "update_sansale_voice", video_id=video_id).get("isError")
+
+
+def test_the_mcp_tool_sets_the_shop_and_its_tick_for_a_review_only(mcp_client, db):  # noqa: F811
+    from test_sansale import REVIEW
+
+    _, _, tokens, _ = grant(mcp_client, db)
+    token = tokens["access_token"]
+    topic = first_topic(db).id
+    made = mcp_client.post(
+        "/api/videos", json={"topic": "", "knowledge_topic_id": topic, "kind": "sansale-review", "episode": REVIEW}
+    )
+    video_id = made.json()["id"]
+    done = call(mcp_client, token, "update_sansale_voice", video_id=video_id, shop="Flash Titan", say_shop=True)
+    assert not done.get("isError"), done
+    assert payload(done)["shop"] == "Flash Titan" and payload(done)["say_shop"] is True
+    db.expire_all()
+    episode = db.get(Video, video_id).sansale["episode"]
+    assert episode["shop"] == "Flash Titan" and episode["say_shop"] is True
+    off = call(mcp_client, token, "update_sansale_voice", video_id=video_id, say_shop=False)
+    assert payload(off)["say_shop"] is False
+    # A Build PC episode has no shop in its words.
+    build = mcp_client.post(
+        "/api/videos",
+        json={"topic": "", "knowledge_topic_id": topic, "kind": "sansale-buildpc", "episode": BUILD},
+    )
+    assert call(mcp_client, token, "update_sansale_voice", video_id=build.json()["id"], shop="X").get("isError")

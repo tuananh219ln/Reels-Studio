@@ -73,14 +73,21 @@ def save(
     voice_id: str | None,
     voice_speed: float | None,
     generate: bool,
+    shop: str | None = None,
+    say_shop: bool | None = None,
 ) -> dict:
     video = db.get(Video, video_id)
     if video is None:
         raise ApiError(404, "video_not_found", "Không tìm thấy video")
     if video.kind not in sansale.SANSALE_KINDS or not video.sansale:
         raise ApiError(409, "not_sansale", "Video này không phải kiểu “Săn Sale”")
-    if enabled is None and lines is None and voice_id is None and voice_speed is None and not generate:
-        raise ApiError(422, "invalid", "Truyền ít nhất một trong enabled, lines, voice_id, voice_speed, generate")
+    nothing = enabled is None and lines is None and voice_id is None and voice_speed is None and not generate
+    if nothing and shop is None and say_shop is None:
+        raise ApiError(
+            422, "invalid", "Truyền ít nhất một trong enabled, lines, voice_id, voice_speed, generate, shop, say_shop"
+        )
+    if (shop is not None or say_shop is not None) and video.kind != "sansale-review":
+        raise ApiError(409, "not_review", "Chỉ video Review mới có tên shop trong lời đọc")
     options = {}
     if voice_id is not None:
         options["voice_id"] = voice_id
@@ -89,6 +96,10 @@ def save(
     if options:
         patch_video(video_id, VideoPatchBody(options=options), me, db, storage)
     episode: dict = {}
+    if shop is not None:
+        episode["shop"] = shop
+    if say_shop is not None:
+        episode["say_shop"] = say_shop
     if lines:
         episode |= _captions(video.sansale["episode"], lines)
     voice: dict = {}
@@ -109,6 +120,8 @@ def save(
     numbers = {sansale_voice.feature_key(stored, n): f"f{n + 1}" for n in range(len(stored.get("features") or []))}
     return {
         "id": video_id,
+        "shop": stored.get("shop", ""),
+        "say_shop": bool(stored.get("say_shop")),
         "voice": {
             "on": state["on"],
             "voice_id": state["voice_id"],

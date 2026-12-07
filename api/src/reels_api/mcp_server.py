@@ -1690,6 +1690,19 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
                 description="true: tạo giọng cho các câu còn thiếu ngay (tốn ký tự ElevenLabs nếu giọng là ElevenLabs)"
             ),
         ] = False,
+        shop: Annotated[
+            str | None,
+            Field(max_length=sansale.SHOP_MAX, description='Tên shop của video Review (ô "Shop"); "" xoá tên'),
+        ] = None,
+        say_shop: Annotated[
+            bool | None,
+            Field(
+                description=(
+                    'Ô tích mang tên shop trên trang video: true thì cảnh Kết nói "săn ở shop <tên>" (chỉ tích khi '
+                    "đã booking với shop, shop tài trợ); false thì không nhắc shop. Mặc định không tích"
+                )
+            ),
+        ] = None,
     ) -> dict:
         """Ghi giọng đọc của video Săn Sale (Build PC và Review), như khối “Lời đọc và phụ đề” trên trang video. Mỗi cảnh
         một câu: hook (captions[0]), product (captions[1]), price (captions[2]), f1–f3 (phụ đề Tính năng), fit (Hợp với
@@ -1699,12 +1712,13 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         có giọng; kết quả trả độ dài thật của các câu đã tạo và chi phí của các câu còn thiếu (ElevenLabs báo số ký tự;
         VieNeu không tính ký tự). Giọng ElevenLabs lỗi hoặc hết ký tự thì tự chuyển sang "vieneu:Trí Phương" và ghi trong
         problems. Công cụ không render và chỉ tạo giọng khi generate = true. Nhạc nền chọn bằng "Chọn nhạc và giọng đọc"
-        (set_audio)."""
+        (set_audio). Video Review có thêm shop (tên shop, từ sản phẩm) và say_shop (ô tích mang tên shop: chỉ true khi đã
+        booking với shop; true thì câu mặc định của cảnh Kết nói "săn ở shop <tên>", không nói tên sàn)."""
         return await run_in_threadpool(
             invoke,
             lambda db, me: video_link(
                 sansale_voice_tool.save(
-                    db, me, get_storage(), video_id, enabled, lines, voice_id, voice_speed, generate
+                    db, me, get_storage(), video_id, enabled, lines, voice_id, voice_speed, generate, shop, say_shop
                 )
             ),
             write=True,
