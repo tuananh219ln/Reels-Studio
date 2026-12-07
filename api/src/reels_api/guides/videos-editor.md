@@ -10,7 +10,7 @@ Video tạo từ một **tập** (không chia cảnh) có trang gọn riêng, kh
 - **Cần xem lại:** mỗi dòng nói rõ lỗi gì (giá quá 24 giờ, hook hoặc thông số quá dài, thiếu tiêu đề khi đăng, thiếu link affiliate…). Bấm vào dòng để nhảy tới đúng ô cần sửa.
 - **Mẫu đang dùng:** bấm **Đổi mẫu** để chọn một trong 10 mẫu (bộ màu và kiểu chuyển động). Khung xem trước là ảnh tĩnh của mẫu, ghi **Chưa render** cho tới khi có MP4.
 - **Đăng bài:** khi đã có MP4 khớp dữ liệu, nút **Đăng bài** hiện cạnh nút Render (đăng ngay hoặc hẹn giờ lên Fanpage của bạn, như video thường); bài đã đăng hiện ngay trong khối **Khi đăng**. Còn mục trong khối **Cần xem lại** (giá quá 24 giờ, thiếu tiêu đề, thiếu link affiliate…) thì bấm Đăng bài sẽ hiện hộp hỏi lại, có thể **Vẫn đăng** hoặc **Quay lại sửa**. Sửa dữ liệu sau khi render thì nút mờ đi cho tới khi bạn **Render lại**, vì MP4 cũ không còn đúng với trang.
-- **Tiêu đề khi đăng** khác với **Tên nội bộ** ở đầu trang: tên nội bộ chỉ để bạn tìm video trong danh sách.
+- **Tiêu đề khi đăng** khác với **Tên nội bộ** ở đầu trang: tên nội bộ chỉ để bạn tìm video trong danh sách. Tập Build PC tạo từ cấu hình được đặt tên sẵn, ví dụ “Intel · Game · 30tr · Tập 2/8 · CPU i5 14400F”; đổi tên ngắn của sản phẩm thì tên đổi theo, còn tên bạn tự gõ được giữ nguyên.
 
 - **Tính năng** (tập Build PC): bấm **Thêm tính năng** (tối đa 3), điền chữ lớn, dòng phụ, phụ đề, chọn biểu tượng và kiểu cảnh (zoom, callout, chia đôi). Kéo trên ảnh sản phẩm để chọn **vùng nhấn** (chỉ khi tập dùng ảnh sản phẩm). Mũi tên đổi thứ tự, thùng rác xoá; lời đọc đã gõ đi theo đúng tính năng.
 - **Hợp với ai:** gõ chip rồi Enter (tối đa 3), thêm dòng lưu ý và phụ đề. Chưa có chip thì video không có cảnh này.

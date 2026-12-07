@@ -484,6 +484,11 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
         },
         created_by_id=me.user_id,
     )
+    if slot is not None:
+        # Named by the app; the prefix is kept so a new short name can rename it while no member has typed a name.
+        prefix = sansale_buildpc.name_prefix(slot.config)
+        video.name = sansale_buildpc.internal_name(prefix, episode)
+        video.sansale = {**video.sansale, "name_prefix": prefix, "auto_name": video.name}
     video_options.apply_defaults(db, video, me.user_id)
     # The series' own voice, whatever voice the group reads its scene videos with (docs/decisions/2026-12-07-sansale-voice-music.md).
     video.options = {**video.options, "voice_id": sansale_voice.DEFAULT_VOICE}
