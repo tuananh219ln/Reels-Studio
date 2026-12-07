@@ -11,7 +11,9 @@ from . import sansale
 from .buildpc import spoken_price
 from .buildpc_config import PARTS, label_of
 from .errors import ApiError
-from .models import BuildpcSlot, Video
+from .models import BuildpcConfig, BuildpcSlot, Video
+
+NAME_LENGTH = 200  # videos.name
 
 # The template draws four pictures; any other part gets "none": a neutral frame with the part's name, never another part's picture.
 ARTS = {"MAINBOARD": "main", "CPU": "cpu", "RAM": "ram", "SSD": "ssd"}
@@ -52,6 +54,19 @@ LONG_NAME = 40  # a product name longer than this, or with a "|", is not shown a
 
 def needs_display_name(name: str) -> bool:
     return "|" in name or len(name) > LONG_NAME
+
+
+def name_prefix(config: BuildpcConfig) -> str:
+    """The configuration in a few words, as the page's own picker names it: "Intel · Game · 30tr"."""
+    millions = f"{config.budget / 1_000_000:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+    return " · ".join(part for part in (config.platform or config.name, config.purpose, f"{millions}tr") if part)
+
+
+def internal_name(prefix: str, episode: dict) -> str:
+    """ "Tên nội bộ" of a Build PC episode: "Intel · Game · 30tr · Tập 2/8 · CPU i5 14400F"."""
+    label, short = label_of(episode["slot"]), episode.get("shortName") or ""
+    part = short if short.casefold().startswith(label.casefold()) else f"{label} {short}".strip()
+    return f"{prefix} · Tập {episode['tap']}/{len(PARTS)} · {part}"[:NAME_LENGTH]
 
 
 def episode_for_slot(
