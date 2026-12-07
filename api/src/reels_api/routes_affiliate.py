@@ -30,6 +30,7 @@ from . import (
     product_images,
     product_list,
     product_owners,
+    product_specs,
     shopee,
 )
 from .db import get_db
@@ -104,6 +105,11 @@ class ProductBody(BaseModel):
     commission_rate: float
     # Left out of the body, a product keeps the one it has; null clears it.
     xtra_rate: float | None = None
+
+
+class SpecsBody(BaseModel):
+    fields: dict  # product_specs.LABELS; null clears one
+    source_url: str | None = None
 
 
 class LinksBody(BaseModel):
@@ -1283,6 +1289,36 @@ def update_product(
         affiliate.ask_comment_refresh(db, [product.id], forget_links=bool(changed & {"url", "page_url"}))
     db.commit()
     db.refresh(product)
+    return _payload(product)
+
+
+def write_specs(db: DbSession, product_id: int, fields: dict, by: str, source_url: str | None) -> dict:
+    """The "Thông số linh kiện" are the team's knowledge of a part, not its owner's figures: any member writes them, and
+    the product stays approved."""
+    product = _get(db, product_id)
+    link = _url(source_url)
+    try:
+        product.specs = product_specs.written(product.specs, product.name, fields, by, link)
+    except product_specs.SpecError as err:
+        raise ApiError(422, "invalid_specs", str(err)) from None
+    db.commit()
+    return _payload(product)
+
+
+@router.patch("/{product_id}/specs")
+def patch_specs(
+    product_id: int, body: SpecsBody, me: Session = Depends(current_member), db: DbSession = Depends(get_db)
+) -> dict:
+    """Types fields in ("manual"): reading the name again never replaces them."""
+    return write_specs(db, product_id, body.fields, "manual", body.source_url)
+
+
+@router.post("/{product_id}/specs/read")
+def read_specs(product_id: int, me: Session = Depends(current_member), db: DbSession = Depends(get_db)) -> dict:
+    """ "Đọc lại từ tên": only what came from the name is replaced."""
+    product = _get(db, product_id)
+    product.specs = product_specs.refreshed(product.specs, product.name)
+    db.commit()
     return _payload(product)
 
 
