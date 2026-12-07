@@ -172,7 +172,10 @@ def test_the_episode_of_a_part_that_does_not_fit_says_so(an, db):  # noqa: F811
     memory = product(db, _me(db), name=STOCK[473][0], price=12_590_000)
     an.put(f"{url}/slots/1", json={"product_id": board.id})
     slot = an.put(f"{url}/slots/3", json={"product_id": memory.id, "reference_price": 13_000_000}).json()["slots"][2]
-    video = an.post("/api/videos", json={"topic": "", "kind": "sansale-buildpc", "slot_id": slot["id"]}).json()
+    video = an.post(
+        "/api/videos",
+        json={"topic": "", "kind": "sansale-buildpc", "slot_id": slot["id"], "display_name": "Trident Z5 DDR5"},
+    ).json()
     problems = an.get(f"/api/videos/{video['id']}").json()["sansale"]["problems"]
     compat = [p for p in problems if p["field"] == "compat"]
     assert [(p["id"], p["message"]) for p in compat] == [
