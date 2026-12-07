@@ -2275,6 +2275,7 @@ class BuildpcSlot(Base):
     planned: Mapped[int] = mapped_column(Integer)  # the part's share of the budget, VND
     product_id: Mapped[int | None] = mapped_column(ForeignKey("affiliate_products.id", ondelete="SET NULL"))
     reference_price: Mapped[int | None] = mapped_column(Integer)  # the price elsewhere, VND (the stock holds one)
+    variant: Mapped[str | None] = mapped_column(String(60))  # "i5 14400F", where the product's link sells several
     video_id: Mapped[int | None] = mapped_column(ForeignKey("videos.id", ondelete="SET NULL"))
     config: Mapped[BuildpcConfig] = relationship(back_populates="slots")
     product: Mapped["AffiliateProduct | None"] = relationship()
