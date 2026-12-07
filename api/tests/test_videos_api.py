@@ -878,6 +878,18 @@ def test_a_file_that_is_not_a_video_container_is_refused(an, db, me, storage):
     assert an.get(f"/api/videos/{video.id}").json()["scenes"][0]["has_image"] is True, "the photo is kept"
 
 
+@needs_ffmpeg
+def test_an_uploaded_clip_over_a_minute_keeps_its_first_minute(an, db, me, storage, tmp_path):
+    video = make_video(db, storage, me)
+    target = scene_ids(db, video)[0]
+    saved = an.post(
+        f"/api/scenes/{target}/video", files={"file": ("dai.mp4", clip_bytes(tmp_path, seconds=64.8, rate=5))}
+    )
+    assert saved.status_code == 200, saved.text
+    seconds = next(scene["video"]["seconds"] for scene in saved.json()["scenes"] if scene["id"] == target)
+    assert 55 <= seconds <= 60  # a copy ends on the first packet past 59.5 s: a little short of the limit
+
+
 def test_a_clip_larger_than_the_limit_is_refused(an, db, me, storage, monkeypatch):
     from reels_api import clips
 

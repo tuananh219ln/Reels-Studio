@@ -1941,7 +1941,12 @@ def upload_scene_video(
     with tempfile.TemporaryDirectory(prefix="reels_clip_") as folder:
         upload = Path(folder) / "clip"
         _spool_clip(file, upload)
-        return _attach_clip(db, storage, scene_id, upload)
+        # A file over a minute keeps its first minute, as a clip taken from a link does (docs/decisions/2026-12-08-long-clip-upload.md).
+        try:
+            part = clips.first_part(upload, Path(folder))
+        except UploadRejected as err:
+            raise ApiError(415, "invalid_video", str(err)) from None
+        return _attach_clip(db, storage, scene_id, part)
 
 
 def _attach_clip(db: DbSession, storage: DirectoryStorage, scene_id: int, upload: Path) -> dict:
