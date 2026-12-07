@@ -52,7 +52,8 @@ def episode_for_product(
     saved = reference_price - deal
     theme, variants, transition = sansale.look(look_number or sansale.pick_review_look(previous))
     shop = sansale.clean_shop(product.shop_name)
-    outro_caption, outro_spoken = sansale_shop.closing("sansale-review", shop, short, deal)
+    # The shop is kept for the page, but named in the words only once "Nói tên shop" is ticked (a booking with it).
+    outro_caption, _ = sansale_shop.closing("sansale-review", "", short, deal)
     return {
         "theme": theme,
         "variants": {**variants, "outro": "cta"},
@@ -75,5 +76,4 @@ def episode_for_product(
             outro_caption,
         ],
         **({"shop": shop} if shop else {}),
-        **({"voice": {"on": False, "lines": {"outro": outro_spoken}}} if outro_spoken else {}),
     }

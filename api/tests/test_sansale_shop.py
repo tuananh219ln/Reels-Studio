@@ -41,7 +41,7 @@ def episode(**more):
 
 
 def test_a_new_shop_or_price_makes_the_default_words_again():
-    base = episode(shop="Flash Titan", dealPrice=1_310_000, oldPrice=1_399_000, shortName="Aula AU75")
+    base = episode(shop="Flash Titan", say_shop=True, dealPrice=1_310_000, oldPrice=1_399_000, shortName="Aula AU75")
     caption, spoken = sansale_shop.closing("sansale-review", "Flash Titan", "Aula AU75", 1_310_000)
     base = {**base, "captions": [*base["captions"][:3], caption], "voice": {"on": True, "lines": {"outro": spoken}}}
     changed = sansale_shop.follow(base, {**base, "shop": "Hoàng Hà", "dealPrice": 1_290_000}, "sansale-review")
@@ -53,8 +53,21 @@ def test_a_new_shop_or_price_makes_the_default_words_again():
     assert gone["captions"][3] == "Link mua ở bình luận ghim nhé!" and "outro" not in gone["voice"]["lines"]
 
 
+def test_the_shop_is_named_only_while_it_is_ticked():
+    base = episode(shop="Flash Titan", captions=[*REVIEW["captions"][:3], sansale_shop.NO_SHOP_CAPTION])
+    assert "say_shop" not in base and sansale_shop.named_shop(base) == ""
+    on = sansale_shop.follow(base, {**base, "say_shop": True}, "sansale-review")
+    assert on["captions"][3] == "Giá này săn ở shop Flash Titan, link ở bình luận ghim!"
+    assert "ở shop Flash Titan" in on["voice"]["lines"]["outro"]
+    off = sansale_shop.follow(on, {k: v for k, v in on.items() if k != "say_shop"}, "sansale-review")
+    assert off["captions"][3] == "Link mua ở bình luận ghim nhé!" and "voice" not in off
+    # The shop's name typed while it is not ticked changes nothing in the words.
+    assert sansale_shop.follow(base, {**base, "shop": "Hoàng Hà"}, "sansale-review") is not None
+    assert sansale_shop.follow(base, {**base, "shop": "Hoàng Hà"}, "sansale-review")["captions"] == base["captions"]
+
+
 def test_words_the_member_wrote_are_never_replaced():
-    base = episode(shop="Flash Titan")
+    base = episode(shop="Flash Titan", say_shop=True)
     mine = {
         **base,
         "captions": [*base["captions"][:3], "Câu của tôi"],

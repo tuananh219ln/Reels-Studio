@@ -191,6 +191,8 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
         raise invalid("Giá deal phải thấp hơn giá tham khảo")
     if shop := clean_shop(raw.get("shop")):  # only words use it (sansale_shop.py): the render never reads it
         episode["shop"] = shop
+    if raw.get("say_shop") is True:  # the closing words name the shop only once a member says there is a booking
+        episode["say_shop"] = True
     photo = raw.get("photo")  # a stock product's id (AffiliateProduct): its picture replaces the drawing in the video
     if isinstance(photo, int) and not isinstance(photo, bool) and photo > 0:
         episode["photo"] = photo

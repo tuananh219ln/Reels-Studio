@@ -1,5 +1,6 @@
 """The shop a Review đơn video says it was hunted at (docs/decisions/2026-12-08-sansale-shop-voice.md). The shop's name is
-`episode["shop"]`, from the product's `shop_name` and editable on the page. It only reaches words: the closing scene's caption
+`episode["shop"]`, from the product's `shop_name` and editable on the page. It only reaches words, and only while the member
+ticked "Nói tên shop" (`episode["say_shop"]`: a shop is named once there is a booking with it): the closing scene's caption
 and spoken line start from a sentence with the shop and the deal price said as the channel says it ("một củ ba mốt").
 The platform is never named, since the video is posted on TikTok as well. A line the member wrote themselves is never
 replaced: only one still equal to the sentence made from the old shop and price follows a change."""
@@ -56,8 +57,13 @@ def closing(kind: str, shop: object, short_name: str, deal: int) -> tuple[str, s
     return caption, spoken
 
 
+def named_shop(episode: dict) -> str:
+    """The shop the episode's words name: its shop when "Nói tên shop" is ticked, else none."""
+    return clean(episode.get("shop")) if episode.get("say_shop") else ""
+
+
 def _state(episode: dict) -> tuple:
-    return clean(episode.get("shop")), episode.get("dealPrice"), episode.get("shortName")
+    return named_shop(episode), episode.get("dealPrice"), episode.get("shortName")
 
 
 def follow(before: dict, episode: dict, kind: str) -> dict:

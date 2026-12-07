@@ -264,6 +264,11 @@ test("a Review đơn page adds, fills and moves Tính năng scenes, and the leng
   await expect(page.getByTestId("sansale-product").getByTestId("sansale-photo")).toBeVisible();
   // The product's shop is a field of its own; a Review made without a product starts with none.
   await expect(page.locator("#sansale-shop")).toHaveValue("");
+  await expect(page.getByTestId("sansale-say-shop")).toBeDisabled();
+  await page.locator("#sansale-shop").fill("Flash Titan");
+  await expect(page.getByText("Flash Titan (Nhà tài trợ)")).toBeVisible();
+  await page.getByTestId("sansale-say-shop").check();
+  await expect(page.getByTestId("sansale-save-status")).toHaveText("Đã lưu");
   const block = page.getByTestId("sansale-review-features");
   await expect(block).toBeVisible();
   await block.getByTestId("sansale-add-review-feature").click();

@@ -2,7 +2,20 @@
 
 import { ArrowLeftOutlined, MoreOutlined } from "@ant-design/icons";
 import { PlayCircleOutlined } from "@ant-design/icons";
-import { App, Button, Dropdown, Flex, Input, InputNumber, Select, Switch, Tag, Tooltip, Typography } from "antd";
+import {
+  App,
+  Button,
+  Checkbox,
+  Dropdown,
+  Flex,
+  Input,
+  InputNumber,
+  Select,
+  Switch,
+  Tag,
+  Tooltip,
+  Typography,
+} from "antd";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -809,15 +822,25 @@ export default function SansaleReview({
               <Field
                 id="sansale-shop"
                 label="Shop"
-                note="tên shop nói trong lời đọc cảnh Kết (không nói tên sàn); để trống thì bỏ phần này"
+                note="tên shop của sản phẩm; chỉ nói trong video khi tích “Nhà tài trợ”"
               >
-                <Input
-                  id="sansale-shop"
-                  value={episode.shop ?? ""}
-                  maxLength={60}
-                  onChange={(event) => edit({ shop: event.target.value })}
-                  style={TOUCH}
-                />
+                <Flex wrap gap={12} align="center">
+                  <Input
+                    id="sansale-shop"
+                    value={episode.shop ?? ""}
+                    maxLength={60}
+                    onChange={(event) => edit({ shop: event.target.value })}
+                    style={{ ...TOUCH, flex: "1 1 240px" }}
+                  />
+                  <Checkbox
+                    checked={Boolean(episode.say_shop)}
+                    disabled={!(episode.shop ?? "").trim()}
+                    onChange={(event) => edit({ say_shop: event.target.checked })}
+                    data-testid="sansale-say-shop"
+                  >
+                    {(episode.shop ?? "").trim() || "Shop"} (Nhà tài trợ)
+                  </Checkbox>
+                </Flex>
               </Field>
               <SansaleReviewProductPhoto video={video} episode={episode} edit={edit} flush={flush} />
             </Flex>
