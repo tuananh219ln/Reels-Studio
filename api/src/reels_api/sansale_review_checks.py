@@ -55,7 +55,7 @@ def reminders(episode: dict) -> list[dict]:
     for number, pro in enumerate(review.get("pros") or [], start=1):
         if pro.strip().lower() in known:
             add("pro_repeats_spec", f"sansale-pro-{number}", f"Ưu điểm {number} chép lại một thông số: nói lợi ích.")
-    for label in review.get("fit") or []:
+    for label in [*(review.get("fit") or []), *(review.get("notFit") or [])]:
         if any(word in label.lower() for word in EVERYONE):
             add("fit_everyone", "sansale-fit", f"“{label}” quá chung: hãy nêu nhóm người dùng cụ thể.")
 

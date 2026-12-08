@@ -282,3 +282,10 @@ def test_a_star_feature_is_read_in_a_scene_of_at_least_four_seconds():
     star = {**REVIEW_READY["features"][0], "star": True}
     episode = sansale.check_episode({**REVIEW_READY, "features": [star], "voice": {"on": True}}, "sansale-review")
     assert sansale_voice.timeline(episode)["extras"][0]["frames"] == sansale_voice.FEATURE_LONG
+
+
+def test_the_verdict_says_how_much_a_con_matters_and_who_it_does_not_suit():
+    review = {**REVIEW_READY["review"], "conLevels": ["nhẹ"], "notFit": ["Dân văn phòng"]}
+    episode = sansale.check_episode({**REVIEW_READY, "review": review, "voice": {"on": True}}, "sansale-review")
+    text = sansale_voice.verdict_text(episode)
+    assert "Nhược điểm: Hơi ồn, mức nhẹ." in text and "Không hợp với Dân văn phòng." in text

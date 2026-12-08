@@ -116,6 +116,7 @@ function Field({
   );
 }
 
+const CON_LEVELS = ["nhẹ", "vừa", "đáng cân nhắc"];
 const TOUCH = { minHeight: 44 } as const;
 
 /**
@@ -911,8 +912,38 @@ export default function SansaleReview({
                         onChange={(event) => editReviewList("cons", index, event.target.value)}
                         style={TOUCH}
                       />
+                      <Select
+                        aria-label={`Mức độ nhược điểm ${index + 1}`}
+                        allowClear
+                        placeholder="Mức độ"
+                        value={episode.review!.conLevels?.[index] || undefined}
+                        options={CON_LEVELS.map((level) => ({ value: level, label: level }))}
+                        onChange={(level?: string) => {
+                          const levels = episode.review!.cons.map((_, at) => episode.review!.conLevels?.[at] ?? "");
+                          levels[index] = level ?? "";
+                          editReview({ conLevels: levels });
+                        }}
+                        style={{ width: "100%", minHeight: 44 }}
+                      />
                     </Field>
                   ))}
+                  {episode.review.cons.length < 2 && (
+                    <Button
+                      data-testid="sansale-add-con"
+                      style={TOUCH}
+                      onClick={() =>
+                        editReview({
+                          cons: [...episode.review!.cons, ""],
+                          conLevels: [
+                            ...episode.review!.cons.map((_, at) => episode.review!.conLevels?.[at] ?? ""),
+                            "",
+                          ],
+                        })
+                      }
+                    >
+                      Thêm nhược điểm
+                    </Button>
+                  )}
                 </Flex>
                 <Flex wrap gap={8}>
                   <Field id="sansale-fit" label="Hợp với" note="2–3 nhãn">
@@ -924,6 +955,18 @@ export default function SansaleReview({
                       tokenSeparators={[","]}
                       value={episode.review.fit}
                       onChange={(value: string[]) => editReview({ fit: value })}
+                      style={{ width: "100%", minHeight: 44 }}
+                    />
+                  </Field>
+                  <Field id="sansale-not-fit" label="Không hợp với" note="tối đa 2 nhãn">
+                    <Select
+                      id="sansale-not-fit"
+                      mode="tags"
+                      maxCount={2}
+                      open={false}
+                      tokenSeparators={[","]}
+                      value={episode.review.notFit ?? []}
+                      onChange={(value: string[]) => editReview({ notFit: value })}
                       style={{ width: "100%", minHeight: 44 }}
                     />
                   </Field>

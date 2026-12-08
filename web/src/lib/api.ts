@@ -773,7 +773,16 @@ export type SansaleEpisode = {
   captions: string[];
   /** A review ("Review đơn") has the template's own shape: `series`, `review.fit` and a top-level `cta`. */
   series?: "buildpc" | "review";
-  review?: { pros: string[]; cons: string[]; fit: string[]; score: number | null };
+  review?: {
+    pros: string[];
+    cons: string[];
+    fit: string[];
+    score: number | null;
+    /** How much each con matters, one per con ("" for none): nhẹ, vừa, đáng cân nhắc. */
+    conLevels?: string[];
+    /** Who it does not suit, at most two labels. */
+    notFit?: string[];
+  };
   cta?: string[];
   priced_at?: string;
   /** "Có giọng đọc" and, per scene, what is said when it differs from the caption (numbers and English names as they are spoken). */
