@@ -10,6 +10,7 @@ import {
   Flex,
   Input,
   InputNumber,
+  Segmented,
   Select,
   Switch,
   Tag,
@@ -773,6 +774,18 @@ export default function SansaleReview({
                     />
                   </Field>
                 ))}
+                <Field id="sansale-hook-mode" label="Dòng nhấn nói về">
+                  <Segmented
+                    id="sansale-hook-mode"
+                    aria-label="Dòng nhấn nói về"
+                    value={episode.hook_mode ?? (episode.hook[2]?.includes("%") ? "percent" : "money")}
+                    onChange={(mode) => edit({ hook_mode: mode as "money" | "percent" })}
+                    options={[
+                      { value: "percent", label: "Phần trăm giảm" },
+                      { value: "money", label: "Số tiền giảm" },
+                    ]}
+                  />
+                </Field>
               </Flex>
             </Flex>
 

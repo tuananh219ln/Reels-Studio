@@ -85,10 +85,10 @@ def test_a_change_that_is_not_a_price_leaves_the_episode_alone():
     )
 
 
-def test_only_a_build_pc_episode_follows():
+def test_only_a_sansale_episode_follows():
     before = episode()
     new = {**before, "dealPrice": 2_576_000}
-    assert sansale_price.follow(before, new, {}, "sansale-review") == new
+    assert sansale_price.follow(before, new, {}, "article") == new
 
 
 def test_a_text_that_still_says_an_old_figure_is_warned_about():
@@ -100,3 +100,27 @@ def test_a_text_that_still_says_an_old_figure_is_warned_about():
 def test_a_line_an_older_episode_has_with_the_exclamation_keeps_it_and_still_follows():
     before = episode(hook=["MAINBOARD", "GIẢM", "920K?!"])
     assert after(before, dealPrice=2_576_000)["hook"][2] == "1104K?!"
+
+
+def review_after(before, **patch):
+    new = sansale.check_episode(sansale.merged(before, patch), "sansale-review", draft=True)
+    return sansale_price.follow(before, new, patch, "sansale-review")
+
+
+def review_episode(**more):
+    from test_sansale import REVIEW
+
+    return sansale.check_episode(
+        {**REVIEW, "oldPrice": 3_680_000, "dealPrice": 2_760_000, "hook": ["LAPTOP", "GIẢM", "920K"], **more},
+        "sansale-review",
+        draft=True,
+    )
+
+
+def test_a_review_keeps_the_kind_of_accent_line_and_follows_the_prices():
+    before = review_episode()
+    assert review_after(before, hook_mode="percent")["hook"][2] == "25%"
+    assert review_after(before, hook_mode="percent")["hook_mode"] == "percent"
+    assert review_after(before, dealPrice=2_680_000)["hook"][2] == "1000K"
+    typed = review_after(before, hook_mode="percent", hook=["LAPTOP", "GIẢM", "SỐC"])
+    assert typed["hook"][2] == "SỐC"

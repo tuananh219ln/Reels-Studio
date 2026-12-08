@@ -156,6 +156,8 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
         "dealPrice": _price(raw.get("dealPrice"), "giá deal"),
         "captions": _list(raw.get("captions"), "phụ đề", 4, 160, empty=draft),
     }
+    if raw.get("hook_mode") in ("money", "percent"):  # what the hook's accent line says (sansale_price.py)
+        episode["hook_mode"] = raw["hook_mode"]
     tap = raw.get("tap")
     if kind == "sansale-buildpc":
         if isinstance(tap, bool) or not isinstance(tap, int) or not 1 <= tap <= 8:
@@ -179,8 +181,6 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
             episode["fit"] = fit
         if (intro := _intro(raw.get("intro"))) is not None:
             episode["intro"] = intro
-        if raw.get("hook_mode") in ("money", "percent"):  # what the hook's accent line says (sansale_price.py)
-            episode["hook_mode"] = raw["hook_mode"]
     else:
         # A review has no part of a series: what the template reads for one is fixed here, so every stored episode has the
         # template's own shape (`series`, `review.fit`, a top-level `cta`) and the samples are checked as they are.

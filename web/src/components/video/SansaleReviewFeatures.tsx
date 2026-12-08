@@ -5,6 +5,7 @@ import { App, Button, Checkbox, Flex, Input, Typography } from "antd";
 import { useState } from "react";
 import SansalePhotoRow, { suggestedQuery } from "@/components/video/SansalePhotoRow";
 import SansalePoint from "@/components/video/SansalePoint";
+import { footageFor } from "@/lib/footageChecklist";
 import {
   errorMessage,
   postForm,
@@ -39,6 +40,7 @@ export default function SansaleReviewFeatures({
   const [busy, setBusy] = useState<string | null>(null);
   const [added, setAdded] = useState<Record<string, SansalePhoto>>({});
   const features = episode.features ?? [];
+  const footage = footageFor(`${episode.brand} ${episode.shortName}`);
   const photos = { ...(video.sansale?.photos ?? {}), ...added };
   const photoOf = (media?: number | null) => (media ? photos[String(media)] : undefined);
 
@@ -109,6 +111,11 @@ export default function SansaleReviewFeatures({
           tối đa {MAX_FEATURES}, mỗi tính năng một cảnh sau cảnh Giá; không có ảnh thì cảnh chỉ có chữ
         </Typography.Text>
       </Flex>
+      {footage && (
+        <Typography.Text type="secondary" style={{ fontSize: 12 }} data-testid="sansale-footage-hint">
+          Nên quay cho {footage.name}: {footage.items.join(" · ")}.
+        </Typography.Text>
+      )}
       {features.map((feature, index) => (
         <Flex
           key={feature.id ?? index}
