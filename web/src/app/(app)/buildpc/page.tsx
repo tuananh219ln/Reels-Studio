@@ -215,11 +215,13 @@ export default function BuildpcPage() {
   const nextPosition = config?.slots.find((slot) => !slot.video_id)?.position;
   const nextManual = config?.slots.find((slot) => !slot.video_id)?.manual ?? null;
   useEffect(() => {
-    // The form shows what the part holds; the switch and the typed fields start again from it.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- following the saved part is the effect
+    // The form starts from what the part holds when the next part changes; a save of the same part must not wipe the
+    // field the member is still typing in, so the saved values are not a dependency.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- following the next part is the effect
     setEntry(null);
     setTyped({ name: nextManual?.name ?? "", price: nextManual?.price ?? null, url: nextManual?.url ?? "" });
-  }, [nextPosition, nextManual?.name, nextManual?.price, nextManual?.url]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see above: only a different next part starts the form again
+  }, [nextPosition]);
   useEffect(() => {
     if (!config || !nextPosition) return;
     api<BuildpcCandidate[]>(`/buildpc-configs/${config.id}/slots/${nextPosition}/candidates`)

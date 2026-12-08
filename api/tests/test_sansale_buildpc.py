@@ -218,7 +218,8 @@ def type_in(an, made, position, name, price, reference):
 def test_a_part_with_a_typed_in_product_makes_an_episode_without_the_stock(an, db):
     made = config(an, db)
     slot = type_in(an, made, 1, "Main ASUS TUF B760M-PLUS WIFI", 2_760_000, 3_680_000)
-    assert slot["product"] is None and slot["manual"] == {"name": "Main ASUS TUF B760M-PLUS WIFI", "price": 2_760_000}
+    assert slot["product"] is None
+    assert slot["manual"] == {"name": "Main ASUS TUF B760M-PLUS WIFI", "price": 2_760_000, "url": ""}
     response = episode(an, made, 1)
     assert response.status_code == 201, response.text
     data = response.json()["sansale"]["episode"]
