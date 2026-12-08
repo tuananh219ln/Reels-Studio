@@ -50,6 +50,27 @@ export default function SansaleReviewFeatures({
     [next[index], next[other]] = [next[other], next[index]];
     edit({ features: next });
   }
+  async function putClip(index: number, file: File, start: number, seconds: number) {
+    setBusy(features[index].id ?? String(index));
+    try {
+      await flush();
+      const photo = await upload<SansalePhoto>(`/sansale/${video.id}/clips`, file, {
+        start: String(start),
+        seconds: String(seconds),
+      });
+      setAdded((current) => ({ ...current, [String(photo.media_id)]: photo }));
+      edit({
+        feature_mode: "own_photo",
+        features: features.map((item, at) =>
+          at === index ? { ...item, photo_media: photo.media_id, point: null } : item,
+        ),
+      });
+    } catch (err) {
+      message.error(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
   async function putPicture(index: number, source: File | string) {
     setBusy(features[index].id ?? String(index));
     try {
@@ -158,11 +179,12 @@ export default function SansaleReviewFeatures({
           </Flex>
           <SansalePhotoRow
             photo={photoOf(feature.photo_media)}
-            empty="Chưa có ảnh: cảnh chỉ chữ."
+            empty="Chưa có ảnh hoặc clip: cảnh chỉ chữ."
             query={feature.photo_query}
             suggestion={suggestedQuery(episode.brand || episode.shortName || "", feature.label)}
             busy={busy === (feature.id ?? String(index))}
             onPicture={(source) => void putPicture(index, source)}
+            onClip={(file, start, seconds) => void putClip(index, file, start, seconds)}
             onRemove={() => editFeature(index, { photo_media: null, point: null })}
             onQuery={(photo_query) => editFeature(index, { photo_query })}
           />

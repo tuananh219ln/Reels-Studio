@@ -211,7 +211,10 @@ def picture_of(db: DbSession, storage: DirectoryStorage, video_id: int, scene: s
         if index >= len(features):
             raise ApiError(422, "no_scene", f"Tập không có tính năng {index + 1}")
         item, media = features[index], features[index].get("photo_media")
-    key = (sansale_photos.of(video.sansale).get(str(media)) or {}).get("file")
+    found = sansale_photos.of(video.sansale).get(str(media)) or {}
+    if found.get("kind") == "video":
+        raise ApiError(422, "clip_scene", "Cảnh này dùng clip, không có ảnh để xem")
+    key = found.get("file")
     if key is None and scene == "product" and episode.get("photo") is not None:
         product = db.get(AffiliateProduct, episode["photo"])
         if product and product.image_key:

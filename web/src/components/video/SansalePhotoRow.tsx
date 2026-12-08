@@ -1,8 +1,16 @@
 "use client";
 
-import { DeleteOutlined, EditOutlined, SearchOutlined, SnippetsOutlined, UploadOutlined } from "@ant-design/icons";
+import {
+  DeleteOutlined,
+  EditOutlined,
+  SearchOutlined,
+  SnippetsOutlined,
+  UploadOutlined,
+  VideoCameraAddOutlined,
+} from "@ant-design/icons";
 import { App, Button, Flex, Input, Typography, Upload } from "antd";
 import { useState } from "react";
+import SansaleClipCutter from "@/components/video/SansaleClipCutter";
 import type { SansalePhoto } from "@/lib/api";
 
 /** What "Tìm Google" adds to the model name, by what the feature's big words say (accents and case ignored). */
@@ -52,6 +60,7 @@ export default function SansalePhotoRow({
   suggestion,
   busy,
   onPicture,
+  onClip,
   onRemove,
   onQuery,
 }: {
@@ -63,11 +72,14 @@ export default function SansalePhotoRow({
   suggestion: string;
   busy: boolean;
   onPicture: (source: File | string) => void;
+  /** A short clip for the scene (only a feature scene takes one): `seconds` (2–4) of the file from `start`. */
+  onClip?: (file: File, start: number, seconds: number) => void;
   onRemove: () => void;
   onQuery: (query: string | null) => void;
 }) {
   const { message } = App.useApp();
   const [editing, setEditing] = useState(false);
+  const [clip, setClip] = useState<File | null>(null);
   const words = query || suggestion;
 
   async function paste() {
@@ -106,9 +118,23 @@ export default function SansalePhotoRow({
         >
           <Button icon={<UploadOutlined />}>Chọn từ máy</Button>
         </Upload>
+        {onClip && (
+          <Upload
+            accept="video/mp4,video/quicktime,video/webm"
+            showUploadList={false}
+            beforeUpload={(file) => {
+              setClip(file);
+              return false;
+            }}
+          >
+            <Button icon={<VideoCameraAddOutlined />} data-testid="sansale-clip-pick">
+              Clip (2–4 giây)
+            </Button>
+          </Upload>
+        )}
         {photo && (
           <Button danger icon={<DeleteOutlined />} onClick={onRemove}>
-            Xoá ảnh
+            {photo.kind === "video" ? "Xoá clip" : "Xoá ảnh"}
           </Button>
         )}
         {editing ? (
@@ -138,11 +164,32 @@ export default function SansalePhotoRow({
           </Typography.Text>
         )}
       </Flex>
+      {photo?.kind === "video" && (
+        <video
+          src={photo.url}
+          muted
+          loop
+          autoPlay
+          playsInline
+          data-testid="sansale-clip-preview"
+          style={{ maxHeight: 160, maxWidth: "100%", borderRadius: 8, alignSelf: "flex-start" }}
+        />
+      )}
       <Typography.Text type="secondary" style={{ fontSize: 12 }} data-testid="sansale-photo-state">
         {photo
-          ? `${photo.width}×${photo.height}${photo.transparent ? " · nền trong suốt" : ""}`
+          ? photo.kind === "video"
+            ? `Clip ${photo.seconds ?? ""} giây · ${photo.width}×${photo.height}`
+            : `${photo.width}×${photo.height}${photo.transparent ? " · nền trong suốt" : ""}`
           : `${empty} Có thể nhấn Ctrl+V hoặc kéo thả ảnh vào đây.`}
       </Typography.Text>
+      <SansaleClipCutter
+        file={clip}
+        onCancel={() => setClip(null)}
+        onCut={(file, start, seconds) => {
+          onClip?.(file, start, seconds);
+          setClip(null);
+        }}
+      />
       {photo?.warnings.map((warning) => (
         <Typography.Text key={warning} type="warning" style={{ fontSize: 12 }}>
           {warning}

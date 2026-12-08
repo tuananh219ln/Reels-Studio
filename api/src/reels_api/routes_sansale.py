@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
 from . import (
+    clips,
     post_comments,
     sansale,
     sansale_buildpc,
@@ -163,6 +164,27 @@ def add_photo(
         added = sansale_photos.add_link(db, storage, video, me.user_id, url.strip())
     else:
         raise sansale.invalid("Hãy chọn ảnh hoặc dán link ảnh")
+    db.commit()
+    return added
+
+
+@router.post("/{video_id}/clips", status_code=201)
+def add_clip(
+    video_id: int,
+    file: UploadFile = File(...),
+    start: float = Form(0.0),
+    seconds: float = Form(3.0),
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    """A short clip for a feature scene: `seconds` (2–4) of the file from `start`, cut by the server and kept with the
+    video like a picture (its `media_id` goes in the feature's `photo_media`)."""
+    video = _sansale(db, video_id)
+    ensure_unlocked(db, video)
+    added = sansale_photos.add_clip(
+        db, storage, video, me.user_id, file.file.read(clips.MAX_CLIP_BYTES + 1), start, seconds
+    )
     db.commit()
     return added
 

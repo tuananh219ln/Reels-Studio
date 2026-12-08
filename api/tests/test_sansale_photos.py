@@ -6,9 +6,10 @@ import io
 from pathlib import Path
 
 import pytest
-from conftest import first_topic, login, make_user
+from conftest import first_topic, login, make_user, needs_ffmpeg
 from PIL import Image
 from test_sansale import BUILD
+from test_sansale_clips import sample  # noqa: F401  (a fixture)
 
 from reels_api import sansale, sansale_render, sansale_voice
 from reels_api.models import Video
@@ -192,3 +193,21 @@ def test_the_template_gets_a_point_with_its_pictures_shape():
     # An episode without a point renders and fingerprints as it did.
     plain = sansale.check_episode(BUILD, "sansale-buildpc")
     assert "point" not in plain and "point" in sansale.RENDER_FIELDS
+
+
+@needs_ffmpeg
+def test_a_clip_is_uploaded_for_a_feature_but_not_accepted_as_the_product_picture(an, db, sample):  # noqa: F811
+    video_id = made(an, db)
+    added = an.post(
+        f"/api/sansale/{video_id}/clips",
+        files={"file": ("c.mp4", sample, "video/mp4")},
+        data={"start": "1", "seconds": "3"},
+    )
+    assert added.status_code == 201, added.text
+    media = added.json()["media_id"]
+    assert added.json()["kind"] == "video" and added.json()["seconds"] == 3.0
+    saved = patch(an, video_id, features=[{**WIFI, "photo_media": media}])
+    assert saved["episode"]["features"][0]["photo_media"] == media
+    assert an.get(added.json()["url"]).headers["content-type"] == "video/mp4"
+    refused = an.patch(f"/api/sansale/{video_id}", json={"episode": {"photo_media": media}})
+    assert refused.status_code == 422

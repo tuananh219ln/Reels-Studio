@@ -17,7 +17,7 @@ from PIL import Image, ImageOps
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from . import remote_media
+from . import clips, remote_media
 from .errors import ApiError
 from .models import AffiliateProduct, MediaItem, Video, VideoAffiliateProduct
 from .storage import DirectoryStorage
@@ -31,7 +31,11 @@ STOCK_SITES = ("shutterstock.com", "gettyimages.", "istockphoto.com", "stock.ado
 NOT_A_PICTURE = "Link không phải ảnh hoặc không tải được. Thử chuột phải › Sao chép hình ảnh rồi Dán."
 SMALL = "Ảnh nhỏ, có thể mờ khi zoom"
 WATERMARK = "Ảnh có thể có watermark"
-_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "mp4": "video/mp4"}
+CLIP_MIN_SECONDS, CLIP_MAX_SECONDS = (
+    2.0,
+    4.0,
+)  # a feature scene plays a short clip, cut to this length (docs/decisions/2026-12-09-feature-clips.md)
 
 
 def invalid(message: str) -> ApiError:
@@ -54,6 +58,8 @@ def public(video_id: int, media_id: str, item: dict) -> dict:
         "width": item["width"],
         "height": item["height"],
         "transparent": item["transparent"],
+        "kind": item.get("kind", "image"),
+        "seconds": item.get("seconds"),
         "source_url": item["source_url"],
         "warnings": item["warnings"],
     }
@@ -64,6 +70,8 @@ def ensure_known(sansale: dict, episode: dict) -> None:
     named = [episode.get("photo_media"), *(item.get("photo_media") for item in episode.get("features") or [])]
     if any(media is not None and str(media) not in of(sansale) for media in named):
         raise invalid("Ảnh đã chọn không còn trong video này, hãy dán lại")
+    if (main := of(sansale).get(str(episode.get("photo_media")))) and main.get("kind") == "video":
+        raise invalid("Cảnh Sản phẩm chỉ nhận ảnh; clip dùng cho cảnh Tính năng")
 
 
 def _checked(data: bytes) -> tuple[str, int, int, bool]:
@@ -123,6 +131,57 @@ def add(
     }
     video.sansale = {**video.sansale, "photos": photos}
     _keep_in_library(db, storage, video, user_id, data, extension, source_url)
+    return public(video.id, media_id, photos[media_id])
+
+
+def add_clip(
+    db: DbSession, storage: DirectoryStorage, video: Video, user_id: int, data: bytes, start: float, seconds: float
+) -> dict:
+    """Keeps a short clip with the video: `seconds` (2–4) of the file from `start`, cut and re-encoded without sound
+    (`clips.cut_part`) so the render plays it as it is. The same file and range again answer the one already there."""
+    if not CLIP_MIN_SECONDS <= seconds <= CLIP_MAX_SECONDS:
+        raise invalid(f"Đoạn clip phải dài từ {CLIP_MIN_SECONDS:g} đến {CLIP_MAX_SECONDS:g} giây")
+    if start < 0:
+        raise invalid("Điểm bắt đầu của đoạn clip không được âm")
+    if len(data) > clips.MAX_CLIP_BYTES:
+        raise invalid("Clip quá 50 MB, hãy chọn clip nhỏ hơn hoặc cắt bớt trước")
+    if not clips.looks_like_clip(data[:16]):
+        raise invalid("Đây không phải clip MP4, MOV hoặc WebM")
+    digest = hashlib.sha256(data + f"|{start:.2f}|{seconds:.2f}".encode()).hexdigest()
+    photos = dict(of(video.sansale))
+    for media_id, item in photos.items():
+        if item["sha256"] == digest and storage.exists(item["file"]):
+            return public(video.id, media_id, item)
+    if len(photos) >= MAX_PHOTOS:
+        raise invalid(f"Video đã có {MAX_PHOTOS} ảnh, không thêm được nữa")
+    with tempfile.TemporaryDirectory(prefix="reels_clip_") as folder:
+        source, target = Path(folder) / "source", Path(folder) / "cut.mp4"
+        source.write_bytes(data)
+        try:
+            sample = clips.probe_sample(source)
+            if start + seconds > sample.seconds + 0.05:
+                raise invalid(f"Clip chỉ dài {sample.seconds:.1f} giây, đoạn chọn vượt quá")
+            clips.cut_part(source, sample, start, seconds, target)
+            width, height = clips.size_of(target)
+        except UploadRejected as err:
+            raise invalid(str(err)) from None
+        except clips.ClipError as err:
+            raise invalid(f"Không cắt được clip: {err}") from None
+        media_id = str(max((int(key) for key in photos), default=0) + 1)
+        key = new_key(video.id, f"sansale-clip-{media_id}", "mp4")
+        storage.save_file(key, target)
+    photos[media_id] = {
+        "file": key,
+        "width": width,
+        "height": height,
+        "transparent": False,
+        "kind": "video",
+        "seconds": seconds,
+        "source_url": None,
+        "sha256": digest,
+        "warnings": [],
+    }
+    video.sansale = {**video.sansale, "photos": photos}
     return public(video.id, media_id, photos[media_id])
 
 

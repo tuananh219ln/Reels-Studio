@@ -1,7 +1,7 @@
 // Đoạn "Tính năng" và cảnh "Hợp với ai" của Build PC (docs/decisions/2026-12-06-sansale-features.md).
 // Frame cục bộ: 0 = frame đầu của cảnh (Sequence do Episode.tsx đặt). Mỗi cảnh dài FEATURE_FRAMES / FIT_FRAMES (episodes.ts).
 import React from 'react';
-import {AbsoluteFill, Img, staticFile, useCurrentFrame, useVideoConfig, interpolate, spring, Easing} from 'remotion';
+import {AbsoluteFill, Img, Loop, OffthreadVideo, staticFile, useCurrentFrame, useVideoConfig, interpolate, spring, Easing} from 'remotion';
 import {FONT, HF, hk} from './font';
 import {Theme, rgba} from './themes';
 import type {Episode as Ep, Feature, FeatureIcon} from './episodes';
@@ -136,7 +136,9 @@ export const OwnFeatureScene: React.FC<{feat: Feature; t: Theme; frames: number;
       <div style={bare(feat.transparent, {position: 'absolute', left: (1080 - W) / 2, top, width: W, height: H, borderRadius: 36, overflow: 'hidden', border: `5px solid ${rgba(t.primary, 0.9)}`, boxShadow: `0 0 50px ${rgba(t.primary, 0.45)}`, background: '#0c0d10'})}>
         {feat.transparent && <div style={{position: 'absolute', left: W * 0.15, right: W * 0.15, bottom: 10, height: 70, borderRadius: '50%', background: rgba(t.primary, 0.35), filter: 'blur(34px)'}} />}
         <div style={{position: 'absolute', left: room, right: room, top: (H - H / ZOOM) / 2, bottom: (H - H / ZOOM) / 2, transform: `translateX(${x}px) scale(${scale})`}}>
-          <Img src={staticFile(feat.photo)} style={{width: '100%', height: '100%', objectFit: 'contain', display: 'block', filter: feat.transparent ? SOFT_SHADOW : undefined}} />
+          {feat.video
+            ? <Loop durationInFrames={Math.max(1, Math.round((feat.videoSeconds ?? 3) * fps))}><OffthreadVideo src={staticFile(feat.photo)} muted style={{width: '100%', height: '100%', objectFit: 'contain', display: 'block'}} /></Loop>
+            : <Img src={staticFile(feat.photo)} style={{width: '100%', height: '100%', objectFit: 'contain', display: 'block', filter: feat.transparent ? SOFT_SHADOW : undefined}} />}
         </div>
       </div>
       <div style={{position: 'absolute', left: 60, right: 60, top: top + H + 70, opacity: shown, transform: `translateY(${(1 - inK) * 40}px)`}}>
