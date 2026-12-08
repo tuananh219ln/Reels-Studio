@@ -1,7 +1,14 @@
 "use client";
 
-import { DeleteOutlined, EditOutlined, SearchOutlined, SnippetsOutlined, UploadOutlined } from "@ant-design/icons";
-import { App, Button, Flex, Input, Typography, Upload } from "antd";
+import {
+  DeleteOutlined,
+  EditOutlined,
+  SearchOutlined,
+  SnippetsOutlined,
+  UploadOutlined,
+  VideoCameraAddOutlined,
+} from "@ant-design/icons";
+import { App, Button, Flex, Input, InputNumber, Modal, Typography, Upload } from "antd";
 import { useState } from "react";
 import type { SansalePhoto } from "@/lib/api";
 
@@ -52,6 +59,7 @@ export default function SansalePhotoRow({
   suggestion,
   busy,
   onPicture,
+  onClip,
   onRemove,
   onQuery,
 }: {
@@ -63,11 +71,14 @@ export default function SansalePhotoRow({
   suggestion: string;
   busy: boolean;
   onPicture: (source: File | string) => void;
+  /** A short clip for the scene (only a feature scene takes one): `seconds` (2–4) of the file from `start`. */
+  onClip?: (file: File, start: number, seconds: number) => void;
   onRemove: () => void;
   onQuery: (query: string | null) => void;
 }) {
   const { message } = App.useApp();
   const [editing, setEditing] = useState(false);
+  const [clip, setClip] = useState<{ file: File; start: number; seconds: number } | null>(null);
   const words = query || suggestion;
 
   async function paste() {
@@ -106,9 +117,23 @@ export default function SansalePhotoRow({
         >
           <Button icon={<UploadOutlined />}>Chọn từ máy</Button>
         </Upload>
+        {onClip && (
+          <Upload
+            accept="video/mp4,video/quicktime,video/webm"
+            showUploadList={false}
+            beforeUpload={(file) => {
+              setClip({ file, start: 0, seconds: 3 });
+              return false;
+            }}
+          >
+            <Button icon={<VideoCameraAddOutlined />} data-testid="sansale-clip-pick">
+              Clip (2–4 giây)
+            </Button>
+          </Upload>
+        )}
         {photo && (
           <Button danger icon={<DeleteOutlined />} onClick={onRemove}>
-            Xoá ảnh
+            {photo.kind === "video" ? "Xoá clip" : "Xoá ảnh"}
           </Button>
         )}
         {editing ? (
@@ -138,11 +163,65 @@ export default function SansalePhotoRow({
           </Typography.Text>
         )}
       </Flex>
+      {photo?.kind === "video" && (
+        <video
+          src={photo.url}
+          muted
+          loop
+          autoPlay
+          playsInline
+          data-testid="sansale-clip-preview"
+          style={{ maxHeight: 160, maxWidth: "100%", borderRadius: 8, alignSelf: "flex-start" }}
+        />
+      )}
       <Typography.Text type="secondary" style={{ fontSize: 12 }} data-testid="sansale-photo-state">
         {photo
-          ? `${photo.width}×${photo.height}${photo.transparent ? " · nền trong suốt" : ""}`
+          ? photo.kind === "video"
+            ? `Clip ${photo.seconds ?? ""} giây · ${photo.width}×${photo.height}`
+            : `${photo.width}×${photo.height}${photo.transparent ? " · nền trong suốt" : ""}`
           : `${empty} Có thể nhấn Ctrl+V hoặc kéo thả ảnh vào đây.`}
       </Typography.Text>
+      <Modal
+        open={clip !== null}
+        title="Chọn đoạn clip cho cảnh"
+        okText="Cắt và dùng"
+        cancelText="Bỏ"
+        onCancel={() => setClip(null)}
+        onOk={() => {
+          if (clip) onClip?.(clip.file, clip.start, clip.seconds);
+          setClip(null);
+        }}
+      >
+        <Flex vertical gap={12}>
+          <Typography.Text type="secondary">{clip?.file.name}</Typography.Text>
+          <Flex gap={12} wrap>
+            <Flex vertical gap={4}>
+              <label htmlFor="sansale-clip-start">Bắt đầu từ giây</label>
+              <InputNumber
+                id="sansale-clip-start"
+                min={0}
+                step={0.5}
+                value={clip?.start}
+                onChange={(value) => clip && setClip({ ...clip, start: value ?? 0 })}
+              />
+            </Flex>
+            <Flex vertical gap={4}>
+              <label htmlFor="sansale-clip-seconds">Dài (2–4 giây)</label>
+              <InputNumber
+                id="sansale-clip-seconds"
+                min={2}
+                max={4}
+                step={0.5}
+                value={clip?.seconds}
+                onChange={(value) => clip && setClip({ ...clip, seconds: value ?? 3 })}
+              />
+            </Flex>
+          </Flex>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            Clip được cắt thành đoạn này, bỏ tiếng, rồi lặp lại trong cảnh tính năng.
+          </Typography.Text>
+        </Flex>
+      </Modal>
       {photo?.warnings.map((warning) => (
         <Typography.Text key={warning} type="warning" style={{ fontSize: 12 }}>
           {warning}

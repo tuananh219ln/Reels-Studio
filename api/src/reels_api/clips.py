@@ -94,6 +94,13 @@ def _probe(path: Path) -> tuple[str, str, dict]:
         raise UploadRejected(_REFUSED) from None
 
 
+def size_of(path: Path) -> tuple[int, int]:
+    """Width and height of the first video stream of an MP4 made here."""
+    _, _, data = _probe(path)
+    stream = next(item for item in data.get("streams", []) if item.get("codec_type") == "video")
+    return int(stream["width"]), int(stream["height"])
+
+
 def _length(data: dict) -> float | None:
     """The first video stream's own length: the container's is the longest stream, often a longer audio track. WebM
     usually stores no per-stream length, and then the container's is all there is."""

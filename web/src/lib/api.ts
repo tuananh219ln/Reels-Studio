@@ -703,6 +703,9 @@ export type SansalePhoto = {
   width: number;
   height: number;
   transparent: boolean;
+  /** "video": a short clip cut by the server (a feature scene only), `seconds` long; else a picture. */
+  kind?: "image" | "video";
+  seconds?: number | null;
   source_url: string | null;
   warnings: string[];
 };
