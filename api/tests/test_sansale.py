@@ -434,7 +434,8 @@ def test_a_review_draft_from_a_product_is_kept_and_only_its_texts_are_missing():
     assert (kept["photo"], kept["series"], kept["variants"]["outro"], kept["art"]) == (7, "review", "cta", "none")
     assert kept["hook"][2] == "280K" and "*AU75*" in kept["brand"]
     found = sansale.problems(kept, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True)
-    assert {item["id"] for item in found} == {"empty", "no_score", "review_short"}
+    # the drafted hook still names the model: the reminder tells the member to word it as a hook
+    assert {item["id"] for item in found} == {"empty", "no_score", "review_short", "hook_model"}
 
 
 def test_a_typed_affiliate_link_is_kept_when_it_is_a_web_address_and_never_renders():
@@ -448,3 +449,49 @@ def test_a_typed_affiliate_link_is_kept_when_it_is_a_web_address_and_never_rende
     for bad in ("shopee.vn/abc", "https://", "https://a b", "ftp://x.vn/a", "https://" + "a" * 500):
         with pytest.raises(ApiError):
             sansale.check_episode({**BUILD, "buy_link": bad}, "sansale-buildpc")
+
+
+def _review_reminders(**changes):
+    episode = sansale.check_episode({**REVIEW, **changes}, "sansale-review")
+    found = sansale.problems(episode, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True)
+    return {item["id"]: item for item in found}
+
+
+def test_review_reminders_stay_quiet_on_a_clean_review():
+    assert (
+        not {"hook_words", "hook_model", "pro_repeats_spec", "fit_everyone", "price_caption"}
+        & _review_reminders().keys()
+    )
+
+
+def test_review_hook_with_too_many_words_or_the_model_is_reminded():
+    assert "hook_words" in _review_reminders(hook=["PHÍM CƠ CÓ NÚM XOAY", "MÀ CHỈ", "CHỈ 1 TRIỆU 3 THÔI ĐẤY"])
+    found = _review_reminders(brand="AULA *AU75*", hook=["AU75", "GIẢM", "89K"])
+    assert found["hook_model"]["field"] == "sansale-hook-1"
+
+
+def test_review_pro_that_repeats_a_spec_is_reminded():
+    spec = REVIEW["specs"][0]
+    found = _review_reminders(review={**REVIEW["review"], "pros": [spec.lower()]})
+    assert found["pro_repeats_spec"]["field"] == "sansale-pro-1"
+
+
+def test_review_fit_for_everyone_is_reminded():
+    found = _review_reminders(review={**REVIEW["review"], "fit": ["Mọi người", "Game"]})
+    assert "fit_everyone" in found
+
+
+@pytest.mark.parametrize(
+    ("caption", "reminded"),
+    [
+        ("Shop lớn bán 1,4 triệu", True),
+        ("Shop lớn bán gần 1,4 triệu", False),
+        ("Giá chỉ 1,31 triệu", False),
+        ("Sàn khác 1.400.000đ", True),
+        ("Sàn khác 1.399.000đ", False),
+    ],
+)
+def test_review_caption_price_must_match_the_price_box(caption, reminded):
+    captions = [caption, *REVIEW["captions"][1:]]
+    found = _review_reminders(oldPrice=1_399_000, dealPrice=1_310_000, captions=captions)
+    assert ("price_caption" in found) is reminded

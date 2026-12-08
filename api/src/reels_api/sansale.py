@@ -13,7 +13,7 @@ import re
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from . import sansale_intro
+from . import sansale_intro, sansale_review_checks
 from .errors import ApiError
 
 KINDS = ("chia-canh", "sansale-buildpc", "sansale-review")
@@ -725,6 +725,8 @@ def problems(
         )
     if kind == "sansale-review" and episode["review"].get("score") is None:
         add("no_score", "sansale-score", "Chưa có điểm.")
+    if kind == "sansale-review":
+        found += sansale_review_checks.reminders(episode)
     if voice:
         if voice["missing"]:
             add(
