@@ -5,6 +5,7 @@ the one in the price box, and a "hợp với" label for everyone. They go with t
 import re
 
 HOOK_WORDS_MAX = 12
+PRODUCT_VOICE_MAX_SECONDS = 6  # the product scene names the product and says one line about it
 EVERYONE = ("mọi người", "tất cả", "ai cũng")
 ROUNDING = ("gần", "khoảng", "tầm", "hơn", "trên", "dưới", "xấp xỉ")  # a word before a rounded price says it is rounded
 _MILLIONS = re.compile(r"(?:(?P<word>\w+)\s+)?(?P<n>\d+(?:[.,]\d+)?)\s*triệu", re.IGNORECASE)

@@ -529,3 +529,22 @@ def test_review_feature_with_a_picture_but_no_source_is_reminded():
     found = _review_reminders(features=[{**FEATURE, "photo_media": 3}])
     assert found["feature_no_source"]["field"] == "sansale-feature-1-source"
     assert "feature_no_source" not in _review_reminders(features=[{**FEATURE, "photo_media": 3, "source": "Hãng"}])
+
+
+def test_review_product_voice_over_six_seconds_is_reminded():
+    episode = sansale.check_episode(REVIEW, "sansale-review")
+
+    def ids(seconds):
+        found = sansale.problems(
+            episode,
+            "sansale-review",
+            now=NOW,
+            rendered=None,
+            post_title="t",
+            has_affiliate=True,
+            product_seconds=seconds,
+        )
+        return {item["id"] for item in found}
+
+    assert "product_voice_long" in ids(6.5)
+    assert "product_voice_long" not in ids(6.0) | ids(None)

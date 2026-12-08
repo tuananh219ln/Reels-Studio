@@ -676,6 +676,7 @@ def problems(
     has_photo: bool = True,
     length: float | None = None,
     intro_seconds: float | None = None,
+    product_seconds: float | None = None,
 ) -> list[dict]:
     """What is not right yet, one dict per item: `id` (a stable name), `field` (the id of the input to fix, so the page
     can focus it) and `message` (what is wrong, in words). The page shows the box only when this is not empty."""
@@ -751,6 +752,13 @@ def problems(
         add("no_score", "sansale-score", "Chưa có điểm.")
     if kind == "sansale-review":
         found += sansale_review_checks.reminders(episode)
+        if (product_seconds or 0) > sansale_review_checks.PRODUCT_VOICE_MAX_SECONDS:
+            add(
+                "product_voice_long",
+                "sansale-voice-product",
+                f"Lời đọc cảnh Sản phẩm dài {product_seconds:g} giây, nên ≤ "
+                f"{sansale_review_checks.PRODUCT_VOICE_MAX_SECONDS}: chuyển thông số sang mục Tính năng.",
+            )
     if voice:
         if voice["missing"]:
             add(
