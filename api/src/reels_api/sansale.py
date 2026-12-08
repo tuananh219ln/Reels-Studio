@@ -43,7 +43,8 @@ TRANSITIONS = ("glitch", "stripes", "iris", "blinds")
 # The "Tính năng" scenes of a Build PC episode (docs/decisions/2026-12-06-sansale-features.md; episodes.ts holds the same frames).
 FEATURE_STYLES = ("zoom", "callout", "split")
 FEATURE_ICONS = ("wifi", "ram", "vrm", "m2", "pcie", "fan", "size", "power", "none")
-FEATURES_MAX = 3
+FEATURES_MAX = 3  # a Build PC episode
+REVIEW_FEATURES_MAX = 5  # a review (docs/decisions/2026-12-08-review-five-features.md)
 SHOP_MAX = 60  # characters of the shop's name
 REVIEW_MIN_SECONDS, REVIEW_MAX_SECONDS = 25, 50  # a review shorter or longer than this only warns
 FEATURE_LABEL_MAX = 16
@@ -194,7 +195,9 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
         episode["cta"] = _list(raw.get("cta"), "phần kết", 2, 40, empty=draft)
     # The scenes after the price: absent, the video is what it was before they existed (nothing is stored for them).
     # A review has them too; its "Hợp với ai" is the "Hợp với" box of the quick review, never a scene of its own.
-    if features := _features(raw.get("features"), draft):
+    if features := _features(
+        raw.get("features"), draft, REVIEW_FEATURES_MAX if kind == "sansale-review" else FEATURES_MAX
+    ):
         episode["features"] = features
         if raw.get("feature_mode") is not None:
             episode["feature_mode"] = _choice(raw["feature_mode"], FEATURE_MODES, "kiểu ảnh tính năng")
@@ -359,11 +362,11 @@ def _point(raw) -> dict:
     return {"point": {key: round(_unit(raw.get(key), "Điểm chỉ"), 4) for key in ("x", "y")}}
 
 
-def _features(raw, draft: bool) -> list[dict]:
+def _features(raw, draft: bool, limit: int = FEATURES_MAX) -> list[dict]:
     if raw is None:
         return []
-    if not isinstance(raw, list) or len(raw) > FEATURES_MAX:
-        raise invalid(f"Tối đa {FEATURES_MAX} tính năng")
+    if not isinstance(raw, list) or len(raw) > limit:
+        raise invalid(f"Tối đa {limit} tính năng")
     found = []
     for number, item in enumerate(raw, start=1):
         item = item if isinstance(item, dict) else {}

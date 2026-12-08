@@ -82,7 +82,7 @@ export const extraScenes = (ep: Episode): Extra[] => {
   const t = ep.timing;
   let at = t ? t.hook + t.product + t.price : PRICE_END;
   let n = 0;
-  (ep.features ?? []).slice(0, 3).forEach((f, index) => {
+  (ep.features ?? []).slice(0, 5).forEach((f, index) => {
     const own = f.caption.trim().split(/\s+/).filter(Boolean).length > 12 ? FEATURE_LONG_FRAMES : FEATURE_FRAMES;
     const frames = t?.extras[n++] ?? own;
     out.push({kind: 'feature', index, from: at, frames});
