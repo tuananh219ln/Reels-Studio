@@ -42,6 +42,12 @@ class Feature(BaseModel):
     icon: Literal["wifi", "ram", "vrm", "m2", "pcie", "fan", "size", "power", "none"] = Field(
         "none", description="Biểu tượng cạnh chữ lớn (không dùng cho tập mới)"
     )
+    source: str = Field(
+        "",
+        max_length=sansale.FEATURE_SOURCE_MAX,
+        description="Nguồn ảnh/clip: tự chụp, shop hoặc hãng (để người duyệt kiểm tra)",
+    )
+    star: bool = Field(False, description="Tính năng ăn tiền (tối đa 2): cảnh dài 4,0 giây, chữ lớn hơn")
     id: str | None = Field(
         None, description="Mã của tính năng (đọc ở sansale.episode.features[].id), để giọng và ảnh đi theo nó"
     )

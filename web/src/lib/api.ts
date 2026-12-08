@@ -716,6 +716,10 @@ export type SansaleFeature = {
   /** Its own picture (a key of `SansaleState.photos`); without one the scene of an "own_photo" episode is words only. */
   photo_media?: number | null;
   photo_query?: string | null;
+  /** Where the picture came from (tự chụp, shop, hãng); the reviewer checks it. */
+  source?: string;
+  /** "Tính năng ăn tiền": a longer scene with bigger words, at most two a video. */
+  star?: boolean;
   label: string;
   sub: string;
   caption: string;

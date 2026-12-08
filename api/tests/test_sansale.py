@@ -504,3 +504,28 @@ def test_a_review_takes_five_features_and_a_build_pc_only_three():
         sansale.check_episode({**REVIEW, "features": [FEATURE] * 6}, "sansale-review")
     with pytest.raises(ApiError, match="Tối đa 3 tính năng"):
         sansale.check_episode({**BUILD, "features": [FEATURE] * 4}, "sansale-buildpc")
+
+
+def test_a_feature_keeps_its_source_and_star_and_at_most_two_are_stars():
+    item = {**FEATURE, "photo_media": 3, "source": "  Tự chụp ", "star": True}
+    kept = sansale.check_episode({**REVIEW, "features": [item, FEATURE]}, "sansale-review")
+    assert kept["features"][0]["source"] == "Tự chụp" and kept["features"][0]["star"] is True
+    assert "source" not in kept["features"][1] and "star" not in kept["features"][1]
+    with pytest.raises(ApiError, match="Tối đa 2 tính năng ăn tiền"):
+        sansale.check_episode({**REVIEW, "features": [{**FEATURE, "star": True}] * 3}, "sansale-review")
+    with pytest.raises(ApiError, match="chỉ có bật hoặc tắt"):
+        sansale.check_episode({**REVIEW, "features": [{**FEATURE, "star": "yes"}]}, "sansale-review")
+
+
+def test_a_star_feature_lasts_as_long_as_a_long_caption_and_its_source_is_not_rendered():
+    plain = sansale.check_episode({**REVIEW, "features": [FEATURE]}, "sansale-review")
+    star = sansale.check_episode({**REVIEW, "features": [{**FEATURE, "star": True}]}, "sansale-review")
+    assert sansale.extra_frames(star) == sansale.FEATURE_LONG_FRAMES > sansale.extra_frames(plain)
+    sourced = sansale.check_episode({**REVIEW, "features": [{**FEATURE, "source": "Hãng"}]}, "sansale-review")
+    assert sansale.signature(sourced, "sansale-review") == sansale.signature(plain, "sansale-review")
+
+
+def test_review_feature_with_a_picture_but_no_source_is_reminded():
+    found = _review_reminders(features=[{**FEATURE, "photo_media": 3}])
+    assert found["feature_no_source"]["field"] == "sansale-feature-1-source"
+    assert "feature_no_source" not in _review_reminders(features=[{**FEATURE, "photo_media": 3, "source": "Hãng"}])

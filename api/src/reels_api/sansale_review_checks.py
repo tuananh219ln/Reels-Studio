@@ -56,6 +56,10 @@ def reminders(episode: dict) -> list[dict]:
         if any(word in label.lower() for word in EVERYONE):
             add("fit_everyone", "sansale-fit", f"“{label}” quá chung: hãy nêu nhóm người dùng cụ thể.")
 
+    for number, item in enumerate(episode.get("features") or [], start=1):
+        if item.get("photo_media") and not item.get("source"):
+            add("feature_no_source", f"sansale-feature-{number}-source", f"Tính năng {number}: ảnh chưa ghi nguồn.")
+
     prices = {episode["oldPrice"], episode["dealPrice"], episode["oldPrice"] - episode["dealPrice"]}
     for number, caption in enumerate(episode.get("captions") or [], start=1):
         if _said_price(caption, prices):

@@ -60,7 +60,7 @@ export const FeatureScene: React.FC<{ep: Ep; feat: Feature; t: Theme; frames: nu
   const inK = spring({frame: f - 34, fps, config: {damping: 14}});
   const subK = interpolate(f, [39, 51], [0, 1], clamp);
   const out = interpolate(f, [frames - 4, frames], [1, 0], clamp);
-  const size = Math.min(124, Math.floor(1560 / Math.max(feat.label.length, 6)));
+  const size = Math.min(feat.star ? 150 : 124, Math.round((1560 / Math.max(feat.label.length, 6)) * (feat.star ? 1.2 : 1)));
   return (
     <AbsoluteFill style={{opacity: out}}>
       <div style={{position: 'absolute', left: (1080 - W) / 2, top, width: W, height: stageH, borderRadius: 36, overflow: 'hidden', border: `5px solid ${rgba(t.primary, 0.9)}`, boxShadow: `0 0 50px ${rgba(t.primary, 0.45)}`, background: '#0c0d10'}}>
@@ -99,7 +99,7 @@ export const OwnFeatureScene: React.FC<{feat: Feature; t: Theme; frames: number;
   const inK = spring({frame: f - OWN_LABEL_AT, fps, config: {damping: 14}});
   const subK = interpolate(f, [OWN_LABEL_AT + 5, OWN_LABEL_AT + 17], [0, 1], clamp);
   const shown = f < OWN_LABEL_AT ? 0 : 1;
-  const base = Math.min(124, Math.floor(1560 / Math.max(feat.label.length, 6)));
+  const base = Math.min(feat.star ? 150 : 124, Math.round((1560 / Math.max(feat.label.length, 6)) * (feat.star ? 1.2 : 1)));
   // Chỉ chữ: to gấp rưỡi, được xuống dòng; từ dài nhất vẫn phải vừa bề ngang.
   const longest = Math.max(6, ...feat.label.split(/\s+/).map((word) => word.length));
   const size = feat.photo ? base : Math.min(186, Math.floor(1360 / longest), Math.round(base * 1.5));

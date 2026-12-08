@@ -3,7 +3,7 @@ export type Art = 'main' | 'cpu' | 'ram' | 'ssd' | 'none' | 'keyboard'; // 'none
 export type FeatureIcon = 'wifi' | 'ram' | 'vrm' | 'm2' | 'pcie' | 'fan' | 'size' | 'power' | 'none';
 // Đoạn "Tính năng" (docs/decisions/2026-12-06-sansale-features.md): 0–3 cảnh giữa cảnh giá và cảnh tiến độ, mỗi cảnh một tính năng.
 // `photo`/`transparent`: ảnh riêng của cảnh (tên file trong public/, worker điền), chỉ dùng khi `feature_mode` là 'own_photo'.
-export type Feature = {label: string; sub: string; caption: string; focus: {x: number; y: number; w: number; h: number} | null; icon: FeatureIcon; photo?: string; transparent?: boolean; point?: {x: number; y: number}; aspect?: number};
+export type Feature = {label: string; sub: string; caption: string; focus: {x: number; y: number; w: number; h: number} | null; icon: FeatureIcon; photo?: string; transparent?: boolean; point?: {x: number; y: number}; aspect?: number; star?: boolean};
 export type Fit = {tags: string[]; note: string; caption: string};
 export type Owned = {slot: string; name: string; price: number; saved: number; art: Art};
 
@@ -83,7 +83,7 @@ export const extraScenes = (ep: Episode): Extra[] => {
   let at = t ? t.hook + t.product + t.price : PRICE_END;
   let n = 0;
   (ep.features ?? []).slice(0, 5).forEach((f, index) => {
-    const own = f.caption.trim().split(/\s+/).filter(Boolean).length > 12 ? FEATURE_LONG_FRAMES : FEATURE_FRAMES;
+    const own = f.star || f.caption.trim().split(/\s+/).filter(Boolean).length > 12 ? FEATURE_LONG_FRAMES : FEATURE_FRAMES;
     const frames = t?.extras[n++] ?? own;
     out.push({kind: 'feature', index, from: at, frames});
     at += frames;
