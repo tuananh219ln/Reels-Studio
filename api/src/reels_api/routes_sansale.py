@@ -9,7 +9,16 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from . import sansale, sansale_buildpc, sansale_intro, sansale_photos, sansale_price, sansale_shop, sansale_voice
+from . import (
+    post_comments,
+    sansale,
+    sansale_buildpc,
+    sansale_intro,
+    sansale_photos,
+    sansale_price,
+    sansale_shop,
+    sansale_voice,
+)
 from .db import get_db
 from .errors import ApiError
 from .models import BuildpcSlot, Session, Video
@@ -59,6 +68,8 @@ def patch_episode(
         elif "priced_at" in before:
             episode["priced_at"] = before["priced_at"]
         data["episode"] = episode
+        if episode.get("buy_link") != before.get("buy_link"):  # the comments already written say the new link
+            post_comments.ask_after_edit(db, video)
         # The app's own name follows the short name; a name a member typed is left alone.
         if data.get("name_prefix") and video.name in (None, data.get("auto_name")):
             video.name = data["auto_name"] = sansale_buildpc.internal_name(data["name_prefix"], episode)

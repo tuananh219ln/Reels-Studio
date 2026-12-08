@@ -92,12 +92,18 @@ def update(config: BuildpcConfig, fields: dict) -> None:
 def set_slot(db: DbSession, config: BuildpcConfig, slot: BuildpcSlot, fields: dict) -> None:
     """Chooses the product and the reference price of a part. A product must be one the stock lets a video use
     (approved and still meeting the rules), on Shopee, in the configuration's group, and in no other part of it."""
-    if "product_id" in fields:
+    manual = fields.get("manual")
+    if manual is not None:
+        _set_manual(slot, manual)
+    elif "manual" in fields:
+        slot.manual_name = slot.manual_price = slot.manual_url = None
+    if "product_id" in fields and manual is None:
         product_id = fields["product_id"]
         if product_id is None:
             # The relationship too, not only the id: sessions here do not expire on commit, so a product already loaded
             # (or loaded as none) would be read stale until the session is dropped.
             slot.product, slot.product_id, slot.variant = None, None, None
+            slot.manual_name = slot.manual_price = slot.manual_url = None
         else:
             product = db.get(AffiliateProduct, product_id)
             if product is None:
@@ -113,11 +119,28 @@ def set_slot(db: DbSession, config: BuildpcConfig, slot: BuildpcSlot, fields: di
             if product.id != slot.product_id:
                 slot.variant = None  # it was the other product's
             slot.product, slot.product_id = product, product.id
+            slot.manual_name = slot.manual_price = slot.manual_url = None  # a stock product replaces a typed one
     if "variant" in fields:
         slot.variant = _name(fields["variant"], "phân loại", 60, required=False) or None
     if "reference_price" in fields:
         price = fields["reference_price"]
         slot.reference_price = None if price is None else _money(price, "giá tham khảo", 1000, MAX_PRICE)
+
+
+def _set_manual(slot: BuildpcSlot, manual: dict) -> None:
+    """The part's product typed in: its name and its deal price. It takes the stock product's place (and the other way
+    round), so a part has one or the other."""
+    name = _name(manual.get("name"), "tên sản phẩm", 120)
+    price = _money(manual.get("price"), "giá deal", 1000, MAX_PRICE)
+    from .sansale import clean_link  # sansale imports models only, but not at the top: this module is read early
+
+    slot.manual_name, slot.manual_price, slot.manual_url = name, price, clean_link(manual.get("url")) or None
+    slot.product, slot.product_id, slot.variant = None, None, None
+
+
+def has_product(slot: BuildpcSlot) -> bool:
+    """The part has a product, from the stock or typed in."""
+    return slot.product_id is not None or slot.manual_name is not None
 
 
 def label_of(part: str) -> str:
@@ -173,9 +196,9 @@ def slot_for_episode(db: DbSession, slot_id: int) -> BuildpcSlot:
     slot = db.get(BuildpcSlot, slot_id)
     if slot is None:
         raise ApiError(404, "slot_not_found", "Không tìm thấy ô của cấu hình")
-    if slot.product_id is None:
-        raise ApiError(409, "slot_without_product", "Ô này chưa chọn sản phẩm")
-    if (slot.product.specs or {}).get("variants_ambiguous") and not slot.variant:
+    if not has_product(slot):
+        raise ApiError(409, "slot_without_product", "Ô này chưa chọn hoặc nhập sản phẩm")
+    if slot.product is not None and (slot.product.specs or {}).get("variants_ambiguous") and not slot.variant:
         raise ApiError(409, "slot_without_variant", "Link có nhiều phân loại, hãy ghi phân loại đã chọn")
     if slot.video_id is not None and db.get(Video, slot.video_id) is not None:
         raise ApiError(409, "slot_has_episode", "Ô này đã có tập, xoá video của nó trước nếu muốn làm lại")
@@ -236,6 +259,9 @@ def payload(config: BuildpcConfig, viewer_id: int) -> dict:
                     "image": _picture(product, str(product_images.SQUARES[0])),
                     "variants_ambiguous": bool((product.specs or {}).get("variants_ambiguous")),
                 },
+                "manual": None
+                if slot.manual_name is None
+                else {"name": slot.manual_name, "price": slot.manual_price, "url": slot.manual_url or ""},
                 "variant": slot.variant,
                 "compat": compat.get(slot.position),
                 "reference_price": slot.reference_price,
@@ -271,7 +297,7 @@ def listing(db: DbSession, viewer_id: int) -> list[dict]:
             "budget": c.budget,
             "knowledge_topic_id": c.knowledge_topic_id,
             "can_edit": c.created_by_id == viewer_id,
-            "chosen": sum(1 for s in c.slots if s.product_id is not None),
+            "chosen": sum(1 for s in c.slots if has_product(s)),
             "made": sum(1 for s in c.slots if s.video_id is not None),
             "total": TOTAL,
         }

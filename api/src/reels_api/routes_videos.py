@@ -507,7 +507,8 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
         db.add(VideoAffiliateProduct(video_id=video.id, product_id=product.id))
     if slot is not None:
         # The part keeps the video, and its product goes on the video as on any video (its link is in the comment).
-        db.add(VideoAffiliateProduct(video_id=video.id, product_id=slot.product_id))
+        if slot.product_id is not None:  # a typed-in product has no stock entry: its link is added on the video page
+            db.add(VideoAffiliateProduct(video_id=video.id, product_id=slot.product_id))
         slot.video_id = video.id
     return video
 

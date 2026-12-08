@@ -1,7 +1,21 @@
 "use client";
 
 import { DeleteOutlined, EditOutlined, MoreOutlined, PlusOutlined } from "@ant-design/icons";
-import { App, Button, Dropdown, Flex, Form, Input, InputNumber, Modal, Popover, Select, Tag, Typography } from "antd";
+import {
+  App,
+  Button,
+  Dropdown,
+  Flex,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Popover,
+  Segmented,
+  Select,
+  Tag,
+  Typography,
+} from "antd";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -88,13 +102,17 @@ function CompatBadge({ slot }: { slot: BuildpcSlot }) {
 /** A product name with "|" or over 40 characters is not shown as it is in the video: the member words it. */
 const needsDisplayName = (name: string) => name.includes("|") || name.length > 40;
 
+/** The part's product as the episode takes it: the stock's, or the one typed in; null when it has none. */
+const productOf = (slot: BuildpcSlot): { name: string; price: number } | null => slot.product ?? slot.manual;
+
 /** Why "Tạo tập" is locked, or null when the episode can be made. A warning does not lock it: it asks first. */
-function lockReason(slot: BuildpcSlot, displayName: string): string | null {
-  if (!slot.product) return "Chưa chọn sản phẩm đã duyệt trong kho.";
-  if (slot.product.variants_ambiguous && !slot.variant) return "Chưa ghi phân loại đã chọn.";
-  if (needsDisplayName(slot.product.name) && !displayName.trim()) return "Chưa nhập tên hiển thị trong video.";
+function lockReason(slot: BuildpcSlot, displayName: string, typing: boolean): string | null {
+  const product = productOf(slot);
+  if (!product) return typing ? "Chưa nhập tên sản phẩm và giá deal." : "Chưa chọn sản phẩm đã duyệt trong kho.";
+  if (slot.product?.variants_ambiguous && !slot.variant) return "Chưa ghi phân loại đã chọn.";
+  if (needsDisplayName(product.name) && !displayName.trim()) return "Chưa nhập tên hiển thị trong video.";
   if (!slot.reference_price) return "Chưa nhập giá tham khảo sàn khác.";
-  if (slot.product.price >= slot.reference_price) return "Giá deal phải thấp hơn giá tham khảo.";
+  if (product.price >= slot.reference_price) return "Giá deal phải thấp hơn giá tham khảo.";
   return null;
 }
 
@@ -146,6 +164,13 @@ export default function BuildpcPage() {
   // Without a pick the episode keeps the look of the one before (one look for the whole PC); true asks for another.
   const [differ, setDiffer] = useState(false);
   const [displayName, setDisplayName] = useState("");
+  // The form's switch between a stock product and a typed one; null follows what the part holds.
+  const [entry, setEntry] = useState<"stock" | "manual" | null>(null);
+  const [typed, setTyped] = useState<{ name: string; price: number | null; url: string }>({
+    name: "",
+    price: null,
+    url: "",
+  });
   const [picking, setPicking] = useState(false);
   const [making, setMaking] = useState(false);
   const [candidates, setCandidates] = useState<BuildpcCandidate[]>([]);
@@ -188,6 +213,15 @@ export default function BuildpcPage() {
   }, [topic, message]);
 
   const nextPosition = config?.slots.find((slot) => !slot.video_id)?.position;
+  const nextManual = config?.slots.find((slot) => !slot.video_id)?.manual ?? null;
+  useEffect(() => {
+    // The form starts from what the part holds when the next part changes; a save of the same part must not wipe the
+    // field the member is still typing in, so the saved values are not a dependency.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- following the next part is the effect
+    setEntry(null);
+    setTyped({ name: nextManual?.name ?? "", price: nextManual?.price ?? null, url: nextManual?.url ?? "" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see above: only a different next part starts the form again
+  }, [nextPosition]);
   useEffect(() => {
     if (!config || !nextPosition) return;
     api<BuildpcCandidate[]>(`/buildpc-configs/${config.id}/slots/${nextPosition}/candidates`)
@@ -195,7 +229,12 @@ export default function BuildpcPage() {
       .catch((err) => message.error(errorMessage(err)));
   }, [config, nextPosition, message]);
 
-  type SlotFields = { product_id?: number | null; reference_price?: number | null; variant?: string | null };
+  type SlotFields = {
+    product_id?: number | null;
+    manual?: { name: string; price: number; url: string } | null;
+    reference_price?: number | null;
+    variant?: string | null;
+  };
 
   function saveSlot(slot: BuildpcSlot, fields: SlotFields) {
     if (!config) return;
@@ -204,7 +243,7 @@ export default function BuildpcPage() {
       try {
         const next = await api<BuildpcConfig>(url, "PUT", fields);
         setConfig(next);
-        if (fields.product_id !== undefined) setDisplayName(""); // another product: its own name for the video
+        if (fields.product_id !== undefined || fields.manual !== undefined) setDisplayName(""); // another product: its own name for the video
         // The variant is the name the video shows, until the member words their own.
         if (fields.variant !== undefined) {
           setDisplayName((shown) => (!shown.trim() || shown === slot.variant ? (fields.variant ?? "") : shown));
@@ -216,6 +255,16 @@ export default function BuildpcPage() {
         return null;
       }
     });
+  }
+
+  /** The typed product is saved once it has a name and a price, and only when it differs from what the part holds. */
+  function saveTyped(slot: BuildpcSlot) {
+    const name = typed.name.trim();
+    const url = typed.url.trim();
+    if (!name || !typed.price) return;
+    if (url && !/^https?:\/\/\S+$/.test(url)) return; // the field says what is wrong; nothing is saved until it is right
+    if (slot.manual?.name === name && slot.manual.price === typed.price && (slot.manual.url ?? "") === url) return;
+    saveSlot(slot, { manual: { name, price: typed.price, url } });
   }
 
   /** Asks first when the part has a warning; the episode is made either way the member chooses. */
@@ -299,12 +348,15 @@ export default function BuildpcPage() {
   // Money and saving count only the parts whose episode was made (a video): a product chosen in "Món tiếp theo" is saved
   // to its part at once but is not bought yet. The same rule as "Tiến độ x / 8".
   const made = slots.filter((slot) => slot.video_id);
-  const spent = made.reduce((sum, slot) => sum + (slot.product?.price ?? 0), 0);
-  const saving = made.reduce(
-    (sum, slot) => sum + (slot.product && slot.reference_price ? slot.reference_price - slot.product.price : 0),
-    0,
-  );
-  const reason = next ? lockReason(next, displayName) : null;
+  const spent = made.reduce((sum, slot) => sum + (productOf(slot)?.price ?? 0), 0);
+  const saving = made.reduce((sum, slot) => {
+    const product = productOf(slot);
+    return sum + (product && slot.reference_price ? slot.reference_price - product.price : 0);
+  }, 0);
+  // "Chọn từ kho" or "Tự điền": the part's own choice, until the member switches (the switch is only the form's).
+  const typing = (entry ?? (next?.manual ? "manual" : "stock")) === "manual";
+  const reason = next ? lockReason(next, displayName, typing) : null;
+  const chosenProduct = next ? productOf(next) : null;
   const usedElsewhere = new Set(slots.filter((slot) => slot !== next && slot.product).map((slot) => slot.product!.id));
   // Best first (api): what fits, then what cannot be told, then what is warned.
   const rank = new Map(candidates.map((one, index) => [one.product_id, { ...one, index }]));
@@ -421,52 +473,134 @@ export default function BuildpcPage() {
                     <Typography.Text type="secondary">Ngân sách dự kiến {money(next.planned)}</Typography.Text>
                   </Flex>
                   <Flex vertical gap={12}>
-                    <Flex vertical gap={4}>
-                      <label htmlFor="buildpc-next-product" style={{ fontSize: 13 }}>
-                        Sản phẩm đã duyệt trong kho
-                      </label>
-                      <Select
-                        id="buildpc-next-product"
-                        allowClear
-                        showSearch
-                        disabled={!config.can_edit}
-                        optionFilterProp="label"
-                        placeholder={`Chọn ${next.label} đã duyệt`}
-                        style={{ width: "100%", minHeight: 44 }}
-                        value={next.product?.id}
-                        onChange={(id) => saveSlot(next, { product_id: id ?? null })}
-                        options={[
-                          ...(next.product && !offered.some((one) => one.id === next.product?.id)
-                            ? [{ value: next.product.id, label: next.product.name }]
-                            : []),
-                          ...offered.map((product) => {
-                            const status = rank.get(product.id)?.status;
-                            const mark = status ? `${MARKS[status].mark} ` : "";
-                            return {
-                              value: product.id,
-                              label: `${mark}${product.name.slice(0, 70)} · ${money(product.price)}`,
-                            };
-                          }),
-                        ]}
-                        data-testid={`slot-product-${next.position}`}
-                      />
-                      {ofPart.length === 0 && stock.length > 0 && (
-                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                          Kho chưa có sản phẩm ghi đúng loại {next.label}, đang hiện cả kho.
+                    <Segmented
+                      aria-label="Cách có sản phẩm"
+                      value={typing ? "manual" : "stock"}
+                      disabled={!config.can_edit}
+                      onChange={(value) => {
+                        setEntry(value as "stock" | "manual");
+                        // Back to the stock: the typed product goes, so the part is not made from it by mistake.
+                        if (value === "stock" && next.manual) saveSlot(next, { manual: null });
+                      }}
+                      options={[
+                        { value: "stock", label: "Chọn từ kho" },
+                        { value: "manual", label: "Tự điền" },
+                      ]}
+                      data-testid="buildpc-entry"
+                    />
+                    {typing && (
+                      <Flex wrap gap={12} data-testid="buildpc-manual">
+                        <Flex vertical gap={4} style={{ flex: "2 1 280px" }}>
+                          <label htmlFor="buildpc-manual-name" style={{ fontSize: 13 }}>
+                            Tên sản phẩm
+                          </label>
+                          <Input
+                            id="buildpc-manual-name"
+                            maxLength={120}
+                            disabled={!config.can_edit}
+                            value={typed.name}
+                            placeholder="Ví dụ: Mainboard ASUS TUF GAMING B760M-PLUS WIFI D4"
+                            onChange={(event) => setTyped({ ...typed, name: event.target.value })}
+                            onBlur={() => saveTyped(next)}
+                            style={{ minHeight: 44 }}
+                            data-testid="buildpc-manual-name"
+                          />
+                        </Flex>
+                        <Flex vertical gap={4} style={{ flex: "1 1 200px" }}>
+                          <label htmlFor="buildpc-manual-price" style={{ fontSize: 13 }}>
+                            Giá deal
+                          </label>
+                          <InputNumber
+                            id="buildpc-manual-price"
+                            min={1000}
+                            step={10000}
+                            precision={0}
+                            controls={false}
+                            disabled={!config.can_edit}
+                            value={typed.price}
+                            formatter={(value) => `${value ?? ""}`.replace(/\B(?=(\d{3})+(?!\d))/g, ".")}
+                            parser={(value) => Number((value ?? "").replaceAll(".", ""))}
+                            onChange={(value) =>
+                              setTyped({ ...typed, price: typeof value === "number" ? value : null })
+                            }
+                            onBlur={() => saveTyped(next)}
+                            style={{ width: "100%", minHeight: 44 }}
+                            addonAfter="đ"
+                            data-testid="buildpc-manual-price"
+                          />
+                        </Flex>
+                        <Flex vertical gap={4} style={{ flex: "1 1 100%" }}>
+                          <label htmlFor="buildpc-manual-url" style={{ fontSize: 13 }}>
+                            Link affiliate (không bắt buộc)
+                          </label>
+                          <Input
+                            id="buildpc-manual-url"
+                            maxLength={500}
+                            disabled={!config.can_edit}
+                            value={typed.url}
+                            status={
+                              typed.url.trim() && !/^https?:\/\/\S+$/.test(typed.url.trim()) ? "error" : undefined
+                            }
+                            placeholder="https://s.shopee.vn/… (bình luận ghim sẽ ghi “Săn tại đây: link”)"
+                            onChange={(event) => setTyped({ ...typed, url: event.target.value })}
+                            onBlur={() => saveTyped(next)}
+                            style={{ minHeight: 44 }}
+                            data-testid="buildpc-manual-url"
+                          />
+                        </Flex>
+                        <Typography.Text type="secondary" style={{ fontSize: 12, flex: "1 1 100%" }}>
+                          Ảnh sản phẩm dán ở trang video sau khi tạo tập.
                         </Typography.Text>
-                      )}
-                      {ofPart.length > 0 && (
-                        <Button
-                          type="link"
-                          size="small"
-                          style={{ alignSelf: "flex-start", padding: 0 }}
-                          onClick={() => setShowAll(!showAll)}
-                        >
-                          {showAll ? `Chỉ hiện ${next.label}` : "Hiện cả kho"}
-                        </Button>
-                      )}
-                      {next.compat && <CompatRules compat={next.compat} testid="buildpc-compat" />}
-                    </Flex>
+                      </Flex>
+                    )}
+                    {!typing && (
+                      <Flex vertical gap={4}>
+                        <label htmlFor="buildpc-next-product" style={{ fontSize: 13 }}>
+                          Sản phẩm đã duyệt trong kho
+                        </label>
+                        <Select
+                          id="buildpc-next-product"
+                          allowClear
+                          showSearch
+                          disabled={!config.can_edit}
+                          optionFilterProp="label"
+                          placeholder={`Chọn ${next.label} đã duyệt`}
+                          style={{ width: "100%", minHeight: 44 }}
+                          value={next.product?.id}
+                          onChange={(id) => saveSlot(next, { product_id: id ?? null })}
+                          options={[
+                            ...(next.product && !offered.some((one) => one.id === next.product?.id)
+                              ? [{ value: next.product.id, label: next.product.name }]
+                              : []),
+                            ...offered.map((product) => {
+                              const status = rank.get(product.id)?.status;
+                              const mark = status ? `${MARKS[status].mark} ` : "";
+                              return {
+                                value: product.id,
+                                label: `${mark}${product.name.slice(0, 70)} · ${money(product.price)}`,
+                              };
+                            }),
+                          ]}
+                          data-testid={`slot-product-${next.position}`}
+                        />
+                        {ofPart.length === 0 && stock.length > 0 && (
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            Kho chưa có sản phẩm ghi đúng loại {next.label}, đang hiện cả kho.
+                          </Typography.Text>
+                        )}
+                        {ofPart.length > 0 && (
+                          <Button
+                            type="link"
+                            size="small"
+                            style={{ alignSelf: "flex-start", padding: 0 }}
+                            onClick={() => setShowAll(!showAll)}
+                          >
+                            {showAll ? `Chỉ hiện ${next.label}` : "Hiện cả kho"}
+                          </Button>
+                        )}
+                        {next.compat && <CompatRules compat={next.compat} testid="buildpc-compat" />}
+                      </Flex>
+                    )}
                     {next.product?.variants_ambiguous && (
                       <Flex vertical gap={4}>
                         <label htmlFor="buildpc-next-variant" style={{ fontSize: 13 }}>
@@ -489,20 +623,20 @@ export default function BuildpcPage() {
                         />
                       </Flex>
                     )}
-                    {next.product && (
+                    {chosenProduct && (
                       <Flex vertical gap={4}>
                         <label htmlFor="buildpc-next-display" style={{ fontSize: 13 }}>
                           Tên hiển thị trong video
-                          {needsDisplayName(next.product.name) ? " (bắt buộc)" : " (không bắt buộc)"}
+                          {needsDisplayName(chosenProduct.name) ? " (bắt buộc)" : " (không bắt buộc)"}
                         </label>
                         <Input
                           id="buildpc-next-display"
                           maxLength={60}
                           value={displayName}
                           disabled={!config.can_edit}
-                          status={needsDisplayName(next.product.name) && !displayName.trim() ? "error" : undefined}
+                          status={needsDisplayName(chosenProduct.name) && !displayName.trim() ? "error" : undefined}
                           placeholder={
-                            needsDisplayName(next.product.name)
+                            needsDisplayName(chosenProduct.name)
                               ? "Ghi rõ phiên bản ứng với giá deal"
                               : "Để trống thì dùng tên sản phẩm"
                           }
@@ -510,7 +644,7 @@ export default function BuildpcPage() {
                           style={{ minHeight: 44 }}
                           data-testid="buildpc-next-display"
                         />
-                        {needsDisplayName(next.product.name) && (
+                        {needsDisplayName(chosenProduct.name) && (
                           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                             Tên sản phẩm có dấu | hoặc dài quá 40 ký tự nên không đưa nguyên vào video. Ghi rõ phiên bản
                             ứng với giá deal.
@@ -519,21 +653,23 @@ export default function BuildpcPage() {
                       </Flex>
                     )}
                     <Flex wrap gap={12}>
-                      <Flex vertical gap={4} style={{ flex: "1 1 200px" }}>
-                        <label htmlFor="buildpc-next-deal" style={{ fontSize: 13 }}>
-                          Giá deal (tự điền)
-                        </label>
-                        <InputNumber
-                          id="buildpc-next-deal"
-                          readOnly
-                          controls={false}
-                          value={next.product?.price}
-                          placeholder="Chọn sản phẩm để có giá"
-                          formatter={(value) => `${value ?? ""}`.replace(/\B(?=(\d{3})+(?!\d))/g, ".")}
-                          style={{ width: "100%", minHeight: 44 }}
-                          addonAfter="đ"
-                        />
-                      </Flex>
+                      {!typing && (
+                        <Flex vertical gap={4} style={{ flex: "1 1 200px" }}>
+                          <label htmlFor="buildpc-next-deal" style={{ fontSize: 13 }}>
+                            Giá deal (lấy từ kho)
+                          </label>
+                          <InputNumber
+                            id="buildpc-next-deal"
+                            readOnly
+                            controls={false}
+                            value={next.product?.price}
+                            placeholder="Chọn sản phẩm để có giá"
+                            formatter={(value) => `${value ?? ""}`.replace(/\B(?=(\d{3})+(?!\d))/g, ".")}
+                            style={{ width: "100%", minHeight: 44 }}
+                            addonAfter="đ"
+                          />
+                        </Flex>
+                      )}
                       <Flex vertical gap={4} style={{ flex: "1 1 200px" }}>
                         <label htmlFor="buildpc-next-reference" style={{ fontSize: 13 }}>
                           Giá tham khảo sàn khác
@@ -654,10 +790,10 @@ export default function BuildpcPage() {
                       {slot.video_id ? (
                         <>
                           <Typography.Text style={{ flex: "1 1 220px", minWidth: 0 }}>
-                            {slot.short_name ?? slot.product?.name.slice(0, 70) ?? "Sản phẩm đã bị xoá"}
+                            {slot.short_name ?? productOf(slot)?.name.slice(0, 70) ?? "Sản phẩm đã bị xoá"}
                           </Typography.Text>
                           <Typography.Text type="secondary">
-                            {slot.product ? money(slot.product.price) : "–"}
+                            {productOf(slot) ? money(productOf(slot)!.price) : "–"}
                             {slot.reference_price ? ` · tham khảo ${money(slot.reference_price)}` : ""}
                           </Typography.Text>
                           <Flex gap={4} wrap data-testid={`buildpc-tags-${slot.position}`}>

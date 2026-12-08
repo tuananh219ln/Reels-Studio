@@ -72,6 +72,21 @@ SPEC_MAX = 26  # characters of a spec, a pro or a con
 PRICE_MAX_AGE = timedelta(hours=24)  # a price older than this is shown as "cần kiểm tra"
 
 
+def clean_link(value: object) -> str:
+    """The member's own affiliate link of the product ("" for none); `invalid` when it is not a web address."""
+    link = " ".join(str(value or "").split())
+    if not link:
+        return ""
+    if len(link) > 500 or not re.fullmatch(r"https?://\S+", link):
+        raise invalid("Link affiliate phải là địa chỉ web bắt đầu bằng http:// hoặc https://, tối đa 500 ký tự")
+    return link
+
+
+def buy_link_of(video) -> str:
+    """The link typed for the video's product ("" for none): the pinned comment says "Săn tại đây: <link>" with it."""
+    return ((video.sansale or {}).get("episode") or {}).get("buy_link") or ""
+
+
 def clean_shop(value: object) -> str:
     """The shop's name on one line, or "" when there is none."""
     return " ".join(str(value or "").split())[:SHOP_MAX]
@@ -196,6 +211,8 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
         raise invalid("Giá deal phải thấp hơn giá tham khảo")
     if shop := clean_shop(raw.get("shop")):  # only words use it (sansale_shop.py): the render never reads it
         episode["shop"] = shop
+    if link := clean_link(raw.get("buy_link")):  # only the pinned comment uses it (affiliate.comment_text)
+        episode["buy_link"] = link
     if raw.get("say_shop") is True:  # the closing words name the shop only once a member says there is a booking
         episode["say_shop"] = True
     photo = raw.get("photo")  # a stock product's id (AffiliateProduct): its picture replaces the drawing in the video

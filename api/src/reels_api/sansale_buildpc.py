@@ -78,6 +78,15 @@ def intro_variant(db: DbSession, config: BuildpcConfig) -> str:
     return "long" if config.id == first else "short"
 
 
+def _chosen(slot: BuildpcSlot) -> tuple[str, int] | None:
+    """The part's product as (name, deal price): the stock's, or the one typed in; None when it has none."""
+    if slot.product is not None:
+        return slot.product.name, slot.product.price
+    if slot.manual_name is not None and slot.manual_price is not None:
+        return slot.manual_name, slot.manual_price
+    return None
+
+
 def episode_for_slot(
     db: DbSession,
     slot: BuildpcSlot,
@@ -88,13 +97,14 @@ def episode_for_slot(
     """The episode data of a part, or an ApiError saying what the part lacks. `look_number` (1…10) is the member's own
     pick of a look; without it the look is the episode before's (a whole PC has one look), or, with `different_look`,
     one that differs from it."""
-    product = slot.product
-    if product is None:
-        raise ApiError(409, "slot_without_product", "Ô này chưa chọn sản phẩm")
+    product = slot.product  # None for a part whose product is typed in (`manual_name`)
+    if product is None and slot.manual_name is None:
+        raise ApiError(409, "slot_without_product", "Ô này chưa chọn hoặc nhập sản phẩm")
+    name = product.name if product is not None else slot.manual_name
+    deal = product.price if product is not None else slot.manual_price
     old = slot.reference_price
     if old is None:
         raise ApiError(409, "slot_without_reference", "Ô này chưa nhập giá tham khảo")
-    deal = product.price
     if deal >= old:
         raise sansale.invalid("Giá deal phải thấp hơn giá tham khảo")
     config = slot.config
@@ -104,13 +114,13 @@ def episode_for_slot(
     owned = [
         {
             "slot": other.part,
-            "name": _short(other.product.name) if other.product is not None else label_of(other.part),
-            "price": other.product.price,
-            "saved": max(0, (other.reference_price or other.product.price) - other.product.price),
+            "name": _short(_chosen(other)[0]),
+            "price": _chosen(other)[1],
+            "saved": max(0, (other.reference_price or _chosen(other)[1]) - _chosen(other)[1]),
             "art": ARTS.get(other.part, NO_ART),
         }
         for other in made
-        if other.product is not None
+        if _chosen(other) is not None
     ]
     before = db.get(Video, made[-1].video_id) if made else None
     previous = ((before.sansale or {}).get("episode") if before is not None else None) or None
@@ -120,12 +130,12 @@ def episode_for_slot(
         theme, variants, transition = sansale.look(look_number or sansale.pick_look(previous, slot.position))
     later = [part_label.upper() for _, part_label, _ in PARTS[slot.position :]]
     shown = " ".join((display_name or "").split())
-    if needs_display_name(product.name) and not shown:
+    if needs_display_name(name) and not shown:
         raise sansale.invalid(
             "Tên sản phẩm có dấu | hoặc dài quá 40 ký tự, hãy nhập “Tên hiển thị trong video” "
             "(ghi rõ phiên bản ứng với giá deal)"
         )
-    shown = shown or product.name
+    shown = shown or name
     short = _short(shown)
     first_episode = (
         {
@@ -142,7 +152,7 @@ def episode_for_slot(
         "fx": {"transition": transition, **ALL_FX},
         "slot": slot.part,
         "art": ARTS.get(slot.part, NO_ART),
-        "photo": product.id if product.image_key else None,
+        "photo": product.id if product is not None and product.image_key else None,
         "hook": [_cut(label.upper(), 14), "GIẢM", sansale_price.hook_line("money", old, deal)],
         "brand": _brand(shown),
         "shortName": short,
@@ -151,6 +161,7 @@ def episode_for_slot(
             "sub": _cut((config.platform or f"TẬP {slot.position}").upper(), 40),
         },
         "specs": [_cut(f"{label.upper()} {short.upper()}", 26), f"DEAL {_dong(deal)}", f"SÀN KHÁC {_dong(old)}"],
+        **({"buy_link": slot.manual_url} if slot.manual_url else {}),
         "oldPrice": old,
         "dealPrice": deal,
         "stamp": "GIÁ SỐC",
