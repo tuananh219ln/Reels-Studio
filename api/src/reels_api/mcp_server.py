@@ -1597,7 +1597,7 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         fit: Annotated[
             sansale_features.Fit | None,
             Field(
-                description='Cảnh "Hợp với ai" (chỉ Build PC; Review dùng ô Hợp với của Đánh giá nhanh): chỉ các trường truyền vào được đổi; tags rỗng thì bỏ cảnh'
+                description='Cảnh "Dành cho" (chỉ Build PC; Review dùng ô Dành cho của Đánh giá nhanh): chỉ các trường truyền vào được đổi; tags rỗng thì bỏ cảnh'
             ),
         ] = None,
         feature_style: Annotated[
@@ -1629,7 +1629,7 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             ),
         ] = None,
     ) -> dict:
-        """Ghi các cảnh Tính năng (Build PC và Review) và "Hợp với ai" (chỉ Build PC) của video Săn Sale, như mục tương ứng trên trang video (kiểm tra
+        """Ghi các cảnh Tính năng (Build PC và Review) và "Dành cho" (chỉ Build PC) của video Săn Sale, như mục tương ứng trên trang video (kiểm tra
         và lưu y hệt, kể cả bản nháp). Giới hạn: tối đa 3 tính năng; chữ lớn 1–16 ký tự; dòng phụ tối đa 4 từ; phụ đề tối
         đa 20 từ; icon là wifi, ram, vrm, m2, pcie, fan, size, power hoặc none; vùng nhấn (focus) có x, y, w, h trong
         0–1; tối đa 3 chip "hợp với" (mỗi chip 16 ký tự). Mỗi cảnh tính năng dài 3,2 giây (4,0 giây nếu phụ đề trên 12

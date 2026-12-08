@@ -43,7 +43,7 @@ BEAT_FILE, BEAT_VOLUME = "beat.wav", 0.6  # the template's own music when none i
 # The scenes in order and what a scene lasts without a voice (frames; episodes.ts holds the same numbers).
 HOOK, PRODUCT, PRICE, OUTRO = 77, 103, 120, 150
 FEATURE, FEATURE_LONG, FIT = 96, 120, 90
-LABELS = {"hook": "Hook", "product": "Sản phẩm", "price": "Giá", "fit": "Hợp với ai", "outro": "Kết"}
+LABELS = {"hook": "Hook", "product": "Sản phẩm", "price": "Giá", "fit": "Dành cho", "outro": "Kết"}
 MAX_LINE = 400
 # The first word of a line is said a little after its start and the last a little before its end: the silence at each end is
 # cut off the span the words are spread over.

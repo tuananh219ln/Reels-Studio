@@ -66,7 +66,7 @@ class Fit(BaseModel):
     tags: list[Annotated[str, Field(max_length=sansale.FEATURE_LABEL_MAX)]] | None = Field(
         None,
         max_length=sansale.FIT_TAGS_MAX,
-        description='1–3 chip, mỗi chip tối đa 16 ký tự (ví dụ "BUILD PC MỚI"); danh sách rỗng bỏ cả cảnh "Hợp với ai"',
+        description='1–3 chip, mỗi chip tối đa 16 ký tự (ví dụ "BUILD PC MỚI"); danh sách rỗng bỏ cả cảnh "Dành cho"',
     )
     note: str | None = Field(None, max_length=40, description="Dòng lưu ý nhỏ, tối đa 40 ký tự")
     caption: str | None = Field(None, max_length=160, description="Phụ đề của cảnh, tối đa 20 từ, có thể để trống")
@@ -111,7 +111,7 @@ def save(
         raise ApiError(
             409,
             "review_fit",
-            "Video Review không có cảnh “Hợp với ai” riêng: ô “Hợp với” nằm trong Đánh giá nhanh, sửa trên trang video",
+            "Video Review không có cảnh “Dành cho” riêng: ô “Dành cho” nằm trong Đánh giá nhanh, sửa trên trang video",
         )
     if intro is not None:
         ensure_first_episode(video)

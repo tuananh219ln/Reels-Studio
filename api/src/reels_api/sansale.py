@@ -378,7 +378,7 @@ def _fit(raw) -> dict | None:
     if raw is None:
         return None
     if not isinstance(raw, dict):
-        raise invalid("Phần “Hợp với ai” phải có chip, lưu ý và phụ đề")
+        raise invalid("Phần “Dành cho” phải có chip, lưu ý và phụ đề")
     tags = raw.get("tags") if isinstance(raw.get("tags"), list) else []
     tags = [_text(tag, "chip “hợp với”", FEATURE_LABEL_MAX, empty=True).upper() for tag in tags]
     tags = [tag for tag in tags if tag]

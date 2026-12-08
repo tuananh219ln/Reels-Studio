@@ -30,7 +30,7 @@ const NAMES: Record<string, string> = {
   hook: "Hook",
   product: "Sản phẩm",
   price: "Giá",
-  fit: "Hợp với ai",
+  fit: "Dành cho",
   outro: "Kết",
   intro1: "Intro 1",
   intro2: "Intro 2",
@@ -440,7 +440,7 @@ export default function SansaleScenes({
           )}
           {key === "fit" && (
             <Switch
-              aria-label="Bật cảnh Hợp với ai"
+              aria-label="Bật cảnh Dành cho"
               checked={!off}
               onChange={(on) =>
                 edit({

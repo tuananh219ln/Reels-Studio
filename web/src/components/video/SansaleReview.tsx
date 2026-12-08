@@ -885,7 +885,7 @@ export default function SansaleReview({
                   ))}
                 </Flex>
                 <Flex wrap gap={8}>
-                  <Field id="sansale-fit" label="Hợp với" note="2–3 nhãn">
+                  <Field id="sansale-fit" label="Dành cho" note="2–3 nhãn">
                     <Select
                       id="sansale-fit"
                       mode="tags"
