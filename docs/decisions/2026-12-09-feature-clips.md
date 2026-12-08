@@ -8,5 +8,6 @@ cùng chỗ với ảnh trong `videos.sansale["photos"]` với `kind: "video"` v
 - **Render**: `copy_own_photos` chép clip vào `public/`; props của tính năng có `video: true` và `videoSeconds`; `OwnFeatureScene` phát bằng `OffthreadVideo`
   (tắt tiếng) trong `Loop` đúng `videoSeconds`, nên cảnh dài hơn clip thì clip lặp. Giọng và nhạc vẫn là của video.
 - **Chỉ cảnh Tính năng**: cảnh Sản phẩm chỉ nhận ảnh (422 "chỉ nhận ảnh"); MCP "Xem ảnh của cảnh" báo cảnh dùng clip.
-- **Chưa làm**: clip không vào "Kho tư liệu" như ảnh; không có ô chọn đoạn bằng thanh kéo (nhập số giây); xem trước bằng `<video>` không tua.
+- **Chọn đoạn bằng thanh kéo** (`SansaleClipCutter`): clip chọn xong phát lặp giữa hai tay kéo, hai tay luôn cách nhau 2–4 giây và nằm trong clip; clip ngắn hơn 2 giây bị từ chối ngay trong cửa sổ.
+- **Chưa làm**: clip không vào "Kho tư liệu" như ảnh.
 Cần người xem một MP4 Review có cảnh clip (render template) theo `docs/ux-guidelines.md`.
