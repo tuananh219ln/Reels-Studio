@@ -223,7 +223,8 @@ def test_a_part_with_a_typed_in_product_makes_an_episode_without_the_stock(an, d
     response = episode(an, made, 1)
     assert response.status_code == 201, response.text
     data = response.json()["sansale"]["episode"]
-    assert (data["oldPrice"], data["dealPrice"]) == (3_680_000, 2_760_000) and data["photo"] is None
+    assert (data["oldPrice"], data["dealPrice"]) == (3_680_000, 2_760_000)
+    assert "photo" not in data  # no stock product, so no stock picture
     assert db.scalar(select(VideoAffiliateProduct.id)) is None  # no stock product, so no link on the video yet
     assert an.get(CONFIGS).json()[0]["chosen"] == 1
 
