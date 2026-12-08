@@ -757,6 +757,8 @@ export type SansaleEpisode = {
   intro?: SansaleIntro;
   shortName?: string;
   hook: string[];
+  /** What the hook's accent line says: the money saved or the percent. Absent: read from the line. */
+  hook_mode?: "money" | "percent";
   brand: string;
   stamp: string;
   specs: string[];

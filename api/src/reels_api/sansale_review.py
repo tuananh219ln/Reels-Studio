@@ -60,7 +60,7 @@ def episode_for_product(
         "fx": {"transition": transition, **ALL_FX},
         "art": "none",
         "photo": product.id if product.image_key else None,
-        "hook": [_cut(short.upper(), 14), "GIẢM", f"{saved // 1000}K?!" if saved >= 1000 else "RẺ HƠN?!"],
+        "hook": [_cut(short.upper(), 14), "GIẢM", f"{saved // 1000}K" if saved >= 1000 else "RẺ HƠN"],
         "brand": _brand(shown),
         "shortName": short,
         "specs": [_cut(short.upper(), 26), f"DEAL {_dong(deal)}", f"SÀN KHÁC {_dong(reference_price)}"],

@@ -432,6 +432,6 @@ def test_a_review_draft_from_a_product_is_kept_and_only_its_texts_are_missing():
     product = AffiliateProduct(id=7, name="Bàn phím cơ Aula AU75", price=1_119_000, image_key="x")
     kept = sansale.check_episode(episode_for_product(product, 1_399_000), "sansale-review", draft=True)
     assert (kept["photo"], kept["series"], kept["variants"]["outro"], kept["art"]) == (7, "review", "cta", "none")
-    assert kept["hook"][2] == "280K?!" and "*AU75*" in kept["brand"]
+    assert kept["hook"][2] == "280K" and "*AU75*" in kept["brand"]
     found = sansale.problems(kept, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True)
     assert {item["id"] for item in found} == {"empty", "no_score", "review_short"}

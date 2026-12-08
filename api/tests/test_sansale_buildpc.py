@@ -49,7 +49,7 @@ def test_a_part_makes_an_episode_filled_in_from_it(an, db):
     data = body["sansale"]["episode"]
     assert data["tap"] == 1 and data["slot"] == "MAINBOARD" and data["art"] == "main" and data["owned"] == []
     assert data["oldPrice"] == 3_400_000 and data["dealPrice"] == 2_700_000
-    assert data["hook"] == ["MAINBOARD", "GIẢM", "700K?!"] and data["next"] == "CPU" and data["poll"] == ["CPU", "RAM"]
+    assert data["hook"] == ["MAINBOARD", "GIẢM", "700K"] and data["next"] == "CPU" and data["poll"] == ["CPU", "RAM"]
     assert "*B760M-PLUS*" in data["brand"] and data["callout"]["sub"] == "INTEL"
     # The draft respects the template's limits: only the post's title is left to write.
     assert {p["id"] for p in body["sansale"]["problems"]} == {"no_title", "no_photo"}

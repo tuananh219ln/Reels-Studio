@@ -140,6 +140,8 @@ export default function SansaleScenes({
   // A scene that went away (the intro turned off or made shorter) leaves the hook open.
   const open = list.find((scene) => scene.key === chosen) ?? list.find((scene) => scene.key === "hook")!;
   const firstEpisode = episode.series !== "review" && episode.tap === 1;
+  // The accent line of a Build PC hook and the figures in its words follow the two prices (sansale_price.py).
+  const hookMode = episode.hook_mode ?? (episode.hook[2]?.includes("%") ? "percent" : "money");
   const isIntro = (key: string) => key.startsWith("intro");
   const [uploading, setUploading] = useState(false);
   const [added, setAdded] = useState<Record<string, SansalePhoto>>({});
@@ -471,6 +473,20 @@ export default function SansaleScenes({
                 />
               </Labelled>
             ))}
+            {episode.series !== "review" && (
+              <Labelled id="sansale-hook-mode" label="Dòng nhấn nói về">
+                <Segmented
+                  id="sansale-hook-mode"
+                  aria-label="Dòng nhấn nói về"
+                  value={hookMode}
+                  onChange={(mode) => edit({ hook_mode: mode as "money" | "percent" })}
+                  options={[
+                    { value: "percent", label: "Phần trăm giảm" },
+                    { value: "money", label: "Số tiền giảm" },
+                  ]}
+                />
+              </Labelled>
+            )}
           </Flex>
         )}
         {key === "product" && (
