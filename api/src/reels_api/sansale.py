@@ -229,7 +229,7 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
     return episode
 
 
-VOICE_LINE_KEYS = (*sansale_intro.ALL_KEYS, "hook", "product", "price", "f1", "f2", "f3", "fit", "outro")
+VOICE_LINE_KEYS = (*sansale_intro.ALL_KEYS, "hook", "product", "price", "f1", "f2", "f3", "fit", "verdict", "outro")
 VOICE_LINE_MAX = 400
 
 
@@ -263,7 +263,7 @@ def _voice(raw) -> dict | None:
     lines = raw.get("lines") if isinstance(raw.get("lines"), dict) else {}
     unknown = [key for key in lines if not is_line_key(key)]
     if unknown:
-        raise invalid(f"Câu lời đọc “{unknown[0]}” không có (hook, product, price, f1, f2, f3, fit, outro)")
+        raise invalid(f"Câu lời đọc “{unknown[0]}” không có (hook, product, price, f1, f2, f3, fit, verdict, outro)")
     kept = {key: text for key in lines if (text := _text(lines.get(key), "lời đọc", VOICE_LINE_MAX, empty=True))}
     on = bool(raw.get("on"))
     return {"on": on, "lines": kept} if on or kept else None

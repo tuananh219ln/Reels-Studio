@@ -24,6 +24,7 @@ from reels_render.errors import FFmpegError
 from reels_render.ffmpeg import audio_seconds, find_tools
 
 from . import sansale_intro, tts, video_options
+from .buildpc import SPOKEN_DIGITS
 from .models import Video
 from .storage import DirectoryStorage
 
@@ -42,8 +43,18 @@ BEAT_FILE, BEAT_VOLUME = "beat.wav", 0.6  # the template's own music when none i
 
 # The scenes in order and what a scene lasts without a voice (frames; episodes.ts holds the same numbers).
 HOOK, PRODUCT, PRICE, OUTRO = 77, 103, 120, 150
+# A review's last 150 frames are two scenes with a voice line each: the verdict (pros, cons, "hợp với", score) and the closing
+# call to action (docs/decisions/2026-12-08-review-verdict-scene.md). Together they are OUTRO, so a review with no voice is as long as before.
+VERDICT, CTA = 118, 32
 FEATURE, FEATURE_LONG, FIT = 96, 120, 90
-LABELS = {"hook": "Hook", "product": "Sản phẩm", "price": "Giá", "fit": "Hợp với ai", "outro": "Kết"}
+LABELS = {
+    "hook": "Hook",
+    "product": "Sản phẩm",
+    "price": "Giá",
+    "fit": "Hợp với ai",
+    "verdict": "Đánh giá",
+    "outro": "Kết",
+}
 MAX_LINE = 400
 # The first word of a line is said a little after its start and the last a little before its end: the silence at each end is
 # cut off the span the words are spread over.
@@ -65,6 +76,30 @@ def feature_key(episode: dict, index: int) -> str:
 # ---- what is said ----
 
 
+def is_review(episode: dict) -> bool:
+    return episode.get("series") == "review"
+
+
+def _spoken_score(score: float) -> str:
+    whole, half = divmod(round(score * 2), 2)
+    words = "mười" if whole == 10 else SPOKEN_DIGITS[whole]
+    return f"{words} rưỡi" if half else words
+
+
+def verdict_text(episode: dict) -> str:
+    """What the verdict scene says when nothing was typed for it: the pros, the cons, who it suits and the score, as spoken."""
+    review = episode.get("review") or {}
+    parts = []
+    for lead, items in (("Ưu điểm", review.get("pros")), ("Nhược điểm", review.get("cons"))):
+        if items := [item.strip() for item in items or [] if item.strip()]:
+            parts.append(f"{lead}: {', '.join(items)}.")
+    if fit := [item.strip() for item in review.get("fit") or [] if item.strip()]:
+        parts.append(f"Hợp với {', '.join(fit)}.")
+    if review.get("score") is not None:
+        parts.append(f"Mình chấm {_spoken_score(review['score'])} trên mười.")
+    return " ".join(parts)
+
+
 def captions_of(episode: dict) -> dict[str, str]:
     """The caption of every scene that can have one, by line key, in the video's order (empty when it has none)."""
     captions = episode.get("captions") or ["", "", "", ""]
@@ -74,6 +109,8 @@ def captions_of(episode: dict) -> dict[str, str]:
         found[feature_key(episode, index)] = item["caption"]
     fit = episode.get("fit")
     found["fit"] = fit["caption"] if fit and fit.get("tags") else ""
+    if is_review(episode):
+        found["verdict"] = ""  # the screen shows the verdict, so it has no subtitle
     found["outro"] = captions[3]
     return found
 
@@ -88,7 +125,7 @@ def lines_of(episode: dict) -> list[dict]:
     found = []
     for key, caption in captions_of(episode).items():
         caption = caption.strip()
-        text = (typed.get(key) or "").strip() or caption
+        text = (typed.get(key) or "").strip() or caption or (verdict_text(episode) if key == "verdict" else "")
         if text:
             found.append({"key": key, "label": labels[key], "caption": caption, "text": text})
     return found
@@ -193,7 +230,7 @@ def timeline(episode: dict, spoken: dict[str, float] | None = None) -> dict:
     spoken = spoken or {}
     extras = []
     for index, item in enumerate(episode.get("features") or []):
-        own = FEATURE_LONG if len(item["caption"].split()) > 12 else FEATURE
+        own = FEATURE_LONG if item.get("star") or len(item["caption"].split()) > 12 else FEATURE
         said = spoken.get(feature_key(episode, index))
         extras.append({"kind": "feature", "index": index, "frames": frames_for(own, said)})
     fit = episode.get("fit")
@@ -208,9 +245,11 @@ def timeline(episode: dict, spoken: dict[str, float] | None = None) -> dict:
         "product": frames_for(PRODUCT, spoken.get("product")),
         "price": frames_for(PRICE, spoken.get("price")),
         "extras": extras,
-        "outro": frames_for(OUTRO, spoken.get("outro")),
+        "outro": frames_for(CTA if is_review(episode) else OUTRO, spoken.get("outro")),
     }
-    found["total"] = found["hook"] + found["product"] + found["price"] + found["outro"]
+    if is_review(episode):
+        found["verdict"] = frames_for(VERDICT, spoken.get("verdict"))
+    found["total"] = found["hook"] + found["product"] + found["price"] + found["outro"] + found.get("verdict", 0)
     found["total"] += sum(item["frames"] for item in extras + found["intro"])
     return found
 
@@ -563,6 +602,8 @@ def render_inputs(
             "extras": [item["frames"] for item in plan["extras"]],
             "outro": plan["outro"],
         }
+        if "verdict" in plan:
+            props["timing"]["verdict"] = plan["verdict"]
         if plan["intro"]:
             props["timing"]["intro"] = [item["frames"] for item in plan["intro"]]
         props["voiceClips"] = clips
@@ -601,6 +642,9 @@ def _starts(episode: dict, plan: dict) -> dict[str, int]:
     for item in plan["extras"]:
         found["fit" if item["kind"] == "fit" else feature_key(episode, item["index"])] = at
         at += item["frames"]
+    if "verdict" in plan:
+        found["verdict"] = at
+        at += plan["verdict"]
     found["outro"] = at
     return found
 

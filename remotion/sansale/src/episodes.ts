@@ -58,7 +58,8 @@ export type Episode = {
   music?: MusicSpec;
 };
 // Mỗi cảnh dài bao nhiêu frame khi có giọng: max(độ dài tối thiểu của cảnh, giọng + 0,4 s). `extras` theo thứ tự cảnh Tính năng rồi "Hợp với ai".
-export type Timing = {intro?: number[]; hook: number; product: number; price: number; extras: number[]; outro: number};
+// `verdict`: só frame cảnh Đánh giá của Review (`outro` khi đó chỉ là cảnh kết kêu gọi); Build PC không có.
+export type Timing = {intro?: number[]; hook: number; product: number; price: number; extras: number[]; outro: number; verdict?: number};
 // Một câu đọc: file trong public/, frame bắt đầu, số frame, phụ đề hiện trong lúc đó và giây [bắt đầu, kết thúc] của từng từ phụ đề (so với đầu câu).
 export type VoiceClip = {key: string; file: string; from: number; frames: number; caption: string; times: number[][]};
 // Nhạc nền: file trong public/, âm lượng 0–1, có lặp không (bài cài sẵn lặp; nhạc chọn đã được api ghép lặp đủ dài) và âm lượng khi đang có giọng.
@@ -77,6 +78,9 @@ export const FEATURE_LONG_FRAMES = 120; // 4,0 s: phụ đề dài hơn 12 từ
 export const FIT_FRAMES = 90;           // 3,0 s
 export type Extra = {kind: 'feature'; index: number; from: number; frames: number} | {kind: 'fit'; from: number; frames: number};
 export const OUTRO_FRAMES = 150;        // 300–450: tiến độ hoặc kết
+// Review: 150 frame cuối gồm cảnh Đánh giá (118) rồi cảnh kết (32), mỗi cảnh một câu đọc; api/src/reels_api/sansale_voice.py giữ cùng số.
+export const VERDICT_FRAMES = 118;
+export const CTA_FRAMES = 32;
 export const extraScenes = (ep: Episode): Extra[] => {
   const out: Extra[] = [];
   const t = ep.timing;
@@ -102,8 +106,11 @@ export const layout = (ep: Episode) => {
   const hook = t?.hook ?? HOOK_FRAMES, product = t?.product ?? PRODUCT_FRAMES, price = t?.price ?? PRICE_FRAMES;
   const productFrom = hook, priceFrom = hook + product, priceEnd = priceFrom + price;
   const outroFrom = priceEnd + extraFrames(ep);
-  const outro = t?.outro ?? OUTRO_FRAMES;
-  return {hook, product, price, productFrom, priceFrom, priceEnd, outroFrom, outro, total: outroFrom + outro};
+  // Review: `outro` là cả cảnh Đánh giá lẫn cảnh kết (một Sequence), `verdict` là phần đầu của nó; Build PC giữ cảnh tiến độ nguyên khối.
+  const review = ep.series === 'review';
+  const verdict = review ? t?.verdict ?? VERDICT_FRAMES : VERDICT_FRAMES;
+  const outro = review ? verdict + (t?.outro ?? CTA_FRAMES) : t?.outro ?? OUTRO_FRAMES;
+  return {hook, product, price, productFrom, priceFrom, priceEnd, outroFrom, outro, verdict, total: outroFrom + outro};
 };
 // Các nhịp intro mà video thật sự có: không khối `intro`, tắt, tập khác tập 1 hay Review thì không có gì.
 export const introBeats = (ep: Episode): IntroBeat[] => {

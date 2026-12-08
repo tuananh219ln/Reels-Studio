@@ -21,7 +21,7 @@ const useFx = () => useContext(FX);
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 const T = createContext<Theme>(THEMES.doNeon);
 const useT = () => useContext(T);
-const vnd = (n: number) => n.toLocaleString('vi-VN').replace(/,/g, '.') + 'đ';
+const vnd = (n: number) => n.toLocaleString('vi-VN').replace(/,/g, '.') + '₫';
 const SLOTS = ['MAINBOARD', 'CPU', 'GPU', 'RAM', 'SSD', 'PSU', 'COOLER', 'CASE'];
 
 
@@ -531,9 +531,13 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
   const extras = extraScenes(ep);
   const E = L.outroFrom - L.priceEnd;
   const edges = extras.map((x) => x.from);
-  const IMP = [5, 22, 38, L.priceFrom + 76, L.priceFrom + 92, L.outroFrom + 55, L.outroFrom + 122];
+  // Review: các mốc trong cảnh Đánh giá giãn theo độ dài câu đọc (`rk`), cảnh kết bắt đầu ở `cta`; không giọng thì y hệt trước (118).
+  const isReview = ep.series === 'review';
+  const rk = (x: number) => (isReview ? Math.round((x * L.verdict) / 118) : x);
+  const cta = isReview ? L.verdict : 118;
+  const IMP = [5, 22, 38, L.priceFrom + 76, L.priceFrom + 92, L.outroFrom + rk(55), L.outroFrom + cta + 4];
   const s = shake(g, IMP);
-  const GLT = [L.productFrom - 5, L.priceFrom - 3, L.priceEnd - 3, ...edges.slice(1).map((x) => x - 3), ...(E ? [L.outroFrom - 3] : []), L.outroFrom + 118];
+  const GLT = [L.productFrom - 5, L.priceFrom - 3, L.priceEnd - 3, ...edges.slice(1).map((x) => x - 3), ...(E ? [L.outroFrom - 3] : []), L.outroFrom + cta];
   const clips = ep.voiceClips ?? [];
   const clipOf = (key: string) => clips.find((c) => c.key === key);
   const timed = (key: string, from: number, to: number, text: string): Win => {
@@ -547,7 +551,7 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
     win('product', L.productFrom + 3, L.priceFrom - 4, ep.captions[1]),
     win('price', L.priceFrom + 4, L.priceEnd - 4, ep.captions[2]),
     ...extras.map((x): Win => win(x.kind === 'feature' ? `f${x.index + 1}` : 'fit', x.from + 4, x.from + x.frames - 4, x.kind === 'feature' ? ep.features![x.index].caption : ep.fit!.caption)),
-    win('outro', L.outroFrom + 4, L.total - 4, ep.captions[3]),
+    win('outro', L.outroFrom + (isReview && clipOf('verdict') ? L.verdict : 0) + 4, L.total - 4, ep.captions[3]), // có câu Đánh giá thì phụ đề kết chỉ hiện ở cảnh kết
   ];
   const fx = ep.fx ?? {transition: 'glitch' as const};
   const cols = [theme.primary, theme.secondary, theme.highlight, theme.bg];
@@ -583,11 +587,11 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
                   : <FeatureScene ep={ep} feat={ep.features![x.index]} t={theme} frames={x.frames} index={x.index} />) : <FitScene ep={ep} t={theme} frames={x.frames} />}
             </Sequence>
           ))}
-          <Sequence from={O + L.outroFrom} durationInFrames={L.outro}>{ep.series === 'review' ? <ReviewVerdict ep={ep} t={theme} fx={fx} /> : <Progress ep={ep} />}</Sequence>
+          <Sequence from={O + L.outroFrom} durationInFrames={L.outro}>{ep.series === 'review' ? <ReviewVerdict ep={ep} t={theme} fx={fx} at={L.verdict} /> : <Progress ep={ep} />}</Sequence>
         </AbsoluteFill>
         {O > 0 && <Sequence from={0} durationInFrames={O}><Intro ep={ep} t={theme} beats={beats} /></Sequence>}
         <Captions wins={wins} />
-        {fx.flare && [38, L.productFrom + 83, L.priceFrom + 76, L.outroFrom + 55].map((a, i) => <Flare key={a} at={O + a} y={[960, 330, 790, 505][i]} color={i % 2 ? theme.secondary : theme.primary} />)}
+        {fx.flare && [38, L.productFrom + 83, L.priceFrom + 76, L.outroFrom + rk(55)].map((a, i) => <Flare key={a} at={O + a} y={[960, 330, 790, 505][i]} color={i % 2 ? theme.secondary : theme.primary} />)}
         {fx.transition === 'glitch' && <Glitch at={cuts.map((x) => O + x)} />}
         {fx.transition === 'stripes' && GLT.map((x) => <StripeWipe key={x} at={O + x + 1} colors={cols} />)}
         {fx.transition === 'stripes' && O > 0 && <IntroStripes t={theme} at={O} />}
@@ -608,10 +612,10 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
         {extras.map((x) => (x.kind === 'feature'
           ? [sfx('ting.wav', x.from + (ep.feature_mode === 'own_photo' ? OWN_LABEL_AT : 34), 0.6)]
           : ep.fit!.tags.map((_, i) => sfx('click.wav', x.from + 14 + i * 8))))}
-        {ep.series === 'review' ? [10, 20, 30].map((x) => sfx('click.wav', L.outroFrom + x)) : [35, 43, 50].map((x) => sfx('click.wav', L.outroFrom + x))}
-        {sfx('boom.wav', L.outroFrom + 55)}{sfx('kaching.wav', L.outroFrom + 57, 0.7)}
-        {sfx('ting.wav', L.outroFrom + 90)}
-        {sfx('boom.wav', L.outroFrom + 122)}
+        {ep.series === 'review' ? [10, 20, 30].map((x) => sfx('click.wav', L.outroFrom + rk(x))) : [35, 43, 50].map((x) => sfx('click.wav', L.outroFrom + x))}
+        {sfx('boom.wav', L.outroFrom + rk(55))}{sfx('kaching.wav', L.outroFrom + rk(57), 0.7)}
+        {sfx('ting.wav', L.outroFrom + rk(90))}
+        {sfx('boom.wav', L.outroFrom + cta + 4)}
       </AbsoluteFill>
     </FX.Provider></T.Provider>
   );

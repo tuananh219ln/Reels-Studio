@@ -9,7 +9,7 @@ import {Art, bare, SOFT_SHADOW} from './Art';
 import {PointerLine, onPicture} from './Pointer';
 
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
-const vnd = (n: number) => n.toLocaleString('vi-VN').replace(/,/g, '.') + 'đ';
+const vnd = (n: number) => n.toLocaleString('vi-VN').replace(/,/g, '.') + '₫';
 const ease = Easing.inOut(Easing.cubic);
 
 // Biểu tượng nhỏ cạnh chữ lớn (nét đơn giản, vẽ bằng SVG để Chrome của worker không cần font ký hiệu).

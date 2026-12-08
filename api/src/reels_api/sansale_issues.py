@@ -27,6 +27,8 @@ def scenes(video: Video, episode: dict) -> list[dict]:
     for extra in plan["extras"]:
         key = "fit" if extra["kind"] == "fit" else sansale_voice.feature_key(episode, extra["index"])
         parts.append((key, extra["frames"]))
+    if "verdict" in plan:
+        parts.append(("verdict", plan["verdict"]))
     parts.append(("outro", plan["outro"]))
     found, at = [], 0
     for key, frames in parts:
