@@ -643,12 +643,7 @@ export default function SansaleReview({
               }}
             >
               {video.mp4 && state.rendered ? (
-                <video
-                  controls
-                  preload="metadata"
-                  src={`/api/videos/${id}/video.mp4`}
-                  style={{ width: "100%", height: "100%" }}
-                >
+                <video controls preload="metadata" src={video.mp4.url} style={{ width: "100%", height: "100%" }}>
                   <track kind="captions" />
                 </video>
               ) : (

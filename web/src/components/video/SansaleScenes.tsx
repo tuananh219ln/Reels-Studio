@@ -335,7 +335,7 @@ export default function SansaleScenes({
       style={{ background: theme?.bg ?? "#050505", borderColor: theme?.primary ?? "#888" }}
     >
       {rendered ? (
-        <video ref={player} controls preload="metadata" src={`/api/videos/${video.id}/video.mp4`}>
+        <video ref={player} controls preload="metadata" src={video.mp4?.url}>
           <track kind="captions" />
         </video>
       ) : (
