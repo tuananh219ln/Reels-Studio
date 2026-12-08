@@ -586,3 +586,24 @@ def test_a_review_of_a_minute_or_more_is_blocked_and_a_build_pc_never_is():
     assert "review_over" in [i["id"] for i in sansale_review_checks.blockers(REVIEW_READY, 60)]
     assert "review_over" not in [i["id"] for i in sansale_review_checks.blockers(REVIEW_READY, 59.9)]
     assert sansale.blocking(sansale.check_episode(BUILD, "sansale-buildpc"), "sansale-buildpc") == []
+
+
+def test_a_review_keeps_con_levels_and_not_fit_labels_and_refuses_what_does_not_fit():
+    review = {**REVIEW["review"], "conLevels": ["đáng cân nhắc"], "notFit": ["  Người cần pin trâu ", ""]}
+    kept = sansale.check_episode({**REVIEW, "review": review}, "sansale-review")["review"]
+    assert kept["conLevels"] == ["đáng cân nhắc"] and kept["notFit"] == ["Người cần pin trâu"]
+    bare = sansale.check_episode(
+        {**REVIEW, "review": {**REVIEW["review"], "conLevels": [""], "notFit": []}}, "sansale-review"
+    )
+    assert "conLevels" not in bare["review"] and "notFit" not in bare["review"]
+    for bad, said in [
+        ({"conLevels": ["to tướng"]}, "ức độ nhược điểm"),
+        ({"conLevels": ["nhẹ", "vừa"]}, "khớp số nhược điểm"),
+        ({"notFit": ["a", "b", "c"]}, "Tối đa 2 nhãn"),
+    ]:
+        assert said in refused({**REVIEW, "review": {**REVIEW["review"], **bad}}, "sansale-review")
+
+
+def test_a_not_fit_label_for_everyone_is_reminded():
+    found = _review_reminders(review={**REVIEW["review"], "notFit": ["Tất cả mọi người"]})
+    assert "fit_everyone" in found

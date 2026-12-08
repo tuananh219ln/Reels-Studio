@@ -9,7 +9,9 @@ import {Sparks} from './Fx';
 
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 
-const Row: React.FC<{at: number; icon: 'ok' | 'no'; text: string; t: Theme}> = ({at, icon, text, t}) => {
+const LEVEL_COLOR: Record<string, string> = {'nhẹ': '#ffb627', 'vừa': '#ff8a3d', 'đáng cân nhắc': '#ff4d5e'};
+
+const Row: React.FC<{at: number; icon: 'ok' | 'no'; text: string; t: Theme; level?: string}> = ({at, icon, text, t, level}) => {
   const f = useCurrentFrame();
   const {fps} = useVideoConfig();
   const p = spring({frame: f - at, fps, config: {damping: 13}});
@@ -24,6 +26,7 @@ const Row: React.FC<{at: number; icon: 'ok' | 'no'; text: string; t: Theme}> = (
         </svg>
       </div>
       <div style={{fontFamily: FONT, fontWeight: 800, fontSize: 40, color: '#fff'}}>{text}</div>
+      {level && <div style={{padding: '4px 16px', borderRadius: 30, border: `3px solid ${LEVEL_COLOR[level] ?? c}`, fontFamily: FONT, fontWeight: 800, fontSize: 26, color: LEVEL_COLOR[level] ?? c, whiteSpace: 'nowrap'}}>{level}</div>}
     </div>
   );
 };
@@ -69,7 +72,7 @@ export const ReviewVerdict: React.FC<{ep: Ep; t: Theme; fx: {sparks?: boolean}; 
         </div>
         <div style={{position: 'absolute', top: 420, left: 90, right: 90}}>
           {r.pros.map((p, i) => <Row key={i} at={m(10 + i * 10)} icon="ok" text={p} t={t} />)}
-          {r.cons.map((p, i) => <Row key={`c${i}`} at={m(42 + i * 6)} icon="no" text={p} t={t} />)}
+          {r.cons.map((p, i) => <Row key={`c${i}`} at={m(42 + i * 6)} icon="no" text={p} t={t} level={r.conLevels?.[i]} />)}
         </div>
         <div style={{position: 'absolute', top: 870, left: 90, right: 90, display: 'flex', alignItems: 'center', justifyContent: 'space-between'}}>
           <div>
@@ -86,6 +89,17 @@ export const ReviewVerdict: React.FC<{ep: Ep; t: Theme; fx: {sparks?: boolean}; 
             <div style={{fontFamily: FONT, fontWeight: 800, fontSize: 24, letterSpacing: 4, color: 'rgba(255,255,255,0.6)', marginTop: 10, whiteSpace: 'nowrap'}}>ĐIỂM CỦA MÌNH</div>
           </div>
         </div>
+        {!!r.notFit?.length && (
+          <div style={{position: 'absolute', top: 1215, left: 90}}>
+            <div style={{fontFamily: FONT, fontWeight: 800, fontSize: 30, letterSpacing: 6, color: '#ff4d5e', marginBottom: 14, opacity: interpolate(f, [m(60), m(66)], [0, 1], clamp)}}>KHÔNG HỢP VỚI</div>
+            <div style={{display: 'flex', flexDirection: 'column', gap: 14}}>
+              {r.notFit.map((x, i) => {
+                const p = spring({frame: f - m(64 + i * 5), fps, config: {damping: 12}});
+                return <div key={x} style={{alignSelf: 'flex-start', padding: '10px 24px', borderRadius: 40, border: '3px solid #ff4d5e', background: rgba('#ff4d5e', 0.14), fontFamily: FONT, fontWeight: 800, fontSize: 34, color: '#fff', transform: `scale(${p})`, opacity: f < m(64 + i * 5) ? 0 : 1}}>{x}</div>;
+              })}
+            </div>
+          </div>
+        )}
         {fx.sparks && <Sparks at={m(55)} x={830} y={1020} colors={[t.secondary, t.primary, t.highlight]} n={50} />}
       </div>
       {outro && <OutroCta ep={ep} t={t} at={at} />}

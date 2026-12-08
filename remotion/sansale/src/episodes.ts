@@ -20,7 +20,7 @@ export type Episode = {
   theme: string;
   variants: {hook: 'slam' | 'slide' | 'scramble' | 'depth'; product: 'tilt' | 'specs' | 'orbit' | 'blueprint'; price: 'slot' | 'bars' | 'tag'; outro: 'teaser' | 'poll' | 'cta'; features?: 'zoom' | 'callout' | 'split'};
   series?: 'buildpc' | 'review';   // mặc định 'buildpc'. 'review' = review đơn: thay cảnh tiến độ bằng cảnh đánh giá
-  review?: {pros: string[]; cons: string[]; fit: string[]; score: number}; // dùng khi series = 'review'
+  review?: {pros: string[]; cons: string[]; fit: string[]; score: number; conLevels?: string[]; notFit?: string[]}; // dùng khi series = 'review'
   cta?: [string, string];          // 2 dòng phần kết 'cta', ví dụ ['LINK DEAL', 'Ở BÌNH LUẬN']
   dims?: [string, string]; // kích thước cho kiểu 'blueprint'
   fx?: {transition: 'glitch' | 'stripes' | 'iris' | 'blinds'; rays?: boolean; sparks?: boolean; flare?: boolean; chroma?: boolean};

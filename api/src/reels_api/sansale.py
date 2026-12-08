@@ -48,6 +48,12 @@ REVIEW_FEATURES_MAX = 5  # a review (docs/decisions/2026-12-08-review-five-featu
 SHOP_MAX = 60  # characters of the shop's name
 REVIEW_MIN_SECONDS, REVIEW_MAX_SECONDS = 25, 50  # a review shorter or longer than this only warns
 FEATURE_LABEL_MAX = 16
+CON_LEVELS = (
+    "nhẹ",
+    "vừa",
+    "đáng cân nhắc",
+)  # how much a con matters (docs/decisions/2026-12-09-review-notfit-levels.md)
+NOT_FIT_MAX = 2
 FEATURE_SOURCE_MAX = 60  # where a feature's picture or clip came from (the person who approves checks it)
 STAR_FEATURES_MAX = 2  # "tính năng ăn tiền": a longer scene with bigger words
 FEATURE_SUB_WORDS = 4
@@ -317,12 +323,27 @@ def _review(raw, draft: bool = False) -> dict:
         isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 10 or (score * 2) % 1
     ):
         raise invalid("Điểm phải từ 0 đến 10, bước 0,5")
-    return {
+    found = {
         "pros": _list(raw.get("pros"), "ưu điểm", (1, 3), SPEC_MAX, empty=draft),
         "cons": _list(raw.get("cons"), "nhược điểm", (1, 2), SPEC_MAX, empty=draft),
         "fit": _list(raw.get("fit"), "nhãn hợp với", (2, 3), 20, empty=draft),
         "score": score,
     }
+    levels = raw.get("conLevels")
+    if levels is not None:  # one per con, "" for none; nothing is stored when none is set
+        if not isinstance(levels, list) or len(levels) > len(found["cons"]):
+            raise invalid("Mức độ nhược điểm phải khớp số nhược điểm")
+        levels = [_choice(level, ("", *CON_LEVELS), "mức độ nhược điểm") for level in levels]
+        if any(levels):
+            found["conLevels"] = levels + [""] * (len(found["cons"]) - len(levels))
+    not_fit = raw.get("notFit")
+    if not_fit is not None:
+        if not isinstance(not_fit, list) or len(not_fit) > NOT_FIT_MAX:
+            raise invalid(f"Tối đa {NOT_FIT_MAX} nhãn không hợp với")
+        labels = [_text(label, "nhãn không hợp với", 20, empty=True) for label in not_fit]
+        if labels := [label for label in labels if label]:
+            found["notFit"] = labels
+    return found
 
 
 def _words(text: str) -> int:

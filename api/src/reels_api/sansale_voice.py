@@ -92,9 +92,17 @@ def verdict_text(episode: dict) -> str:
     parts = []
     for lead, items in (("Ưu điểm", review.get("pros")), ("Nhược điểm", review.get("cons"))):
         if items := [item.strip() for item in items or [] if item.strip()]:
+            if lead == "Nhược điểm":  # a con says how much it matters when that was set
+                levels = review.get("conLevels") or []
+                items = [
+                    f"{item}, mức {levels[i]}" if i < len(levels) and levels[i] else item
+                    for i, item in enumerate(items)
+                ]
             parts.append(f"{lead}: {', '.join(items)}.")
     if fit := [item.strip() for item in review.get("fit") or [] if item.strip()]:
         parts.append(f"Hợp với {', '.join(fit)}.")
+    if not_fit := [item.strip() for item in review.get("notFit") or [] if item.strip()]:
+        parts.append(f"Không hợp với {', '.join(not_fit)}.")
     if review.get("score") is not None:
         parts.append(f"Mình chấm {_spoken_score(review['score'])} trên mười.")
     return " ".join(parts)
