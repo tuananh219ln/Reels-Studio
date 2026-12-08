@@ -559,7 +559,7 @@ export default function SansaleReview({
                   </Button>
                 </span>
               </Tooltip>
-              <PublishButton video={video} request={postRequest} trigger={false} />
+              <PublishButton video={video} request={postRequest} trigger={false} multi />
             </EditorContext.Provider>
           )}
           <Dropdown

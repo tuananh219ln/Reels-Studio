@@ -6,8 +6,10 @@ import {
   App,
   Button,
   Checkbox,
+  Collapse,
   Flex,
   Input,
+  Modal,
   Radio,
   Select,
   Tabs,
@@ -35,6 +37,7 @@ import {
 import { POST_STATUS } from "@/lib/postStatus";
 import { postBlock } from "@/lib/videoStatus";
 import { useEditor } from "./AutoSaveField";
+import MultiPost from "./MultiPost";
 import ManualPostCard from "./ManualPostCard";
 import PostActions from "./PostActions";
 import QueueButton from "./QueueButton";
@@ -58,6 +61,7 @@ export function PublishButton({
   type = "primary",
   request = null,
   trigger = true,
+  multi = false,
 }: {
   video: VideoDetail;
   block?: boolean;
@@ -68,6 +72,9 @@ export function PublishButton({
   request?: { platform: Platform; at: number } | null;
   /** false: no button, only the drawer, opened by `request` or the address (the "Đăng bài" tab's status card). */
   trigger?: boolean;
+  /** true: the drawer opens on the platform rows of the video page's status card (post to several at once), the
+   * per-platform tabs under "Tùy chọn đăng khác". The lists and the Săn Sale page; the video page keeps the tabs. */
+  multi?: boolean;
 }) {
   const { message, modal } = App.useApp();
   const { me } = useMe();
@@ -232,6 +239,30 @@ export function PublishButton({
     instagram: video.manual_posts.filter((post) => post.platform === "instagram").length,
   };
   const tabName = (name: string, count: number) => (count ? `${name} (${count})` : name);
+  const tabs = (
+    <Tabs
+      activeKey={platform}
+      onChange={(key) => setPlatform(key as Platform)}
+      items={[
+        { key: "facebook", label: tabName("Facebook", posted.facebook), children: facebook },
+        {
+          key: "tiktok",
+          label: tabName("TikTok", posted.tiktok),
+          children: <TikTokCard video={video} fanpageId={fanpage} />,
+        },
+        {
+          key: "youtube",
+          label: tabName("YouTube Shorts", posted.youtube),
+          children: <ManualPostCard video={video} platform="youtube" />,
+        },
+        {
+          key: "instagram",
+          label: tabName("Instagram Reels", posted.instagram),
+          children: <ManualPostCard video={video} platform="instagram" />,
+        },
+      ]}
+    />
+  );
   return (
     <>
       {trigger && (
@@ -259,42 +290,33 @@ export function PublishButton({
           {label}
         </Button>
       )}
-      <FormDrawer
-        title="Đăng bài"
-        open={open}
-        onClose={() => setOpen(false)}
-        okText="Đăng"
-        cancelText="Huỷ"
-        onOk={() => publish()}
-        confirmLoading={busy}
-        okButtonProps={{ disabled: waiting }}
-        // Only Facebook posts from the drawer's own button; the other tabs carry their own.
-        footer={platform === "facebook" ? undefined : null}
-        width={560}
-      >
-        <Tabs
-          activeKey={platform}
-          onChange={(key) => setPlatform(key as Platform)}
-          items={[
-            { key: "facebook", label: tabName("Facebook", posted.facebook), children: facebook },
-            {
-              key: "tiktok",
-              label: tabName("TikTok", posted.tiktok),
-              children: <TikTokCard video={video} fanpageId={fanpage} />,
-            },
-            {
-              key: "youtube",
-              label: tabName("YouTube Shorts", posted.youtube),
-              children: <ManualPostCard video={video} platform="youtube" />,
-            },
-            {
-              key: "instagram",
-              label: tabName("Instagram Reels", posted.instagram),
-              children: <ManualPostCard video={video} platform="instagram" />,
-            },
-          ]}
-        />
-      </FormDrawer>
+      {multi ? (
+        // A pop-up, not the side drawer (owner, 2026-12-08): it appears only after "Đăng bài" is pressed.
+        <Modal title="Đăng bài" open={open} onCancel={() => setOpen(false)} footer={null} width={560} destroyOnHidden>
+          <MultiPost video={video} />
+          <Collapse
+            ghost
+            style={{ marginTop: 8 }}
+            items={[{ key: "more", forceRender: true, label: "Tùy chọn đăng khác", children: tabs }]}
+          />
+        </Modal>
+      ) : (
+        <FormDrawer
+          title="Đăng bài"
+          open={open}
+          onClose={() => setOpen(false)}
+          okText="Đăng"
+          cancelText="Huỷ"
+          onOk={() => publish()}
+          confirmLoading={busy}
+          okButtonProps={{ disabled: waiting }}
+          // Only Facebook posts from the drawer's own button; the other tabs carry their own.
+          footer={platform === "facebook" ? undefined : null}
+          width={560}
+        >
+          {tabs}
+        </FormDrawer>
+      )}
     </>
   );
 }

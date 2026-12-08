@@ -527,7 +527,7 @@ function storedPlatforms(key: string): PlatformKey[] | null {
  * TikTok and YouTube still go at once (a draft, a private upload), the time kept as YouTube's reminder.
  * `compact`: a video already tried offers only "+ Đăng thêm", for another platform.
  */
-function Platforms({
+export function Platforms({
   video,
   posting,
   onPost,
