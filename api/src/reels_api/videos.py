@@ -2005,7 +2005,9 @@ def video_payload(db: DbSession, video: Video) -> dict:
         "hand_written": video.hand_written,
         "buildpc": buildpc_state(video),
         "kind": video.kind,
-        "sansale": sansale_state(video, bool(products), _has_product_photo(video, products))
+        "sansale": sansale_state(
+            video, bool(products) or bool(sansale.buy_link_of(video)), _has_product_photo(video, products)
+        )
         if video.kind in sansale.SANSALE_KINDS
         else None,
         # Where a "Tự viết" script came from (the imported file's name, a source video's link); "" when unsaid.

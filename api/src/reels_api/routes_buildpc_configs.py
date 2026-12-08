@@ -30,8 +30,15 @@ class ConfigPatch(BaseModel):
     budget: int | None = None
 
 
+class ManualProduct(BaseModel):
+    name: str
+    price: int
+    url: str = ""  # the member's own affiliate link; the pinned comment says "Săn tại đây: <link>"
+
+
 class SlotPatch(BaseModel):
     product_id: int | None = None
+    manual: ManualProduct | None = None  # a product typed in (its price is the deal price); null clears it
     reference_price: int | None = None
     variant: str | None = None
 

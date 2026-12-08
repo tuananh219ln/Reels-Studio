@@ -58,6 +58,34 @@ function focusField(field: string) {
 }
 
 /** A labelled input. A warned one has its label in red with "· cần kiểm tra". */
+/** The product's own affiliate link, typed by the member: the pinned comment says "Săn tại đây: <link>" with it. It is
+ * saved when the field is left, and only when it is empty or a web address (the api refuses the rest). */
+function BuyLinkField({ value, onSave }: { value: string; onSave: (link: string) => void }) {
+  const [text, setText] = useState(value);
+  const bad = text.trim() !== "" && !/^https?:\/\/\S+$/.test(text.trim());
+  return (
+    <Field id="sansale-buy-link" label="Link affiliate" note="bình luận ghim: “Săn tại đây: …”" bad={bad}>
+      <Input
+        id="sansale-buy-link"
+        value={text}
+        maxLength={500}
+        status={bad ? "error" : undefined}
+        placeholder="https://s.shopee.vn/…"
+        onChange={(event) => setText(event.target.value)}
+        onBlur={() => {
+          if (!bad && text.trim() !== value) onSave(text.trim());
+        }}
+        style={TOUCH}
+      />
+      {bad && (
+        <Typography.Text type="danger" style={{ fontSize: 12 }}>
+          Link phải bắt đầu bằng http:// hoặc https://
+        </Typography.Text>
+      )}
+    </Field>
+  );
+}
+
 function Field({
   id,
   label,
@@ -457,6 +485,13 @@ export default function SansaleReview({
   const posts = (
     <Flex vertical gap={8} className="panel-card" data-testid="sansale-post">
       <Typography.Text strong>Khi đăng</Typography.Text>
+      {episode.series !== "review" && (
+        <BuyLinkField
+          key={episode.buy_link ?? ""}
+          value={episode.buy_link ?? ""}
+          onSave={(buy_link) => edit({ buy_link })}
+        />
+      )}
       <div id="sansale-affiliate" tabIndex={-1} style={{ fontSize: 13 }}>
         <Typography.Text type={warned.has("sansale-affiliate") ? "danger" : "secondary"}>
           Affiliate:{" "}
@@ -1084,6 +1119,13 @@ export default function SansaleReview({
                   style={TOUCH}
                 />
               </Field>
+              {episode.series !== "review" && (
+                <BuyLinkField
+                  key={episode.buy_link ?? ""}
+                  value={episode.buy_link ?? ""}
+                  onSave={(buy_link) => edit({ buy_link })}
+                />
+              )}
               <div id="sansale-affiliate" tabIndex={-1} style={{ fontSize: 13 }}>
                 <Typography.Text type={warned.has("sansale-affiliate") ? "danger" : "secondary"}>
                   Affiliate:{" "}

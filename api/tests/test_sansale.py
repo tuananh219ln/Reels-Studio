@@ -435,3 +435,16 @@ def test_a_review_draft_from_a_product_is_kept_and_only_its_texts_are_missing():
     assert kept["hook"][2] == "280K" and "*AU75*" in kept["brand"]
     found = sansale.problems(kept, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True)
     assert {item["id"] for item in found} == {"empty", "no_score", "review_short"}
+
+
+def test_a_typed_affiliate_link_is_kept_when_it_is_a_web_address_and_never_renders():
+    kept = sansale.check_episode({**BUILD, "buy_link": "  https://s.shopee.vn/abc  "}, "sansale-buildpc")
+    assert kept["buy_link"] == "https://s.shopee.vn/abc"
+    assert "buy_link" not in sansale.check_episode(BUILD, "sansale-buildpc")
+    assert "buy_link" not in sansale.check_episode({**BUILD, "buy_link": "  "}, "sansale-buildpc")
+    assert sansale.signature(kept, "sansale-buildpc") == sansale.signature(
+        sansale.check_episode(BUILD, "sansale-buildpc"), "sansale-buildpc"
+    )
+    for bad in ("shopee.vn/abc", "https://", "https://a b", "ftp://x.vn/a", "https://" + "a" * 500):
+        with pytest.raises(ApiError):
+            sansale.check_episode({**BUILD, "buy_link": bad}, "sansale-buildpc")

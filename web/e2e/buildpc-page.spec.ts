@@ -97,3 +97,28 @@ test("a warned part asks before Tạo tập, listing the warnings", async ({ pag
   await expect(page.getByTestId("buildpc-warnings")).toBeHidden();
   await expect(page).toHaveURL(/\/buildpc$/);
 });
+
+test("a part can take a product typed in instead of the stock's, and Tạo tập makes the episode from it", async ({
+  page,
+}) => {
+  await loginAsSeed(page);
+  await newConfig(page);
+  await page.goto("/buildpc");
+  await page.getByTestId("buildpc-entry").getByText("Tự điền").click();
+  await expect(page.getByTestId("buildpc-next-reason")).toHaveText("Chưa nhập tên sản phẩm và giá deal.");
+  await page.locator("#buildpc-manual-name").fill("Mainboard ASUS TUF B760M-PLUS");
+  await page.locator("#buildpc-manual-price").fill("2760000");
+  await page.locator("#buildpc-manual-price").blur();
+  await page.locator("#buildpc-manual-url").fill("https://s.shopee.vn/abc123");
+  await page.locator("#buildpc-manual-url").blur();
+  await expect(page.getByTestId("buildpc-next-reason")).toHaveText("Chưa nhập giá tham khảo sàn khác.");
+  await page.locator("#buildpc-next-reference").fill("3680000");
+  await page.locator("#buildpc-next-reference").blur();
+  await expect(page.getByTestId("slot-episode-1")).toBeEnabled();
+  await page.getByTestId("slot-episode-1").click();
+  await expect(page).toHaveURL(/\/videos\/\d+$/);
+  await expect(page.getByTestId("sansale-page")).toBeVisible();
+  await expect(page.locator("#sansale-price")).toHaveValue("2.760.000");
+  await expect(page.locator("#sansale-old-price")).toHaveValue("3.680.000");
+  await expect(page.locator("#sansale-buy-link")).toHaveValue("https://s.shopee.vn/abc123");
+});

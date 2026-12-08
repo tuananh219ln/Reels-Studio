@@ -205,3 +205,66 @@ def test_an_episode_1_made_before_intros_gets_the_full_one_when_it_is_turned_on(
     data = saved["sansale"]["episode"]
     assert data["intro"]["variant"] == "long" and data["intro"]["captions"]["intro3"].startswith("8 món")
     assert data["voice"]["lines"]["intro3"].startswith("Tám món") and data["voice"]["on"] is False
+
+
+def type_in(an, made, position, name, price, reference):
+    """The part takes a product typed in (its name and deal price) and a reference price."""
+    fields = {"manual": {"name": name, "price": price}, "reference_price": reference}
+    answer = an.put(f"{CONFIGS}/{made['id']}/slots/{position}", json=fields)
+    assert answer.status_code == 200, answer.text
+    return answer.json()["slots"][position - 1]
+
+
+def test_a_part_with_a_typed_in_product_makes_an_episode_without_the_stock(an, db):
+    made = config(an, db)
+    slot = type_in(an, made, 1, "Main ASUS TUF B760M-PLUS WIFI", 2_760_000, 3_680_000)
+    assert slot["product"] is None and slot["manual"] == {"name": "Main ASUS TUF B760M-PLUS WIFI", "price": 2_760_000}
+    response = episode(an, made, 1)
+    assert response.status_code == 201, response.text
+    data = response.json()["sansale"]["episode"]
+    assert (data["oldPrice"], data["dealPrice"]) == (3_680_000, 2_760_000) and data["photo"] is None
+    assert db.scalar(select(VideoAffiliateProduct.id)) is None  # no stock product, so no link on the video yet
+    assert an.get(CONFIGS).json()[0]["chosen"] == 1
+
+
+def test_a_typed_in_part_is_owned_by_the_next_episode(an, db):
+    made = config(an, db)
+    type_in(an, made, 1, "Main ASUS TUF B760M-PLUS WIFI", 2_760_000, 3_680_000)
+    assert episode(an, made, 1).status_code == 201
+    choose(an, db, made, 2, "CPU Intel i5 12400F", 2_350_000, 2_900_000)
+    data = episode(an, made, 2).json()["sansale"]["episode"]
+    assert [(o["slot"], o["price"], o["saved"]) for o in data["owned"]] == [("MAINBOARD", 2_760_000, 920_000)]
+
+
+def test_a_typed_in_product_and_a_stock_one_replace_each_other(an, db):
+    made = config(an, db)
+    row = choose(an, db, made, 1, "Main ASUS TUF", 2_700_000, 3_400_000)
+    typed = type_in(an, made, 1, "Main khác", 2_500_000, 3_400_000)
+    assert typed["product"] is None and typed["manual"]["name"] == "Main khác"
+    back = an.put(f"{CONFIGS}/{made['id']}/slots/1", json={"product_id": row.id}).json()["slots"][0]
+    assert back["product"]["id"] == row.id and back["manual"] is None
+    cleared = an.put(f"{CONFIGS}/{made['id']}/slots/1", json={"product_id": None}).json()["slots"][0]
+    assert cleared["product"] is None and cleared["manual"] is None
+
+
+def test_a_typed_in_product_needs_a_name_and_a_price_the_deal_must_be_under_the_reference(an, db):
+    made = config(an, db)
+    url = f"{CONFIGS}/{made['id']}/slots/1"
+    assert an.put(url, json={"manual": {"name": " ", "price": 2_000_000}}).status_code == 422
+    assert an.put(url, json={"manual": {"name": "Main", "price": 5}}).status_code == 422
+    type_in(an, made, 1, "Main", 3_000_000, 3_000_000)
+    refused = episode(an, made, 1)
+    assert refused.status_code == 422, refused.text
+
+
+def test_the_link_typed_with_a_part_goes_on_the_episode_and_a_bad_one_is_refused(an, db):
+    made = config(an, db)
+    url = f"{CONFIGS}/{made['id']}/slots/1"
+    body = {"name": "Main ASUS TUF B760M", "price": 2_760_000, "url": "https://s.shopee.vn/abc123"}
+    done = an.put(url, json={"manual": body, "reference_price": 3_680_000})
+    assert done.json()["slots"][0]["manual"]["url"] == "https://s.shopee.vn/abc123"
+    data = episode(an, made, 1).json()["sansale"]["episode"]
+    assert data["buy_link"] == "https://s.shopee.vn/abc123"
+    assert an.put(url, json={"manual": {**body, "url": "shopee.vn/abc"}}).status_code == 422
+    plain = an.put(url, json={"manual": {**body, "url": ""}}).json()["slots"][0]["manual"]
+    assert plain["url"] == ""

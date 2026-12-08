@@ -764,6 +764,8 @@ export type SansaleEpisode = {
   specs: string[];
   oldPrice: number;
   dealPrice: number;
+  /** The member's own affiliate link of the product: the pinned comment says "Săn tại đây: <link>" with it. */
+  buy_link?: string;
   captions: string[];
   /** A review ("Review đơn") has the template's own shape: `series`, `review.fit` and a top-level `cta`. */
   series?: "buildpc" | "review";
@@ -3427,6 +3429,8 @@ export type BuildpcSlot = {
   /** Its share of the budget, VND. */
   planned: number;
   product: { id: number; name: string; price: number; image: string | null; variants_ambiguous: boolean } | null;
+  /** A product typed in instead of one of the stock: its name and its deal price. Never with `product`. */
+  manual: { name: string; price: number; url: string } | null;
   /** Which one it is, where the product's link sells several. */
   variant: string | null;
   /** Against the other chosen parts; null without a product. */

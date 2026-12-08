@@ -279,6 +279,14 @@ def may_carry(product: AffiliateProduct, page: Fanpage | None, written: str, own
     return product.name not in own_names and f"\n{product.name}: " in f"\n{written}"
 
 
+def sansale_link(db: DbSession, post: Publication) -> str:
+    """The link typed for a Săn Sale video's own product (`episode.buy_link`), the comment's "Săn tại đây: <link>" line;
+    "" for any other video."""
+    video = db.get(Video, post.video_id) if post.video_id else None
+    episode = ((video.sansale or {}).get("episode") or {}) if video is not None else {}
+    return episode.get("buy_link") or ""
+
+
 def comment_text(db: DbSession, post: Publication) -> str:
     """The comment under the post: the video's pinned comment as it renders now (pinned.py), then "name: link" per
     usable attached Shopee product of the Page owner's (`may_carry`) that has a link for the post's Page. Raises
@@ -302,6 +310,8 @@ def comment_text(db: DbSession, post: Publication) -> str:
         link = link_for(db, product, post, account)
         if link:
             lines.append(f"{product.name}: {link}")
+    if post.article_id is None and (typed := sansale_link(db, post)):
+        lines.append(f"Săn tại đây: {typed}")
     return "\n".join(part for part in [opening, *lines] if part)[:MAX_COMMENT_LENGTH]
 
 
