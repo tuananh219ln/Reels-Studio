@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from "@ant-design/icons";
-import { App, Button, Flex, Input, Typography } from "antd";
+import { App, Button, Checkbox, Flex, Input, Typography } from "antd";
 import { useState } from "react";
 import SansalePhotoRow, { suggestedQuery } from "@/components/video/SansalePhotoRow";
 import SansalePoint from "@/components/video/SansalePoint";
@@ -166,6 +166,25 @@ export default function SansaleReviewFeatures({
             onRemove={() => editFeature(index, { photo_media: null, point: null })}
             onQuery={(photo_query) => editFeature(index, { photo_query })}
           />
+          <Flex wrap gap={8} align="center">
+            <Flex vertical gap={4} style={{ flex: "1 1 220px", minWidth: 0 }}>
+              <label htmlFor={`sansale-feature-${index + 1}-source`}>Nguồn ảnh (tự chụp, shop, hãng)</label>
+              <Input
+                id={`sansale-feature-${index + 1}-source`}
+                value={feature.source ?? ""}
+                maxLength={60}
+                onChange={(event) => editFeature(index, { source: event.target.value })}
+                style={TOUCH}
+              />
+            </Flex>
+            <Checkbox
+              checked={!!feature.star}
+              disabled={!feature.star && features.filter((item) => item.star).length >= 2}
+              onChange={(event) => editFeature(index, { star: event.target.checked })}
+            >
+              Tính năng ăn tiền (tối đa 2): cảnh dài hơn, chữ lớn hơn
+            </Checkbox>
+          </Flex>
           {photoOf(feature.photo_media) && (
             <SansalePoint
               url={photoOf(feature.photo_media)!.url}

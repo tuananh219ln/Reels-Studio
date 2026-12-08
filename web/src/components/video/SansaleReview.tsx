@@ -1073,7 +1073,7 @@ export default function SansaleReview({
                           <Input.TextArea
                             id={`sansale-voice-${line.key}`}
                             value={episode.voice?.lines?.[line.key] ?? ""}
-                            placeholder={line.caption}
+                            placeholder={line.caption || line.text}
                             autoSize={{ minRows: 1 }}
                             onPressEnter={(event) => event.preventDefault()}
                             onChange={(event) =>

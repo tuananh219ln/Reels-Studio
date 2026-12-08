@@ -48,6 +48,8 @@ REVIEW_FEATURES_MAX = 5  # a review (docs/decisions/2026-12-08-review-five-featu
 SHOP_MAX = 60  # characters of the shop's name
 REVIEW_MIN_SECONDS, REVIEW_MAX_SECONDS = 25, 50  # a review shorter or longer than this only warns
 FEATURE_LABEL_MAX = 16
+FEATURE_SOURCE_MAX = 60  # where a feature's picture or clip came from (the person who approves checks it)
+STAR_FEATURES_MAX = 2  # "tính năng ăn tiền": a longer scene with bigger words
 FEATURE_SUB_WORDS = 4
 CAPTION_WORDS = 20
 FIT_TAGS_MAX = 3
@@ -227,7 +229,7 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
     return episode
 
 
-VOICE_LINE_KEYS = (*sansale_intro.ALL_KEYS, "hook", "product", "price", "f1", "f2", "f3", "fit", "outro")
+VOICE_LINE_KEYS = (*sansale_intro.ALL_KEYS, "hook", "product", "price", "f1", "f2", "f3", "fit", "verdict", "outro")
 VOICE_LINE_MAX = 400
 
 
@@ -261,7 +263,7 @@ def _voice(raw) -> dict | None:
     lines = raw.get("lines") if isinstance(raw.get("lines"), dict) else {}
     unknown = [key for key in lines if not is_line_key(key)]
     if unknown:
-        raise invalid(f"Câu lời đọc “{unknown[0]}” không có (hook, product, price, f1, f2, f3, fit, outro)")
+        raise invalid(f"Câu lời đọc “{unknown[0]}” không có (hook, product, price, f1, f2, f3, fit, verdict, outro)")
     kept = {key: text for key in lines if (text := _text(lines.get(key), "lời đọc", VOICE_LINE_MAX, empty=True))}
     on = bool(raw.get("on"))
     return {"on": on, "lines": kept} if on or kept else None
@@ -362,6 +364,19 @@ def _point(raw) -> dict:
     return {"point": {key: round(_unit(raw.get(key), "Điểm chỉ"), 4) for key in ("x", "y")}}
 
 
+def _source_and_star(item: dict) -> dict:
+    """A feature's `source` and its `star` flag; nothing is stored for an empty source or an unticked star."""
+    found: dict = {}
+    if source := _text(item.get("source"), "nguồn ảnh", FEATURE_SOURCE_MAX, empty=True):
+        found["source"] = source
+    star = item.get("star")
+    if star is not None and not isinstance(star, bool):
+        raise invalid("Tính năng ăn tiền chỉ có bật hoặc tắt")
+    if star:
+        found["star"] = True
+    return found
+
+
 def _features(raw, draft: bool, limit: int = FEATURES_MAX) -> list[dict]:
     if raw is None:
         return []
@@ -386,10 +401,13 @@ def _features(raw, draft: bool, limit: int = FEATURES_MAX) -> list[dict]:
                     **({"id": key} if key else {}),
                     **_own_photo(item),
                     **_point(item.get("point")),
+                    **_source_and_star(item),
                 }
             )
         except ApiError as err:  # say which one, so a tool that sent three knows where to look
             raise invalid(f"Tính năng {number}: {err.message[0].lower()}{err.message[1:]}") from None
+    if sum(1 for item in found if item.get("star")) > STAR_FEATURES_MAX:
+        raise invalid(f"Tối đa {STAR_FEATURES_MAX} tính năng ăn tiền")
     return found
 
 
@@ -414,7 +432,8 @@ def _fit(raw) -> dict | None:
 def extra_frames(episode: dict) -> int:
     """How many frames the Tính năng and "Hợp với ai" scenes add to the 15 seconds (episodes.ts `extraFrames`)."""
     total = sum(
-        FEATURE_LONG_FRAMES if _words(item["caption"]) > 12 else FEATURE_FRAMES for item in episode.get("features", [])
+        FEATURE_LONG_FRAMES if item.get("star") or _words(item["caption"]) > 12 else FEATURE_FRAMES
+        for item in episode.get("features", [])
     )
     fit = episode.get("fit")
     return total + (FIT_FRAMES if fit and fit["tags"] else 0)
@@ -514,7 +533,9 @@ def _as_rendered(fields: dict) -> None:
     if not features:
         return
     position = {f"f:{item['id']}": f"f{number}" for number, item in enumerate(features, 1) if item.get("id")}
-    fields["features"] = [{k: v for k, v in item.items() if k not in ("id", "photo_query")} for item in features]
+    fields["features"] = [
+        {k: v for k, v in item.items() if k not in ("id", "photo_query", "source")} for item in features
+    ]
     if voice := fields.get("voice"):
         lines = {position.get(key, key): text for key, text in (voice.get("lines") or {}).items()}
         fields["voice"] = {**voice, "lines": lines}
@@ -655,6 +676,7 @@ def problems(
     has_photo: bool = True,
     length: float | None = None,
     intro_seconds: float | None = None,
+    product_seconds: float | None = None,
 ) -> list[dict]:
     """What is not right yet, one dict per item: `id` (a stable name), `field` (the id of the input to fix, so the page
     can focus it) and `message` (what is wrong, in words). The page shows the box only when this is not empty."""
@@ -730,6 +752,14 @@ def problems(
         add("no_score", "sansale-score", "Chưa có điểm.")
     if kind == "sansale-review":
         found += sansale_review_checks.reminders(episode)
+        found += sansale_review_checks.blockers(episode, seconds(episode) if length is None else length)
+        if (product_seconds or 0) > sansale_review_checks.PRODUCT_VOICE_MAX_SECONDS:
+            add(
+                "product_voice_long",
+                "sansale-voice-product",
+                f"Lời đọc cảnh Sản phẩm dài {product_seconds:g} giây, nên ≤ "
+                f"{sansale_review_checks.PRODUCT_VOICE_MAX_SECONDS}: chuyển thông số sang mục Tính năng.",
+            )
     if voice:
         if voice["missing"]:
             add(
@@ -753,7 +783,18 @@ def problems(
 
 
 # The problems that stop a render (the others only warn): a render never takes empty or impossible data.
-BLOCKING = ("empty", "price_order", "hook_long", "spec_long", "no_score")
+BLOCKING = (
+    "empty",
+    "price_order",
+    "hook_long",
+    "spec_long",
+    "no_score",
+    "review_no_feature",
+    "feature_no_photo",
+    "review_few_pros",
+    "review_no_con",
+    "review_over",
+)
 
 
 def blocking(episode: dict, kind: str) -> list[dict]:

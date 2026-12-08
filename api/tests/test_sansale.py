@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from reels_api import sansale
+from reels_api import sansale, sansale_review_checks
 from reels_api.errors import ApiError
 
 NOW = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
@@ -42,6 +42,13 @@ REVIEW = {k: v for k, v in BUILD.items() if k not in SERIES} | {
         "score": 8.5,
     },
     "cta": ["Link ở bình luận", "Theo dõi nhé"],
+}
+# A review a render accepts: three pros, a con and a feature with its own picture (docs/decisions/2026-12-08-review-publish-blocks.md).
+REVIEW_READY = REVIEW | {
+    "review": {**REVIEW["review"], "pros": ["Chạy mát", "Gõ êm", "Pin trâu"]},
+    "features": [
+        {"label": "WI-FI 6", "sub": "", "caption": "Có sẵn wifi.", "focus": None, "icon": "none", "photo_media": 1}
+    ],
 }
 
 
@@ -160,7 +167,9 @@ def test_a_review_score_goes_by_halves_up_to_ten():
 
 
 def test_a_review_without_a_score_is_a_draft_that_reports_and_blocks_no_score():
-    draft = sansale.check_episode({**REVIEW, "review": {**REVIEW["review"], "score": None}}, "sansale-review")
+    draft = sansale.check_episode(
+        {**REVIEW_READY, "review": {**REVIEW_READY["review"], "score": None}}, "sansale-review"
+    )
     assert draft["review"]["score"] is None
     found = sansale.problems(draft, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True)
     assert [(i["id"], i["message"]) for i in found if i["id"] == "no_score"] == [("no_score", "Chưa có điểm.")]
@@ -435,7 +444,15 @@ def test_a_review_draft_from_a_product_is_kept_and_only_its_texts_are_missing():
     assert kept["hook"][2] == "280K" and "*AU75*" in kept["brand"]
     found = sansale.problems(kept, "sansale-review", now=NOW, rendered=None, post_title="t", has_affiliate=True)
     # the drafted hook still names the model: the reminder tells the member to word it as a hook
-    assert {item["id"] for item in found} == {"empty", "no_score", "review_short", "hook_model"}
+    assert {item["id"] for item in found} == {
+        "empty",
+        "no_score",
+        "review_short",
+        "hook_model",
+        "review_no_feature",
+        "review_few_pros",
+        "review_no_con",
+    }
 
 
 def test_a_typed_affiliate_link_is_kept_when_it_is_a_web_address_and_never_renders():
@@ -504,3 +521,68 @@ def test_a_review_takes_five_features_and_a_build_pc_only_three():
         sansale.check_episode({**REVIEW, "features": [FEATURE] * 6}, "sansale-review")
     with pytest.raises(ApiError, match="Tối đa 3 tính năng"):
         sansale.check_episode({**BUILD, "features": [FEATURE] * 4}, "sansale-buildpc")
+
+
+def test_a_feature_keeps_its_source_and_star_and_at_most_two_are_stars():
+    item = {**FEATURE, "photo_media": 3, "source": "  Tự chụp ", "star": True}
+    kept = sansale.check_episode({**REVIEW, "features": [item, FEATURE]}, "sansale-review")
+    assert kept["features"][0]["source"] == "Tự chụp" and kept["features"][0]["star"] is True
+    assert "source" not in kept["features"][1] and "star" not in kept["features"][1]
+    with pytest.raises(ApiError, match="Tối đa 2 tính năng ăn tiền"):
+        sansale.check_episode({**REVIEW, "features": [{**FEATURE, "star": True}] * 3}, "sansale-review")
+    with pytest.raises(ApiError, match="chỉ có bật hoặc tắt"):
+        sansale.check_episode({**REVIEW, "features": [{**FEATURE, "star": "yes"}]}, "sansale-review")
+
+
+def test_a_star_feature_lasts_as_long_as_a_long_caption_and_its_source_is_not_rendered():
+    plain = sansale.check_episode({**REVIEW, "features": [FEATURE]}, "sansale-review")
+    star = sansale.check_episode({**REVIEW, "features": [{**FEATURE, "star": True}]}, "sansale-review")
+    assert sansale.extra_frames(star) == sansale.FEATURE_LONG_FRAMES > sansale.extra_frames(plain)
+    sourced = sansale.check_episode({**REVIEW, "features": [{**FEATURE, "source": "Hãng"}]}, "sansale-review")
+    assert sansale.signature(sourced, "sansale-review") == sansale.signature(plain, "sansale-review")
+
+
+def test_review_feature_with_a_picture_but_no_source_is_reminded():
+    found = _review_reminders(features=[{**FEATURE, "photo_media": 3}])
+    assert found["feature_no_source"]["field"] == "sansale-feature-1-source"
+    assert "feature_no_source" not in _review_reminders(features=[{**FEATURE, "photo_media": 3, "source": "Hãng"}])
+
+
+def test_review_product_voice_over_six_seconds_is_reminded():
+    episode = sansale.check_episode(REVIEW, "sansale-review")
+
+    def ids(seconds):
+        found = sansale.problems(
+            episode,
+            "sansale-review",
+            now=NOW,
+            rendered=None,
+            post_title="t",
+            has_affiliate=True,
+            product_seconds=seconds,
+        )
+        return {item["id"] for item in found}
+
+    assert "product_voice_long" in ids(6.5)
+    assert "product_voice_long" not in ids(6.0) | ids(None)
+
+
+def _blocked(**changes):
+    episode = sansale.check_episode({**REVIEW_READY, **changes}, "sansale-review", draft=True)
+    return [item["id"] for item in sansale.blocking(episode, "sansale-review")]
+
+
+def test_a_ready_review_is_not_blocked_and_each_gap_blocks_the_render():
+    assert _blocked() == []
+    assert _blocked(features=[]) == ["review_no_feature"]
+    assert _blocked(features=[{**REVIEW_READY["features"][0], "photo_media": None}]) == ["feature_no_photo"]
+    assert _blocked(review={**REVIEW["review"], "pros": ["Chạy mát", "Gõ êm"]}) == ["review_few_pros"]
+    assert "review_no_con" in _blocked(review={**REVIEW_READY["review"], "cons": [""]})  # an empty box blocks too
+
+
+def test_a_review_of_a_minute_or_more_is_blocked_and_a_build_pc_never_is():
+    long = [{**REVIEW_READY["features"][0], "star": True}] * 2 + [REVIEW_READY["features"][0]] * 3
+    assert _blocked(features=long) == []  # five features: 15 + 2 x 4.0 + 3 x 3.2 s, well under a minute
+    assert "review_over" in [i["id"] for i in sansale_review_checks.blockers(REVIEW_READY, 60)]
+    assert "review_over" not in [i["id"] for i in sansale_review_checks.blockers(REVIEW_READY, 59.9)]
+    assert sansale.blocking(sansale.check_episode(BUILD, "sansale-buildpc"), "sansale-buildpc") == []

@@ -10,7 +10,7 @@ import {Rays, Sparks} from './Fx';
 import {Caret} from './Glyphs';
 
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
-const vnd = (n: number) => n.toLocaleString('vi-VN').replace(/,/g, '.') + 'đ';
+const vnd = (n: number) => n.toLocaleString('vi-VN').replace(/,/g, '.') + '₫';
 const big: React.CSSProperties = {fontFamily: HF, fontWeight: 900, color: '#fff', textAlign: 'center', lineHeight: 1};
 type P = {ep: Ep; t: Theme; fx: {rays?: boolean; sparks?: boolean}};
 

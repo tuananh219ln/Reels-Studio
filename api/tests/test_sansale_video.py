@@ -8,7 +8,7 @@ from conftest import first_topic, login, make_user
 from PIL import Image
 from sqlalchemy import func, select
 from test_affiliate_accounts import product
-from test_sansale import BUILD, REVIEW
+from test_sansale import BUILD, REVIEW, REVIEW_READY
 
 from reels_api import sansale
 from reels_api.models import Job, Scene, User, Video, VideoAffiliateProduct
@@ -73,9 +73,18 @@ def test_a_video_of_scenes_is_still_chia_canh(an, db):
     assert body["kind"] == "chia-canh" and body["sansale"] is None
 
 
-@pytest.mark.parametrize(("kind", "episode"), [("sansale-buildpc", BUILD), ("sansale-review", REVIEW)])
+@pytest.mark.parametrize(("kind", "episode"), [("sansale-buildpc", BUILD), ("sansale-review", REVIEW_READY)])
 def test_both_kinds_queue_the_sansale_render_job(an, db, kind, episode):
+    if kind == "sansale-review":  # a render needs the feature's picture, which can only be added once the video exists
+        episode = {**episode, "features": [{**episode["features"][0], "photo_media": None}]}
     video_id = make(an, db, kind=kind, episode=episode).json()["id"]
+    if kind == "sansale-review":
+        out = io.BytesIO()
+        Image.new("RGB", (900, 900), (20, 30, 40)).save(out, "PNG")
+        added = an.post(f"/api/sansale/{video_id}/photos", files={"file": ("a.png", out.getvalue(), "image/png")})
+        assert added.status_code == 201, added.text
+        feature = {**episode["features"][0], "photo_media": added.json()["media_id"]}
+        assert an.patch(f"/api/sansale/{video_id}", json={"episode": {"features": [feature]}}).status_code == 200
     response = an.post(f"/api/videos/{video_id}/render")
     assert response.status_code == 200, response.text
     job = db.scalar(select(Job).where(Job.video_id == video_id))

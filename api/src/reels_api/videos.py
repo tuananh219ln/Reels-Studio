@@ -1961,6 +1961,7 @@ def sansale_state(video: Video, has_affiliate: bool, has_photo: bool = True) -> 
                 / sansale_voice.FPS,
                 1,
             ),
+            product_seconds=(sansale_voice.spoken_seconds(video, episode) or {}).get("product"),
             sound=sound,
             voice={
                 "missing": len(sansale_voice.lines_to_make(video, episode)) if reading else 0,

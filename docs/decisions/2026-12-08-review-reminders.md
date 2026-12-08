@@ -17,3 +17,5 @@ hoặc số đầy đủ thì không).
   frame của render và MCP; mỗi cái một PR riêng.
 - Số "1.400.0000": code format ở api và Remotion đều ra đúng "1.400.000đ"; nghi do glyph "đ" của Bungee trong video render,
   cần xem một MP4 mới xác nhận.
+
+**Thêm sau:** nhắc `product_voice_long`: lời đọc cảnh Sản phẩm của Review dài hơn 6 giây (giây giọng thật đã tạo; chưa có giọng thì không nhắc). Chỉ nhắc, không chặn.
