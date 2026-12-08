@@ -495,3 +495,12 @@ def test_review_caption_price_must_match_the_price_box(caption, reminded):
     captions = [caption, *REVIEW["captions"][1:]]
     found = _review_reminders(oldPrice=1_399_000, dealPrice=1_310_000, captions=captions)
     assert ("price_caption" in found) is reminded
+
+
+def test_a_review_takes_five_features_and_a_build_pc_only_three():
+    kept = sansale.check_episode({**REVIEW, "features": [FEATURE] * 5}, "sansale-review")
+    assert len(kept["features"]) == 5
+    with pytest.raises(ApiError, match="Tối đa 5 tính năng"):
+        sansale.check_episode({**REVIEW, "features": [FEATURE] * 6}, "sansale-review")
+    with pytest.raises(ApiError, match="Tối đa 3 tính năng"):
+        sansale.check_episode({**BUILD, "features": [FEATURE] * 4}, "sansale-buildpc")

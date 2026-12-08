@@ -15,7 +15,7 @@ import {
   type VideoDetail,
 } from "@/lib/api";
 
-const MAX_FEATURES = 3;
+const MAX_FEATURES = 5;
 const TOUCH = { minHeight: 44 } as const;
 const newFeatureId = () => `f_${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`;
 
