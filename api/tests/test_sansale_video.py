@@ -8,7 +8,7 @@ from conftest import first_topic, login, make_user
 from PIL import Image
 from sqlalchemy import func, select
 from test_affiliate_accounts import product
-from test_sansale import BUILD, REVIEW
+from test_sansale import BUILD, REVIEW, REVIEW_READY
 
 from reels_api import sansale
 from reels_api.models import Job, Scene, User, Video, VideoAffiliateProduct
@@ -73,7 +73,7 @@ def test_a_video_of_scenes_is_still_chia_canh(an, db):
     assert body["kind"] == "chia-canh" and body["sansale"] is None
 
 
-@pytest.mark.parametrize(("kind", "episode"), [("sansale-buildpc", BUILD), ("sansale-review", REVIEW)])
+@pytest.mark.parametrize(("kind", "episode"), [("sansale-buildpc", BUILD), ("sansale-review", REVIEW_READY)])
 def test_both_kinds_queue_the_sansale_render_job(an, db, kind, episode):
     video_id = make(an, db, kind=kind, episode=episode).json()["id"]
     response = an.post(f"/api/videos/{video_id}/render")

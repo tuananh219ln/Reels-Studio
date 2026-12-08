@@ -54,6 +54,8 @@ def issues(video: Video, episode: dict, problems: list[dict]) -> list[dict]:
         if problem["id"] == "voice_missing":
             continue  # said per scene below
         scene = _SCENE_OF.get(problem["id"], "product" if problem["id"].startswith("compat_") else GENERAL)
+        if problem["id"] == "feature_no_photo":
+            scene = sansale_voice.feature_key(episode, int(problem["field"].split("-")[2]) - 1)
         found.append({**problem, "scene": scene})
 
     def add(id_: str, scene: str, field: str, message: str) -> None:

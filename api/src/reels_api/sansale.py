@@ -752,6 +752,7 @@ def problems(
         add("no_score", "sansale-score", "Chưa có điểm.")
     if kind == "sansale-review":
         found += sansale_review_checks.reminders(episode)
+        found += sansale_review_checks.blockers(episode, seconds(episode) if length is None else length)
         if (product_seconds or 0) > sansale_review_checks.PRODUCT_VOICE_MAX_SECONDS:
             add(
                 "product_voice_long",
@@ -782,7 +783,18 @@ def problems(
 
 
 # The problems that stop a render (the others only warn): a render never takes empty or impossible data.
-BLOCKING = ("empty", "price_order", "hook_long", "spec_long", "no_score")
+BLOCKING = (
+    "empty",
+    "price_order",
+    "hook_long",
+    "spec_long",
+    "no_score",
+    "review_no_feature",
+    "feature_no_photo",
+    "review_few_pros",
+    "review_no_con",
+    "review_over",
+)
 
 
 def blocking(episode: dict, kind: str) -> list[dict]:
