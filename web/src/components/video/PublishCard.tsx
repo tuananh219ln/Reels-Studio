@@ -9,6 +9,7 @@ import {
   Collapse,
   Flex,
   Input,
+  Modal,
   Radio,
   Select,
   Tabs,
@@ -289,30 +290,33 @@ export function PublishButton({
           {label}
         </Button>
       )}
-      <FormDrawer
-        title="Đăng bài"
-        open={open}
-        onClose={() => setOpen(false)}
-        okText="Đăng"
-        cancelText="Huỷ"
-        onOk={() => publish()}
-        confirmLoading={busy}
-        okButtonProps={{ disabled: waiting }}
-        // Only Facebook posts from the drawer's own button; the other tabs carry their own.
-        footer={multi || platform !== "facebook" ? null : undefined}
-        width={560}
-      >
-        {multi && <MultiPost video={video} />}
-        {multi ? (
+      {multi ? (
+        // A pop-up, not the side drawer (owner, 2026-12-08): it appears only after "Đăng bài" is pressed.
+        <Modal title="Đăng bài" open={open} onCancel={() => setOpen(false)} footer={null} width={560} destroyOnHidden>
+          <MultiPost video={video} />
           <Collapse
             ghost
             style={{ marginTop: 8 }}
             items={[{ key: "more", forceRender: true, label: "Tùy chọn đăng khác", children: tabs }]}
           />
-        ) : (
-          tabs
-        )}
-      </FormDrawer>
+        </Modal>
+      ) : (
+        <FormDrawer
+          title="Đăng bài"
+          open={open}
+          onClose={() => setOpen(false)}
+          okText="Đăng"
+          cancelText="Huỷ"
+          onOk={() => publish()}
+          confirmLoading={busy}
+          okButtonProps={{ disabled: waiting }}
+          // Only Facebook posts from the drawer's own button; the other tabs carry their own.
+          footer={platform === "facebook" ? undefined : null}
+          width={560}
+        >
+          {tabs}
+        </FormDrawer>
+      )}
     </>
   );
 }

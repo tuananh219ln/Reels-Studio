@@ -4,7 +4,7 @@ Asked by the owner on issue #522 (screenshot of the video page's status card: "k
 
 ## Decision
 
-- **The drawer opened from a video list's "⋮" and from the Săn Sale page** (`PublishButton`, now with `multi`) shows the platform
+- **The drawer opened from a video list's "⋮" and from the Săn Sale page** (`PublishButton`, now with `multi`) is a pop-up (Modal, not a drawer; owner) that shows the platform
   rows of the video page's status card (`Platforms`, "Đăng lên N nền tảng", Đăng ngay / Hẹn giờ) instead of four tabs, one
   platform per visit. The old tabs (Page queue, TikTok posted directly, a post recorded by hand) sit under "Tùy chọn đăng khác".
 - **Nothing else changes:** the video page keeps its status card and its own drawer; no api, data or worker change.
