@@ -307,7 +307,6 @@ export function PublishButton({
           <Collapse
             ghost
             style={{ marginTop: 8 }}
-            defaultActiveKey={request ? ["more"] : []}
             items={[{ key: "more", forceRender: true, label: "Tùy chọn đăng khác", children: tabs }]}
           />
         ) : (
