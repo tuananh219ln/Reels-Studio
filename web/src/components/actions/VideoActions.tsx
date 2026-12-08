@@ -203,7 +203,7 @@ export default function VideoActions({
               <Typography.Text strong>{name}</Typography.Text>
               {detail.mp4 && (
                 <>
-                  <PublishButton video={detail} />
+                  <PublishButton video={detail} multi />
                   {detail.post_stage === "ready" && detail.plan_idea?.suggested_post_at && (
                     <ApproveVideoButton
                       videoId={video.id}
