@@ -9,10 +9,11 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session as DbSession
 
-from . import product_images, sansale, sansale_photos
+from . import product_images, sansale, sansale_intro, sansale_photos
 from .errors import ApiError
 from .models import AffiliateProduct, Session, Video
 from .routes_sansale import SansalePatch, patch_episode
+from .sansale_voice_tool import ensure_first_episode
 from .storage import DirectoryStorage
 
 
@@ -71,6 +72,16 @@ class Fit(BaseModel):
     caption: str | None = Field(None, max_length=160, description="Phụ đề của cảnh, tối đa 20 từ, có thể để trống")
 
 
+class Intro(BaseModel):
+    on: bool | None = Field(None, description="Bật/tắt intro")
+    variant: Literal["long", "short"] | None = Field(
+        None, description="long: khoảng 10 giây, 3 nhịp; short: 3–5 giây, 1 nhịp"
+    )
+    header: str | None = Field(
+        None, max_length=sansale_intro.HEADER_MAX, description="Dòng chữ nhỏ trên cùng, tối đa 28 ký tự"
+    )
+
+
 def save(
     db: DbSession,
     me: Session,
@@ -81,13 +92,15 @@ def save(
     storage: DirectoryStorage,
     episode_photo_url: str | None = None,
     points: dict[Scene, Point | None] | None = None,
+    intro: Intro | None = None,
 ) -> dict:
     """Writes what was given (a list of features replaces the whole list; `fit` changes only the fields sent; `[]` and an
     empty `tags` take the scenes away) and answers with what is stored and what is still wrong. `points` changes only the
     scenes it names (None takes a point away), after the features and pictures of the same call."""
-    if features is None and fit is None and feature_style is None and episode_photo_url is None and not points:
+    nothing = features is None and fit is None and feature_style is None and intro is None
+    if nothing and episode_photo_url is None and not points:
         raise ApiError(
-            422, "invalid", "Truyền ít nhất một trong features, fit, feature_style, episode_photo_url, points"
+            422, "invalid", "Truyền ít nhất một trong features, fit, feature_style, episode_photo_url, points, intro"
         )
     video = db.get(Video, video_id)
     if video is None:
@@ -100,6 +113,8 @@ def save(
             "review_fit",
             "Video Review không có cảnh “Hợp với ai” riêng: ô “Hợp với” nằm trong Đánh giá nhanh, sửa trên trang video",
         )
+    if intro is not None:
+        ensure_first_episode(video)
     episode: dict = {}
 
     def photo(url: str) -> int:
@@ -129,6 +144,8 @@ def save(
         episode["fit"] = fit.model_dump(exclude_none=True)
     if feature_style is not None:
         episode["variants"] = {"features": feature_style}
+    if intro is not None:
+        episode["intro"] = intro.model_dump(exclude_none=True)
     saved = None
     if episode:
         saved = patch_episode(video_id, SansalePatch(episode=episode), me, db)["sansale"]
@@ -142,6 +159,7 @@ def save(
         "point": stored.get("point"),
         "photos": saved["photos"],
         "fit": stored.get("fit"),
+        "intro": stored.get("intro"),
         "feature_style": stored["variants"].get("features", "zoom"),
         "extra_seconds": round(sansale.extra_frames(stored) / 30, 1),
         "outdated": saved["outdated"],

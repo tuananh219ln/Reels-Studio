@@ -13,6 +13,7 @@ import re
 import secrets
 from datetime import UTC, datetime, timedelta
 
+from . import sansale_intro
 from .errors import ApiError
 
 KINDS = ("chia-canh", "sansale-buildpc", "sansale-review")
@@ -152,6 +153,8 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
         episode |= _point(raw.get("point"))  # on the main picture, in the product scene
         if (fit := _fit(raw.get("fit"))) is not None and fit["tags"]:
             episode["fit"] = fit
+        if (intro := _intro(raw.get("intro"))) is not None:
+            episode["intro"] = intro
     else:
         # A review has no part of a series: what the template reads for one is fixed here, so every stored episode has the
         # template's own shape (`series`, `review.fit`, a top-level `cta`) and the samples are checked as they are.
@@ -202,7 +205,7 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
     return episode
 
 
-VOICE_LINE_KEYS = ("hook", "product", "price", "f1", "f2", "f3", "fit", "outro")
+VOICE_LINE_KEYS = (*sansale_intro.ALL_KEYS, "hook", "product", "price", "f1", "f2", "f3", "fit", "outro")
 VOICE_LINE_MAX = 400
 
 
@@ -240,6 +243,28 @@ def _voice(raw) -> dict | None:
     kept = {key: text for key in lines if (text := _text(lines.get(key), "lời đọc", VOICE_LINE_MAX, empty=True))}
     on = bool(raw.get("on"))
     return {"on": on, "lines": kept} if on or kept else None
+
+
+def _intro(raw) -> dict | None:
+    """The intro of episode 1 (docs/decisions/2026-12-08-sansale-intro.md): on or off, long or short, the small line at the
+    top and each line's caption. An empty header or caption is a choice (nothing is drawn there); one that was never set
+    takes its default. Nothing is stored for a video that has none, so it renders as before."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise invalid("Intro phải có bật/tắt, kiểu và các câu")
+    typed = raw.get("captions") if isinstance(raw.get("captions"), dict) else {}
+    return {
+        "on": bool(raw.get("on")),
+        "variant": _choice(raw.get("variant", "long"), sansale_intro.VARIANTS, "kiểu intro"),
+        "header": _text(
+            raw.get("header", sansale_intro.HEADER), "dòng đầu của intro", sansale_intro.HEADER_MAX, empty=True
+        ),
+        "captions": {
+            key: _text(typed.get(key, default), "phụ đề của intro", 160, empty=True)
+            for key, default in sansale_intro.CAPTIONS.items()
+        },
+    }
 
 
 def _owned(raw, draft: bool = False) -> list[dict]:
@@ -378,7 +403,7 @@ BASE_FRAMES = 450  # the 15 seconds of hook, product, price and progress (the te
 
 def seconds(episode: dict) -> float:
     """How long the video will be, the scenes after the price counted (the MP4 itself runs a tenth of a second longer)."""
-    return round((BASE_FRAMES + extra_frames(episode)) / 30, 1)
+    return round((sansale_intro.frames(episode) + BASE_FRAMES + extra_frames(episode)) / 30, 1)
 
 
 def _moment(value) -> str:
@@ -422,6 +447,7 @@ RENDER_FIELDS += (
     "fit",
     "review",
     "voice",
+    "intro",
 )
 
 
@@ -433,12 +459,27 @@ def signature(episode: dict, kind: str, sound: dict | None = None) -> str:
     fields = {key: episode[key] for key in RENDER_FIELDS if key in episode}
     if not (episode.get("voice") or {}).get("on"):
         fields.pop("voice", None)
+    _intro_as_rendered(episode, fields)
     _as_rendered(fields)
     parts: list = [kind, fields]
     if sound:
         parts.append(sound)
     plain = json.dumps(parts, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(plain.encode()).hexdigest()
+
+
+def _intro_as_rendered(episode: dict, fields: dict) -> None:
+    """Only the intro that is shown is in the fingerprint: its own length's captions and lines. One that is off, or left
+    on a later episode, leaves nothing, so such a video has the fingerprint of one that never had an intro."""
+    shown = sansale_intro.keys(episode)
+    if not shown:
+        fields.pop("intro", None)
+    else:
+        intro = fields["intro"]
+        fields["intro"] = {**intro, "captions": {key: intro["captions"][key] for key in shown}}
+    if voice := fields.get("voice"):
+        hidden = set(sansale_intro.ALL_KEYS) - set(shown)
+        fields["voice"] = {**voice, "lines": {k: v for k, v in (voice.get("lines") or {}).items() if k not in hidden}}
 
 
 def _as_rendered(fields: dict) -> None:
@@ -591,6 +632,7 @@ def problems(
     voice: dict | None = None,
     has_photo: bool = True,
     length: float | None = None,
+    intro_seconds: float | None = None,
 ) -> list[dict]:
     """What is not right yet, one dict per item: `id` (a stable name), `field` (the id of the input to fix, so the page
     can focus it) and `message` (what is wrong, in words). The page shows the box only when this is not empty."""
@@ -626,7 +668,7 @@ def problems(
     # A review's part fields (slot, next, poll) are empty on purpose.
     # The sub line, the caption and the icon of a feature, and the note and caption of "Hợp với ai", may be empty.
     skipped = ("slot", "next", "poll") if kind == "sansale-review" else ()
-    checked = {k: v for k, v in episode.items() if k not in skipped + ("features", "fit")}
+    checked = {k: v for k, v in episode.items() if k not in skipped + ("features", "fit", "intro")}
     checked["features"] = [item["label"] for item in episode.get("features", [])]
     if not _filled(checked):
         add("empty", "sansale-brand", "Còn ô trống trong dữ liệu tập, hãy điền đủ trước khi render.")
@@ -649,6 +691,13 @@ def problems(
             "extras_long",
             "sansale-features",
             "Các cảnh tính năng và “hợp với” dài quá 14 giây, nên bớt một cảnh hoặc rút phụ đề.",
+        )
+    shown = sansale_intro.keys(episode)
+    if shown == sansale_intro.KEYS["short"] and (intro_seconds or 0) > sansale_intro.SHORT_MAX_SECONDS:
+        add(
+            "intro_long",
+            f"sansale-voice-{shown[0]}",
+            f"Intro ngắn dài {intro_seconds:g} giây, nên tối đa {sansale_intro.SHORT_MAX_SECONDS} giây: rút lời đọc.",
         )
     if kind == "sansale-review" and episode["review"].get("score") is None:
         add("no_score", "sansale-score", "Chưa có điểm.")
@@ -693,6 +742,10 @@ def merged(old: dict, patch: dict) -> dict:
             new[key] = {**old[key], **value}
         else:
             new[key] = value
+    # The intro's captions change one at a time.
+    if isinstance(patch.get("intro"), dict) and isinstance(patch["intro"].get("captions"), dict):
+        captions = (old.get("intro") or {}).get("captions") or {}
+        new["intro"]["captions"] = {**captions, **patch["intro"]["captions"]}
     # The lines of the voice change one at a time too (an empty one goes back to the caption).
     if isinstance(patch.get("voice"), dict) and isinstance(patch["voice"].get("lines"), dict):
         new["voice"]["lines"] = {**((old.get("voice") or {}).get("lines") or {}), **patch["voice"]["lines"]}

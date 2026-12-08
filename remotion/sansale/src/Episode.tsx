@@ -6,7 +6,8 @@ import {
 import {FONT, HF, hk, headVars} from './font';
 import {THEMES, Theme, rgba} from './themes';
 import type {Episode as Ep} from './episodes';
-import {extraScenes, layout} from './episodes';
+import {extraScenes, introBeats, introFrames, layout} from './episodes';
+import {Intro, introSounds} from './Intro';
 import {FeatureScene, FitScene, OwnFeatureScene, OWN_LABEL_AT} from './Features';
 import {Art, bare} from './Art';
 import {PointerLine, onPicture} from './Pointer';
@@ -518,7 +519,11 @@ const BEAT_FRAMES = 480; // beat.wav dài 16 giây, ghép liền được: các 
 export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
   const theme = THEMES[ep.theme] ?? THEMES.doNeon;
   const f = useCurrentFrame();
-  const zoom = 1 + 0.03 * Math.sin(f / 40) + 0.02 * Math.exp(-((f % 15) / 4));
+  // Intro (tập 1) chiếm O frame đầu. Mọi mốc từ Hook trở đi tính từ cuối intro; không có intro thì O = 0.
+  const beats = introBeats(ep);
+  const O = introFrames(ep);
+  const g = f - O;
+  const zoom = 1 + 0.03 * Math.sin(g / 40) + 0.02 * Math.exp(-((Math.max(0, g) % 15) / 4));
   const V = ep.variants;
   // Mốc từng cảnh: cố định 0–77–180–300 khi không có giọng; có giọng thì mỗi cảnh dài theo audio của nó (`ep.timing`), mọi mốc sau dời theo.
   // Cảnh chèn sau cảnh giá (docs/decisions/2026-12-06-sansale-features.md) nằm giữa cảnh giá và cảnh tiến độ.
@@ -527,15 +532,17 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
   const E = L.outroFrom - L.priceEnd;
   const edges = extras.map((x) => x.from);
   const IMP = [5, 22, 38, L.priceFrom + 76, L.priceFrom + 92, L.outroFrom + 55, L.outroFrom + 122];
-  const s = shake(f, IMP);
+  const s = shake(g, IMP);
   const GLT = [L.productFrom - 5, L.priceFrom - 3, L.priceEnd - 3, ...edges.slice(1).map((x) => x - 3), ...(E ? [L.outroFrom - 3] : []), L.outroFrom + 118];
   const clips = ep.voiceClips ?? [];
   const clipOf = (key: string) => clips.find((c) => c.key === key);
-  const win = (key: string, from: number, to: number, text: string): Win => {
+  const timed = (key: string, from: number, to: number, text: string): Win => {
     const c = clipOf(key);
     return {from: c ? Math.min(from, c.from - 1) : from, to, text, at: c?.from, times: c?.times};
   };
+  const win = (key: string, from: number, to: number, text: string) => timed(key, O + from, O + to, text);
   const wins: Win[] = [
+    ...beats.map((b) => timed(b.key, b.from + 2, b.from + b.frames - 3, ep.intro!.captions[b.key])),
     win('hook', 2, L.hook - 3, ep.captions[0]),
     win('product', L.productFrom + 3, L.priceFrom - 4, ep.captions[1]),
     win('price', L.priceFrom + 4, L.priceEnd - 4, ep.captions[2]),
@@ -546,48 +553,54 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
   const cols = [theme.primary, theme.secondary, theme.highlight, theme.bg];
   // 0 → 1 quanh các câu đọc: 1 khi đang đọc.
   const presence = (fr: number) => clips.reduce((m, c) => Math.max(m, Math.min(interpolate(fr, [c.from - 6, c.from], [0, 1], clamp), interpolate(fr, [c.from + c.frames, c.from + c.frames + 12], [1, 0], clamp))), 0);
+  // `at` tính từ Hook.
   const sfx = (file: string, at: number, vol = 1) => (
-    <Sequence from={at} key={`${file}${at}`}>
-      <Audio src={staticFile(file)} volume={clips.length ? (fr) => vol * (1 - presence(at + fr) * (1 - SFX_DUCK)) : vol} />
+    <Sequence from={O + at} key={`${file}${at}`}>
+      <Audio src={staticFile(file)} volume={clips.length ? (fr) => vol * (1 - presence(O + at + fr) * (1 - SFX_DUCK)) : vol} />
     </Sequence>
   );
   const m = ep.music;
   const musicVol = (at: number) => (fr: number) => {
     const base = m ? m.volume : BEAT_VOLUME;
     const level = base + presence(at + fr) * ((m?.duck ?? base) - base);
-    return m ? level * interpolate(at + fr, [L.total - FADE_OUT, L.total], [1, 0], clamp) : level;
+    return m ? level * interpolate(at + fr, [O + L.total - FADE_OUT, O + L.total], [1, 0], clamp) : level;
   };
+  // Bài cài sẵn vào Hook đúng pha như khi không có intro (nhịp khớp cú đập, đỉnh tiếng không chồng lên nhau): vòng đầu bắt đầu trước 0.
+  const lead = O % BEAT_FRAMES ? (O % BEAT_FRAMES) - BEAT_FRAMES : 0;
+  const cuts = O ? [-5, ...GLT] : GLT; // thêm một chuyển cảnh từ intro sang Hook
   return (
     <T.Provider value={theme}><FX.Provider value={fx}>
       <AbsoluteFill style={headVars(theme.font)}>
         <Background />
-        <AbsoluteFill style={{transform: `translate(${s.x}px, ${s.y}px) scale(${zoom})`, filter: fx.chroma ? chroma(f, IMP) : 'none'}}>
-          <Sequence from={0} durationInFrames={L.hook}>{V.hook === 'slam' ? <HookSlam ep={ep} /> : V.hook === 'slide' ? <HookSlide ep={ep} /> : V.hook === 'scramble' ? <HookScramble ep={ep} t={theme} fx={fx} /> : <HookDepth ep={ep} t={theme} fx={fx} />}</Sequence>
-          <Sequence from={L.productFrom} durationInFrames={L.product}>{V.product === 'tilt' ? <ProductTilt ep={ep} /> : V.product === 'specs' ? <ProductSpecs ep={ep} /> : V.product === 'orbit' ? <ProductOrbit ep={ep} t={theme} fx={fx} /> : <ProductBlueprint ep={ep} t={theme} fx={fx} />}</Sequence>
-          <Sequence from={L.priceFrom} durationInFrames={L.price}>{V.price === 'slot' ? <PriceSlot ep={ep} /> : V.price === 'bars' ? <PriceBars ep={ep} /> : <PriceTag ep={ep} t={theme} fx={fx} after={<SavingsAndStamp ep={ep} top={1070} xpStart={985} xpRise={1.2} />} />}</Sequence>
+        <AbsoluteFill style={{transform: `translate(${s.x}px, ${s.y}px) scale(${zoom})`, filter: fx.chroma ? chroma(g, IMP) : 'none'}}>
+          <Sequence from={O} durationInFrames={L.hook}>{V.hook === 'slam' ? <HookSlam ep={ep} /> : V.hook === 'slide' ? <HookSlide ep={ep} /> : V.hook === 'scramble' ? <HookScramble ep={ep} t={theme} fx={fx} /> : <HookDepth ep={ep} t={theme} fx={fx} />}</Sequence>
+          <Sequence from={O + L.productFrom} durationInFrames={L.product}>{V.product === 'tilt' ? <ProductTilt ep={ep} /> : V.product === 'specs' ? <ProductSpecs ep={ep} /> : V.product === 'orbit' ? <ProductOrbit ep={ep} t={theme} fx={fx} /> : <ProductBlueprint ep={ep} t={theme} fx={fx} />}</Sequence>
+          <Sequence from={O + L.priceFrom} durationInFrames={L.price}>{V.price === 'slot' ? <PriceSlot ep={ep} /> : V.price === 'bars' ? <PriceBars ep={ep} /> : <PriceTag ep={ep} t={theme} fx={fx} after={<SavingsAndStamp ep={ep} top={1070} xpStart={985} xpRise={1.2} />} />}</Sequence>
           {extras.map((x) => (
-            <Sequence key={x.from} from={x.from} durationInFrames={x.frames}>
+            <Sequence key={x.from} from={O + x.from} durationInFrames={x.frames}>
               {x.kind === 'feature' ? (ep.feature_mode === 'own_photo'
                   ? <OwnFeatureScene feat={ep.features![x.index]} t={theme} frames={x.frames} index={x.index} />
                   : <FeatureScene ep={ep} feat={ep.features![x.index]} t={theme} frames={x.frames} index={x.index} />) : <FitScene ep={ep} t={theme} frames={x.frames} />}
             </Sequence>
           ))}
-          <Sequence from={L.outroFrom} durationInFrames={L.outro}>{ep.series === 'review' ? <ReviewVerdict ep={ep} t={theme} fx={fx} /> : <Progress ep={ep} />}</Sequence>
+          <Sequence from={O + L.outroFrom} durationInFrames={L.outro}>{ep.series === 'review' ? <ReviewVerdict ep={ep} t={theme} fx={fx} /> : <Progress ep={ep} />}</Sequence>
         </AbsoluteFill>
+        {O > 0 && <Sequence from={0} durationInFrames={O}><Intro ep={ep} t={theme} beats={beats} /></Sequence>}
         <Captions wins={wins} />
-        {fx.flare && [38, L.productFrom + 83, L.priceFrom + 76, L.outroFrom + 55].map((a, i) => <Flare key={a} at={a} y={[960, 330, 790, 505][i]} color={i % 2 ? theme.secondary : theme.primary} />)}
-        {fx.transition === 'glitch' && <Glitch at={GLT} />}
-        {fx.transition === 'stripes' && GLT.map((g) => <StripeWipe key={g} at={g + 1} colors={cols} />)}
-        {fx.transition === 'blinds' && GLT.map((g) => <BlindsWipe key={g} at={g + 1} colors={[theme.primary, theme.secondary]} />)}
-        {fx.transition === 'iris' && GLT.map((g) => <IrisWipe key={g} at={g + 1} colors={cols.slice(0, 3)} />)}
+        {fx.flare && [38, L.productFrom + 83, L.priceFrom + 76, L.outroFrom + 55].map((a, i) => <Flare key={a} at={O + a} y={[960, 330, 790, 505][i]} color={i % 2 ? theme.secondary : theme.primary} />)}
+        {fx.transition === 'glitch' && <Glitch at={cuts.map((x) => O + x)} />}
+        {fx.transition === 'stripes' && cuts.map((x) => <StripeWipe key={x} at={O + x + 1} colors={cols} />)}
+        {fx.transition === 'blinds' && cuts.map((x) => <BlindsWipe key={x} at={O + x + 1} colors={[theme.primary, theme.secondary]} />)}
+        {fx.transition === 'iris' && cuts.map((x) => <IrisWipe key={x} at={O + x + 1} colors={cols.slice(0, 3)} />)}
         {m && !m.loop
-          ? <Sequence from={0} durationInFrames={L.total}><Audio src={staticFile(m.file)} volume={musicVol(0)} /></Sequence>
-          : new Array(Math.ceil(L.total / BEAT_FRAMES)).fill(0).map((_, k) => (
-              <Sequence key={`beat${k}`} from={k * BEAT_FRAMES} durationInFrames={BEAT_FRAMES}><Audio src={staticFile(m?.file ?? 'beat.wav')} volume={m || clips.length ? musicVol(k * BEAT_FRAMES) : BEAT_VOLUME} /></Sequence>
+          ? <Sequence from={0} durationInFrames={O + L.total}><Audio src={staticFile(m.file)} volume={musicVol(0)} /></Sequence>
+          : new Array(Math.ceil((O + L.total - lead) / BEAT_FRAMES)).fill(0).map((_, k) => (
+              <Sequence key={`beat${k}`} from={lead + k * BEAT_FRAMES} durationInFrames={BEAT_FRAMES}><Audio src={staticFile(m?.file ?? 'beat.wav')} volume={m || clips.length ? musicVol(Math.max(0, lead + k * BEAT_FRAMES)) : BEAT_VOLUME} /></Sequence>
             ))}
         {clips.map((c) => <Sequence key={c.key} from={c.from} durationInFrames={c.frames + 3}><Audio src={staticFile(c.file)} /></Sequence>)}
         {[5, 22, 38].map((x) => sfx('boom.wav', x))}
-        {GLT.map((x) => sfx('whoosh.wav', x - 4, 0.8))}
+        {introSounds(beats).map((x) => sfx(x.file, x.at - O, x.vol))}
+        {cuts.map((x) => sfx('whoosh.wav', x - 4, 0.8))}
         {V.product !== 'specs' ? sfx('ting.wav', L.productFrom + 50) : [40, 50, 60].map((x) => sfx('ting.wav', L.productFrom + x, 0.6))}
         {V.price === 'slot' ? [sfx('ticks.wav', L.priceFrom + 42), sfx('kaching.wav', L.priceFrom + 76)] : [sfx('ticks.wav', L.priceFrom + 10), sfx('kaching.wav', L.priceFrom + 76)]}
         {sfx('boom.wav', L.priceFrom + 92)}

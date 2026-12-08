@@ -1953,6 +1953,14 @@ def sansale_state(video: Video, has_affiliate: bool, has_photo: bool = True) -> 
             has_affiliate=has_affiliate,
             has_photo=has_photo,
             length=voice["seconds"] if reading else None,
+            intro_seconds=round(
+                sum(
+                    item["frames"]
+                    for item in sansale_voice.timeline(episode, sansale_voice.spoken_seconds(video, episode))["intro"]
+                )
+                / sansale_voice.FPS,
+                1,
+            ),
             sound=sound,
             voice={
                 "missing": len(sansale_voice.lines_to_make(video, episode)) if reading else 0,

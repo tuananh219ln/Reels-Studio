@@ -725,6 +725,13 @@ export type SansaleFeature = {
 };
 export type SansaleFit = { tags: string[]; note: string; caption: string };
 
+export type SansaleIntro = {
+  on: boolean;
+  variant: "long" | "short";
+  header: string;
+  captions: Record<string, string>;
+};
+
 export type SansaleEpisode = {
   /** The shop the video says it was hunted at (a Review): from the product, editable; only words use it. */
   shop?: string;
@@ -746,6 +753,8 @@ export type SansaleEpisode = {
   photo_media?: number | null;
   photo_query?: string | null;
   fit?: SansaleFit;
+  /** The intro before the hook, episode 1 of a Build PC set only; absent on videos made before it. */
+  intro?: SansaleIntro;
   shortName?: string;
   hook: string[];
   brand: string;
