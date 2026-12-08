@@ -8,7 +8,7 @@ import re
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
-from . import sansale, sansale_intro
+from . import sansale, sansale_intro, sansale_price
 from .buildpc import spoken_price
 from .buildpc_config import PARTS, label_of
 from .errors import ApiError
@@ -143,7 +143,7 @@ def episode_for_slot(
         "slot": slot.part,
         "art": ARTS.get(slot.part, NO_ART),
         "photo": product.id if product.image_key else None,
-        "hook": [_cut(label.upper(), 14), "GIẢM", f"{saved // 1000}K?!" if saved >= 1000 else "RẺ HƠN?!"],
+        "hook": [_cut(label.upper(), 14), "GIẢM", sansale_price.hook_line("money", old, deal)],
         "brand": _brand(shown),
         "shortName": short,
         "callout": {

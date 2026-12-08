@@ -155,6 +155,8 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
             episode["fit"] = fit
         if (intro := _intro(raw.get("intro"))) is not None:
             episode["intro"] = intro
+        if raw.get("hook_mode") in ("money", "percent"):  # what the hook's accent line says (sansale_price.py)
+            episode["hook_mode"] = raw["hook_mode"]
     else:
         # A review has no part of a series: what the template reads for one is fixed here, so every stored episode has the
         # template's own shape (`series`, `review.fit`, a top-level `cta`) and the samples are checked as they are.
@@ -665,6 +667,11 @@ def problems(
                 add("spec_long", f"{field}-{number}", f"{name} {number} dài {len(item)} ký tự, nên ≤ {SPEC_MAX}.")
     if episode["dealPrice"] >= episode["oldPrice"]:
         add("price_order", "sansale-price", "Giá deal phải thấp hơn giá tham khảo.")
+    elif kind == "sansale-buildpc":
+        from . import sansale_price  # imported here: it needs this module
+
+        for field in sansale_price.stale(episode):
+            add("figure_stale", field, "Còn nhắc một con số không khớp với hai giá hiện tại, hãy kiểm tra lại.")
     # A review's part fields (slot, next, poll) are empty on purpose.
     # The sub line, the caption and the icon of a feature, and the note and caption of "Hợp với ai", may be empty.
     skipped = ("slot", "next", "poll") if kind == "sansale-review" else ()

@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from . import sansale, sansale_buildpc, sansale_intro, sansale_photos, sansale_shop, sansale_voice
+from . import sansale, sansale_buildpc, sansale_intro, sansale_photos, sansale_price, sansale_shop, sansale_voice
 from .db import get_db
 from .errors import ApiError
 from .models import BuildpcSlot, Session, Video
@@ -51,6 +51,7 @@ def patch_episode(
         patch = sansale.keyed_patch(before, patch)
         patch = _first_intro(db, video, before, patch)
         episode = sansale.settle(sansale.check_episode(sansale.merged(before, patch), video.kind, draft=True), before)
+        episode = sansale_price.follow(before, episode, patch, video.kind)  # the hook and the words follow a new price
         episode = sansale_shop.follow(before, episode, video.kind)  # the closing words follow a new shop or deal price
         sansale_photos.ensure_known(data, episode)
         if any(episode.get(key) != before.get(key) for key in ("oldPrice", "dealPrice")):
