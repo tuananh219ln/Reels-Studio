@@ -851,6 +851,138 @@
       "Sàn khác bán 3,4 triệu, deal này rẻ hơn 700 nghìn",
       "Mở khoá món đầu tiên. Tập sau săn gì?"
     ],
+    "id": "Intro-Long",
+    "theme": "tokyo",
+    "variants": {
+      "hook": "depth",
+      "product": "blueprint",
+      "price": "bars",
+      "outro": "poll"
+    },
+    "fx": {
+      "transition": "stripes",
+      "rays": true,
+      "sparks": true,
+      "flare": true,
+      "chroma": true
+    },
+    "intro": {
+      "on": true,
+      "variant": "long",
+      "header": "SERIES MỚI · KÊNH PC",
+      "captions": {
+        "intro1": "Dạo này đang có một kiểu build PC khá hot anh em ạ.",
+        "intro2": "Thay vì bỏ một cục tiền mua nguyên bộ, mình săn sale từng món, góp dần rồi tự ráp.",
+        "intro3": "8 món, 8 tập, xem cuối cùng tiết kiệm được bao nhiêu nhé!",
+        "intro": "Săn sale từng món, build PC giá rẻ, 8 món 8 tập!"
+      }
+    }
+  },
+  {
+    "tap": 1,
+    "slot": "MAINBOARD",
+    "art": "main",
+    "hook": [
+      "MAIN TUF",
+      "CHỈ",
+      "2,7 TRIỆU?!"
+    ],
+    "brand": "ASUS *TUF* GAMING B760M-PLUS",
+    "shortName": "TUF B760M",
+    "callout": {
+      "label": "INTEL LGA1700",
+      "sub": "GEN 12 / 13 / 14"
+    },
+    "specs": [
+      "SOCKET LGA1700",
+      "4 KHE RAM DDR4",
+      "WIFI 6 + BLUETOOTH"
+    ],
+    "dims": [
+      "244 MM",
+      "244 MM"
+    ],
+    "oldPrice": 3400000,
+    "dealPrice": 2700000,
+    "stamp": "DEAL HIẾM",
+    "owned": [],
+    "next": "CPU",
+    "poll": [
+      "CPU",
+      "RAM"
+    ],
+    "captions": [
+      "Main TUF chỉ 2,7 triệu?",
+      "Asus TUF Gaming B760M, socket LGA1700",
+      "Sàn khác bán 3,4 triệu, deal này rẻ hơn 700 nghìn",
+      "Mở khoá món đầu tiên. Tập sau săn gì?"
+    ],
+    "id": "Intro-Short",
+    "theme": "hoPhach",
+    "variants": {
+      "hook": "scramble",
+      "product": "orbit",
+      "price": "tag",
+      "outro": "teaser"
+    },
+    "fx": {
+      "transition": "stripes",
+      "rays": true,
+      "sparks": true,
+      "flare": true,
+      "chroma": true
+    },
+    "intro": {
+      "on": true,
+      "variant": "short",
+      "header": "SERIES MỚI · KÊNH PC",
+      "captions": {
+        "intro1": "Dạo này đang có một kiểu build PC khá hot anh em ạ.",
+        "intro2": "Thay vì bỏ một cục tiền mua nguyên bộ, mình săn sale từng món, góp dần rồi tự ráp.",
+        "intro3": "8 món, 8 tập, xem cuối cùng tiết kiệm được bao nhiêu nhé!",
+        "intro": "Săn sale từng món, build PC giá rẻ, 8 món 8 tập!"
+      }
+    }
+  },
+  {
+    "tap": 1,
+    "slot": "MAINBOARD",
+    "art": "main",
+    "hook": [
+      "MAIN TUF",
+      "CHỈ",
+      "2,7 TRIỆU?!"
+    ],
+    "brand": "ASUS *TUF* GAMING B760M-PLUS",
+    "shortName": "TUF B760M",
+    "callout": {
+      "label": "INTEL LGA1700",
+      "sub": "GEN 12 / 13 / 14"
+    },
+    "specs": [
+      "SOCKET LGA1700",
+      "4 KHE RAM DDR4",
+      "WIFI 6 + BLUETOOTH"
+    ],
+    "dims": [
+      "244 MM",
+      "244 MM"
+    ],
+    "oldPrice": 3400000,
+    "dealPrice": 2700000,
+    "stamp": "DEAL HIẾM",
+    "owned": [],
+    "next": "CPU",
+    "poll": [
+      "CPU",
+      "RAM"
+    ],
+    "captions": [
+      "Main TUF chỉ 2,7 triệu?",
+      "Asus TUF Gaming B760M, socket LGA1700",
+      "Sàn khác bán 3,4 triệu, deal này rẻ hơn 700 nghìn",
+      "Mở khoá món đầu tiên. Tập sau săn gì?"
+    ],
     "id": "Features-TufB760M",
     "theme": "hoPhach",
     "variants": {

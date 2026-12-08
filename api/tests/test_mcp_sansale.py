@@ -161,3 +161,20 @@ def test_a_point_is_put_on_a_scene_after_looking_at_its_picture(mcp_client, db):
     assert stored(db, video_id)["features"][0]["point"] == {"x": 0.8, "y": 0.3}
     call(mcp_client, token, "update_sansale_features", video_id=video_id, points={"f1": None})
     assert "point" not in stored(db, video_id)["features"][0]
+
+
+def test_the_intro_is_written_for_episode_1_and_refused_for_another(mcp_client, db):  # noqa: F811
+    _, _, tokens, _ = grant(mcp_client, db)
+    token = tokens["access_token"]
+    first = made(mcp_client, db, episode={**BUILD, "tap": 1})
+    done = call(mcp_client, token, "update_sansale_features", video_id=first, intro={"on": True, "variant": "short"})
+    assert not done.get("isError"), done
+    assert payload(done)["intro"]["variant"] == "short"
+    call(mcp_client, token, "update_sansale_voice", video_id=first, lines=[{"key": "intro", "caption": "Câu mới"}])
+    assert stored(db, first)["intro"]["captions"]["intro"] == "Câu mới"
+
+    later = made(mcp_client, db)
+    refused = call(mcp_client, token, "update_sansale_features", video_id=later, intro={"on": True})
+    assert refused["isError"] and "tập 1" in str(refused)
+    refused = call(mcp_client, token, "update_sansale_voice", video_id=later, lines=[{"key": "intro", "voice": "a"}])
+    assert refused["isError"]

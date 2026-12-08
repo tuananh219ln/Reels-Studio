@@ -7,7 +7,7 @@ import {
   PlayCircleOutlined,
   PlusOutlined,
 } from "@ant-design/icons";
-import { App, Button, Drawer, Flex, Input, Select, Switch, Tag, Tooltip, Typography } from "antd";
+import { App, Button, Drawer, Flex, Input, Segmented, Select, Switch, Tag, Tooltip, Typography } from "antd";
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import SansalePhotoRow, { pictureIn, suggestedQuery } from "@/components/video/SansalePhotoRow";
 import SansalePoint from "@/components/video/SansalePoint";
@@ -18,6 +18,7 @@ import {
   upload,
   type SansaleEpisode,
   type SansaleFeature,
+  type SansaleIntro,
   type SansalePhoto,
   type SansaleVoiceLine,
   type VideoDetail,
@@ -31,8 +32,20 @@ const NAMES: Record<string, string> = {
   price: "Giá",
   fit: "Hợp với ai",
   outro: "Kết",
+  intro1: "Intro 1",
+  intro2: "Intro 2",
+  intro3: "Intro 3",
+  intro: "Intro",
 };
 const SHORT: Record<string, string> = { hook: "Hook", product: "SP", price: "Giá", fit: "Hợp", outro: "Kết" };
+const INTRO_KEYS = { long: ["intro1", "intro2", "intro3"], short: ["intro"] };
+const INTRO_HEADER = "SERIES MỚI · KÊNH PC";
+
+/** The intro's scenes the video shows: none after episode 1, in a review, or when it is off. */
+function introKeys(episode: SansaleEpisode): string[] {
+  const intro = episode.intro;
+  return intro?.on && episode.tap === 1 && episode.series !== "review" ? INTRO_KEYS[intro.variant] : [];
+}
 const TOUCH = { minHeight: 44 } as const;
 
 const seconds = (value: number) => `${value.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} s`;
@@ -46,6 +59,7 @@ type Scene = { key: string; name: string; short: string; number: number | null; 
 function scenesOf(episode: SansaleEpisode): Scene[] {
   const features = episode.features ?? [];
   const list: Omit<Scene, "number">[] = [
+    ...introKeys(episode).map((key) => ({ key, name: NAMES[key], short: NAMES[key].replace("Intro ", "In") })),
     { key: "hook", name: NAMES.hook, short: SHORT.hook },
     { key: "product", name: NAMES.product, short: SHORT.product },
     { key: "price", name: NAMES.price, short: SHORT.price },
@@ -113,11 +127,20 @@ export default function SansaleScenes({
   const voice = state.voice;
   const reading = voice?.on ?? false;
   const voiceBusy = Boolean(video.active_job) && video.active_job?.kind === "voice";
-  const list = scenesOf(episode);
+  // The api fills in what an intro turned on for the first time does not say; what was typed here wins.
+  const intro: SansaleIntro | undefined = episode.intro && {
+    ...{ variant: "long" as const, header: INTRO_HEADER, captions: {} },
+    ...state.episode.intro,
+    ...episode.intro,
+  };
+  const list = scenesOf({ ...episode, intro });
   const issues = state.issues ?? [];
   const issuesOf = (key: string) => issues.filter((issue) => issue.scene === key);
   const [chosen, setChosen] = useState(() => list.find((scene) => issuesOf(scene.key).length > 0)?.key ?? "hook");
-  const open = list.find((scene) => scene.key === chosen) ?? list[0];
+  // A scene that went away (the intro turned off or made shorter) leaves the hook open.
+  const open = list.find((scene) => scene.key === chosen) ?? list.find((scene) => scene.key === "hook")!;
+  const firstEpisode = episode.series !== "review" && episode.tap === 1;
+  const isIntro = (key: string) => key.startsWith("intro");
   const [uploading, setUploading] = useState(false);
   const [added, setAdded] = useState<Record<string, SansalePhoto>>({});
   const [watching, setWatching] = useState(false);
@@ -128,12 +151,14 @@ export default function SansaleScenes({
   const stock = episode.photo ? `/api/affiliate-products/${episode.photo}/image/large` : undefined;
   const timeOf = (key: string) => state.scenes?.find((scene) => scene.key === key);
   const lineOf = (key: string): SansaleVoiceLine | undefined => voice?.lines.find((line) => line.key === key);
-  const typed = (key: string) => episode.voice?.lines?.[key] ?? "";
+  const typed = (key: string) =>
+    episode.voice?.lines?.[key] ?? (key.startsWith("intro") ? state.episode.voice?.lines?.[key] : undefined) ?? "";
   const rendered = Boolean(video.mp4 && state.rendered);
 
   function captionOf(scene: Scene): string {
     if (scene.feature !== undefined) return features[scene.feature].caption;
     if (scene.key === "fit") return episode.fit?.caption ?? "";
+    if (isIntro(scene.key)) return intro?.captions[scene.key] ?? "";
     return episode.captions[FIXED[scene.key as keyof typeof FIXED]];
   }
   /** The one line the folded row shows. */
@@ -187,9 +212,16 @@ export default function SansaleScenes({
   function editCaption(scene: Scene, caption: string) {
     if (scene.feature !== undefined) return editFeature(scene.feature, { caption });
     if (scene.key === "fit") return edit({ fit: { ...episode.fit!, caption } });
+    if (isIntro(scene.key)) {
+      return editIntro({ captions: { ...intro!.captions, [scene.key]: caption } });
+    }
     const captions = [...episode.captions];
     captions[FIXED[scene.key as keyof typeof FIXED]] = caption;
     edit({ captions });
+  }
+  /** Only what was changed is sent for an episode 1 that has no intro yet: the api chooses the rest. */
+  function editIntro(patch: Partial<SansaleIntro>) {
+    edit({ intro: { ...episode.intro, ...patch } as SansaleIntro });
   }
   function editSpoken(key: string, text: string) {
     edit({ voice: { on: episode.voice?.on ?? false, lines: { ...(episode.voice?.lines ?? {}), [key]: text } } });
@@ -309,6 +341,12 @@ export default function SansaleScenes({
           {shown && (
             // eslint-disable-next-line @next/next/no-img-element -- behind the login, served by the api
             <img src={shown} alt="" />
+          )}
+          {isIntro(open.key) && (
+            <>
+              <small style={{ color: theme?.primary }}>{intro?.header}</small>
+              <span style={{ color: "#fff" }}>SĂN SALE BUILD PC</span>
+            </>
           )}
           {open.key === "hook" &&
             episode.hook.map((line, index) => (
@@ -709,6 +747,37 @@ export default function SansaleScenes({
               {voice.cost.note}
               {missing > 0 ? ` · ${missing} câu cần tạo` : ""}
             </Typography.Text>
+          )}
+          {firstEpisode && (
+            <Flex vertical gap={8} className="panel-card" data-testid="sansale-intro">
+              <Flex justify="space-between" align="center" gap={8} wrap>
+                <Typography.Text strong>Intro</Typography.Text>
+                <Switch aria-label="Bật cảnh Intro" checked={intro?.on ?? false} onChange={(on) => editIntro({ on })} />
+              </Flex>
+              {intro?.on && (
+                <Flex wrap gap={8} align="end">
+                  <Segmented
+                    aria-label="Kiểu intro"
+                    value={intro.variant}
+                    onChange={(variant) => editIntro({ variant: variant as SansaleIntro["variant"] })}
+                    options={[
+                      { value: "long", label: "Dài (khoảng 10 giây)" },
+                      { value: "short", label: "Ngắn (3–5 giây)" },
+                    ]}
+                  />
+                  <Labelled id="sansale-intro-header" label="Dòng chữ trên cùng">
+                    <Input
+                      id="sansale-intro-header"
+                      value={intro.header}
+                      maxLength={28}
+                      showCount
+                      onChange={(event) => editIntro({ header: event.target.value })}
+                      style={TOUCH}
+                    />
+                  </Labelled>
+                </Flex>
+              )}
+            </Flex>
           )}
           {list.map((scene) => (
             <div key={scene.key}>

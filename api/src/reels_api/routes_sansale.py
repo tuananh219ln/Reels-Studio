@@ -6,12 +6,13 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from . import sansale, sansale_buildpc, sansale_photos, sansale_shop, sansale_voice
+from . import sansale, sansale_buildpc, sansale_intro, sansale_photos, sansale_shop, sansale_voice
 from .db import get_db
 from .errors import ApiError
-from .models import Session, Video
+from .models import BuildpcSlot, Session, Video
 from .routes_videos import _enqueue, _inline, _saved
 from .sessions import current_member
 from .storage import DirectoryStorage, get_storage
@@ -48,6 +49,7 @@ def patch_episode(
         before = data["episode"]
         patch = {key: value for key, value in body.episode.items() if key != "priced_at"}
         patch = sansale.keyed_patch(before, patch)
+        patch = _first_intro(db, video, before, patch)
         episode = sansale.settle(sansale.check_episode(sansale.merged(before, patch), video.kind, draft=True), before)
         episode = sansale_shop.follow(before, episode, video.kind)  # the closing words follow a new shop or deal price
         sansale_photos.ensure_known(data, episode)
@@ -66,6 +68,26 @@ def patch_episode(
         data["post_title"] = title
     video.sansale = data  # a new object, so the JSONB column is seen as changed
     return _saved(db, video)
+
+
+def _first_intro(db: DbSession, video: Video, before: dict, patch: dict) -> dict:
+    """An episode 1 made before there were intros gets one the first time it is touched: the length its configuration
+    calls for and the series' own spoken lines, the same as a new episode."""
+    if "intro" in before or not isinstance(patch.get("intro"), dict) or before.get("tap") != 1:
+        return patch
+    if video.kind != "sansale-buildpc":
+        return patch
+    slot = db.scalar(select(BuildpcSlot).where(BuildpcSlot.video_id == video.id))
+    variant = sansale_buildpc.intro_variant(db, slot.config) if slot is not None else "long"
+    voice = patch.get("voice") if isinstance(patch.get("voice"), dict) else {}
+    lines = voice.get("lines") if isinstance(voice.get("lines"), dict) else {}
+    kept = (before.get("voice") or {}).get("lines") or {}
+    spoken = {key: text for key, text in sansale_intro.SPOKEN.items() if key not in kept}
+    return {
+        **patch,
+        "intro": {"variant": variant, **patch["intro"]},
+        "voice": {"on": bool((before.get("voice") or {}).get("on")), **voice, "lines": {**spoken, **lines}},
+    }
 
 
 def _sansale(db: DbSession, video_id: int) -> Video:

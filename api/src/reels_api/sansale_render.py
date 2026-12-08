@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from reels_render.ffmpeg import find_tools, probe
 
-from . import affiliate, product_images, qc, sansale, sansale_photos, sansale_voice
+from . import affiliate, product_images, qc, sansale, sansale_intro, sansale_photos, sansale_voice
 from .models import AffiliateProduct, Job, Video
 from .sessions import now
 from .storage import DirectoryStorage
@@ -68,6 +68,8 @@ def props_of(
     height (`aspect`, `photoAspect`) to find the spot; `photo_aspect` is the stock picture's."""
     hidden = ("photo", "priced_at", "voice", "photo_media", "photo_query")
     stored = video.sansale["episode"]
+    if not sansale_intro.keys(stored):
+        hidden += ("intro",)
     episode = {key: value for key, value in stored.items() if key not in hidden}
     episode["id"] = f"Video{video.id}"
     if photo:
@@ -191,9 +193,11 @@ def render_file(props: dict, out: Path, photo: Path | None = None) -> Path:
     return out
 
 
-def thumbnail(video_file: Path, target: Path) -> bool:
+def thumbnail(video_file: Path, target: Path, after: float = 0.0) -> bool:
+    """A frame of the hook; `after` is what plays before it (the intro)."""
+    at = str(round(after + THUMBNAIL_AT, 2))
     done = subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-ss", str(THUMBNAIL_AT), "-i", str(video_file), "-frames:v", "1", str(target)],
+        ["ffmpeg", "-v", "error", "-y", "-ss", at, "-i", str(video_file), "-frames:v", "1", str(target)],
         capture_output=True,
         check=False,
     )
@@ -277,7 +281,9 @@ def save(
     video.rendered_signature, video.rendered_at = signature, now()
     video.sansale = {**video.sansale, "rendered": signature}
     frame = folder / "thumb.jpg"
-    if thumbnail(output, frame):
+    episode = video.sansale["episode"]
+    plan = sansale_voice.timeline(episode, sansale_voice.spoken_seconds(video, episode))
+    if thumbnail(output, frame, sum(item["frames"] for item in plan["intro"]) / sansale_voice.FPS):
         video.thumbnail_key = new_key(video.id, "thumb", "jpg")
         storage.save_file(video.thumbnail_key, frame)
     db.commit()

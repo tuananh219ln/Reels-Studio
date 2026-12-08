@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session as DbSession
 from reels_render.errors import FFmpegError
 from reels_render.ffmpeg import audio_seconds, find_tools
 
-from . import tts, video_options
+from . import sansale_intro, tts, video_options
 from .models import Video
 from .storage import DirectoryStorage
 
@@ -68,7 +68,8 @@ def feature_key(episode: dict, index: int) -> str:
 def captions_of(episode: dict) -> dict[str, str]:
     """The caption of every scene that can have one, by line key, in the video's order (empty when it has none)."""
     captions = episode.get("captions") or ["", "", "", ""]
-    found = {"hook": captions[0], "product": captions[1], "price": captions[2]}
+    found = {key: episode["intro"]["captions"][key] for key in sansale_intro.keys(episode)}
+    found |= {"hook": captions[0], "product": captions[1], "price": captions[2]}
     for index, item in enumerate(episode.get("features") or []):
         found[feature_key(episode, index)] = item["caption"]
     fit = episode.get("fit")
@@ -81,7 +82,7 @@ def lines_of(episode: dict) -> list[dict]:
     """The lines to read, in order: `key`, `label`, `caption` and `text` (what is said: the typed voice line, else the
     caption). A scene with no text says nothing and is left out."""
     typed = (episode.get("voice") or {}).get("lines") or {}
-    labels = dict(LABELS)
+    labels = LABELS | sansale_intro.LABELS
     for index in range(len(episode.get("features") or [])):
         labels[feature_key(episode, index)] = f"Tính năng {index + 1}"
     found = []
@@ -186,7 +187,7 @@ def frames_for(minimum: int, audio_seconds_: float | None) -> int:
 
 
 def timeline(episode: dict, spoken: dict[str, float] | None = None) -> dict:
-    """The frames of every scene: `hook`, `product`, `price`, `extras` (one entry per scene after the price: `kind`, and
+    """The frames of every scene: `intro` (one entry per beat before the hook: `key`, `frames`; empty for most), `hook`, `product`, `price`, `extras` (one entry per scene after the price: `kind`, and
     `index` for a feature, `frames`) and `outro`, plus `total`. `spoken` is the seconds of audio by line key; a scene with
     none keeps its own length, so without it the video is as long as it was before there were voices."""
     spoken = spoken or {}
@@ -199,6 +200,10 @@ def timeline(episode: dict, spoken: dict[str, float] | None = None) -> dict:
     if fit and fit.get("tags"):
         extras.append({"kind": "fit", "frames": frames_for(FIT, spoken.get("fit"))})
     found = {
+        "intro": [
+            {"key": key, "frames": frames_for(sansale_intro.FRAMES[key], spoken.get(key))}
+            for key in sansale_intro.keys(episode)
+        ],
         "hook": frames_for(HOOK, spoken.get("hook")),
         "product": frames_for(PRODUCT, spoken.get("product")),
         "price": frames_for(PRICE, spoken.get("price")),
@@ -206,7 +211,7 @@ def timeline(episode: dict, spoken: dict[str, float] | None = None) -> dict:
         "outro": frames_for(OUTRO, spoken.get("outro")),
     }
     found["total"] = found["hook"] + found["product"] + found["price"] + found["outro"]
-    found["total"] += sum(item["frames"] for item in extras)
+    found["total"] += sum(item["frames"] for item in extras + found["intro"])
     return found
 
 
@@ -558,6 +563,8 @@ def render_inputs(
             "extras": [item["frames"] for item in plan["extras"]],
             "outro": plan["outro"],
         }
+        if plan["intro"]:
+            props["timing"]["intro"] = [item["frames"] for item in plan["intro"]]
         props["voiceClips"] = clips
     if music is not None:
         name = f"music-job-{job_id}.wav"
@@ -581,7 +588,11 @@ def _in_file(key: str) -> str:
 def _starts(episode: dict, plan: dict) -> dict[str, int]:
     """The frame each line's scene starts at."""
     at = 0
-    found = {"hook": 0}
+    found = {}
+    for item in plan["intro"]:
+        found[item["key"]] = at
+        at += item["frames"]
+    found["hook"] = at
     at += plan["hook"]
     found["product"] = at
     at += plan["product"]

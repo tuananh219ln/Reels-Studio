@@ -14,13 +14,15 @@ _SCENE_OF = {
     "spec_long": "product",
     "no_photo": "product",
     "outdated": HEADER,
+    "intro_long": "intro",
 }
 
 
 def scenes(video: Video, episode: dict) -> list[dict]:
     """Every scene: `key` (the voice line's), `from` and `seconds` in seconds, as long as the voices made so far."""
     plan = sansale_voice.timeline(episode, sansale_voice.spoken_seconds(video, episode))
-    parts = [("hook", plan["hook"]), ("product", plan["product"]), ("price", plan["price"])]
+    parts = [(item["key"], item["frames"]) for item in plan["intro"]]
+    parts += [("hook", plan["hook"]), ("product", plan["product"]), ("price", plan["price"])]
     for extra in plan["extras"]:
         key = "fit" if extra["kind"] == "fit" else sansale_voice.feature_key(episode, extra["index"])
         parts.append((key, extra["frames"]))

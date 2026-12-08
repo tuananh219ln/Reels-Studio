@@ -5,9 +5,10 @@ from the product's name and the two prices, for the member to edit on the video'
 
 import re
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
-from . import sansale
+from . import sansale, sansale_intro
 from .buildpc import spoken_price
 from .buildpc_config import PARTS, label_of
 from .errors import ApiError
@@ -69,6 +70,14 @@ def internal_name(prefix: str, episode: dict) -> str:
     return f"{prefix} · Tập {episode['tap']}/{len(PARTS)} · {part}"[:NAME_LENGTH]
 
 
+def intro_variant(db: DbSession, config: BuildpcConfig) -> str:
+    """The long intro for the group's first configuration (the series is new to its viewers), the short one after."""
+    first = db.scalar(
+        select(func.min(BuildpcConfig.id)).where(BuildpcConfig.knowledge_topic_id == config.knowledge_topic_id)
+    )
+    return "long" if config.id == first else "short"
+
+
 def episode_for_slot(
     db: DbSession,
     slot: BuildpcSlot,
@@ -118,7 +127,15 @@ def episode_for_slot(
         )
     shown = shown or product.name
     short = _short(shown)
-    return {
+    first_episode = (
+        {
+            "intro": sansale_intro.new(intro_variant(db, config)),
+            "voice": {"on": False, "lines": dict(sansale_intro.SPOKEN)},
+        }
+        if slot.position == 1
+        else {}
+    )
+    return first_episode | {
         "tap": slot.position,
         "theme": theme,
         "variants": variants,

@@ -174,3 +174,34 @@ def test_the_internal_name_is_made_from_the_configuration_the_part_and_the_short
     assert an.patch(f"/api/videos/{video['id']}", json={"name": "Tên của tôi"}).status_code == 200
     saved = an.patch(f"/api/sansale/{video['id']}", json={"episode": {"shortName": "KHÁC"}}).json()
     assert saved["name"] == "Tên của tôi"
+
+
+def test_episode_1_gets_an_intro_long_for_the_groups_first_configuration_and_short_after(an, db):
+    first = config(an, db)
+    choose(an, db, first, 1, "Main ASUS TUF B760M", 2_700_000, 3_400_000)
+    choose(an, db, first, 2, "CPU Intel Core i5-12400F", 2_350_000, 2_900_000)
+    video = episode(an, first, 1).json()
+    data = video["sansale"]["episode"]
+    assert data["intro"]["on"] is True and data["intro"]["variant"] == "long"
+    lines = {line["key"]: line for line in video["sansale"]["voice"]["lines"]}
+    assert lines["intro1"]["text"].startswith("Dạo này đang có một kiểu ráp máy")
+    assert [scene["key"] for scene in video["sansale"]["scenes"][:4]] == ["intro1", "intro2", "intro3", "hook"]
+    assert "intro" not in episode(an, first, 2).json()["sansale"]["episode"]
+
+    second = config(an, db)
+    choose(an, db, second, 1, "Main MSI B650M", 3_000_000, 3_600_000)
+    assert episode(an, second, 1).json()["sansale"]["episode"]["intro"]["variant"] == "short"
+
+
+def test_an_episode_1_made_before_intros_gets_the_full_one_when_it_is_turned_on(an, db):
+    made = config(an, db)
+    choose(an, db, made, 1, "Main ASUS TUF B760M", 2_700_000, 3_400_000)
+    video_id = episode(an, made, 1).json()["id"]
+    row = db.get(Video, video_id)
+    old = {k: v for k, v in row.sansale["episode"].items() if k not in ("intro", "voice")}
+    row.sansale = {**row.sansale, "episode": old}
+    db.commit()
+    saved = an.patch(f"/api/sansale/{video_id}", json={"episode": {"intro": {"on": True}}}).json()
+    data = saved["sansale"]["episode"]
+    assert data["intro"]["variant"] == "long" and data["intro"]["captions"]["intro3"].startswith("8 món")
+    assert data["voice"]["lines"]["intro3"].startswith("Tám món") and data["voice"]["on"] is False

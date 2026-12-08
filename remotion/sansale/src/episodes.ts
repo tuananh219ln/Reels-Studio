@@ -7,6 +7,13 @@ export type Feature = {label: string; sub: string; caption: string; focus: {x: n
 export type Fit = {tags: string[]; note: string; caption: string};
 export type Owned = {slot: string; name: string; price: number; saved: number; art: Art};
 
+// Cảnh Intro trước Hook, chỉ tập 1 Build PC (docs/decisions/2026-12-08-sansale-intro.md): 'long' ba nhịp, 'short' một nhịp.
+// api/src/reels_api/sansale_intro.py giữ cùng các khoá và số frame.
+export type IntroKey = 'intro1' | 'intro2' | 'intro3' | 'intro';
+export type Intro = {on: boolean; variant: 'long' | 'short'; header: string; captions: Record<IntroKey, string>};
+export type IntroBeat = {key: IntroKey; from: number; frames: number};
+export const INTRO_FRAMES: Record<IntroKey, number> = {intro1: 90, intro2: 96, intro3: 108, intro: 90};
+
 export type Episode = {
   id: string;
   tap: number;
@@ -44,13 +51,14 @@ export type Episode = {
   fit?: Fit;               // cảnh "Hợp với ai" (1–3 chip); tags rỗng thì bỏ cảnh
   // Lời đọc và nhạc (docs/decisions/2026-12-07-sansale-voice-music.md). `voice` là dữ liệu của api (câu nào đọc, đọc gì); mẫu không đọc nó.
   // Ba trường sau do api điền khi render, từ giọng đã tạo: không có thì video y hệt trước khi có giọng.
-  voice?: {on: boolean; lines: Partial<Record<'hook' | 'product' | 'price' | 'f1' | 'f2' | 'f3' | 'fit' | 'outro', string>>};
+  intro?: Intro;
+  voice?: {on: boolean; lines: Partial<Record<IntroKey | 'hook' | 'product' | 'price' | 'f1' | 'f2' | 'f3' | 'fit' | 'outro', string>>};
   timing?: Timing;
   voiceClips?: VoiceClip[];
   music?: MusicSpec;
 };
 // Mỗi cảnh dài bao nhiêu frame khi có giọng: max(độ dài tối thiểu của cảnh, giọng + 0,4 s). `extras` theo thứ tự cảnh Tính năng rồi "Hợp với ai".
-export type Timing = {hook: number; product: number; price: number; extras: number[]; outro: number};
+export type Timing = {intro?: number[]; hook: number; product: number; price: number; extras: number[]; outro: number};
 // Một câu đọc: file trong public/, frame bắt đầu, số frame, phụ đề hiện trong lúc đó và giây [bắt đầu, kết thúc] của từng từ phụ đề (so với đầu câu).
 export type VoiceClip = {key: string; file: string; from: number; frames: number; caption: string; times: number[][]};
 // Nhạc nền: file trong public/, âm lượng 0–1, có lặp không (bài cài sẵn lặp; nhạc chọn đã được api ghép lặp đủ dài) và âm lượng khi đang có giọng.
@@ -97,7 +105,20 @@ export const layout = (ep: Episode) => {
   const outro = t?.outro ?? OUTRO_FRAMES;
   return {hook, product, price, productFrom, priceFrom, priceEnd, outroFrom, outro, total: outroFrom + outro};
 };
-export const totalFrames = (ep: Episode) => layout(ep).total;
+// Các nhịp intro mà video thật sự có: không khối `intro`, tắt, tập khác tập 1 hay Review thì không có gì.
+export const introBeats = (ep: Episode): IntroBeat[] => {
+  if (!ep.intro?.on || ep.tap !== 1 || ep.series === 'review') return [];
+  const keys: IntroKey[] = ep.intro.variant === 'short' ? ['intro'] : ['intro1', 'intro2', 'intro3'];
+  let from = 0;
+  return keys.map((key, i) => {
+    const beat = {key, from, frames: ep.timing?.intro?.[i] ?? INTRO_FRAMES[key]};
+    from += beat.frames;
+    return beat;
+  });
+};
+export const introFrames = (ep: Episode) => introBeats(ep).reduce((sum, b) => sum + b.frames, 0);
+// `layout` là các mốc kể từ Hook; intro nằm trước nó.
+export const totalFrames = (ep: Episode) => introFrames(ep) + layout(ep).total;
 
 const MAIN: Owned = {slot: 'MAINBOARD', name: 'TUF B760M', price: 2700000, saved: 700000, art: 'main'};
 const CPU: Owned = {slot: 'CPU', name: 'i5-12400F', price: 2350000, saved: 550000, art: 'cpu'};
@@ -269,7 +290,26 @@ const REVIEW_FEATURES: Episode = {
     {label: '3 MODE KẾT NỐI', sub: 'PIN 4000MAH', caption: 'Ba chế độ kết nối, pin 4000mAh dùng cả tuần.', focus: null, icon: 'none'},
   ],
 };
+// Intro của tập 1: bản dài với Tokyo Night (mẫu đã duyệt theo demo) và bản ngắn với Hổ Phách (đổi màu theo mẫu).
+const INTRO_CAPTIONS: Record<IntroKey, string> = {
+  intro1: 'Dạo này đang có một kiểu build PC khá hot anh em ạ.',
+  intro2: 'Thay vì bỏ một cục tiền mua nguyên bộ, mình săn sale từng món, góp dần rồi tự ráp.',
+  intro3: '8 món, 8 tập, xem cuối cùng tiết kiệm được bao nhiêu nhé!',
+  intro: 'Săn sale từng món, build PC giá rẻ, 8 món 8 tập!',
+};
+const INTRO_LONG: Episode = {
+  ...mk(10, 'tokyo', {hook: 'depth', product: 'blueprint', price: 'bars', outro: 'poll'}, 'stripes'),
+  id: 'Intro-Long',
+  intro: {on: true, variant: 'long', header: 'SERIES MỚI · KÊNH PC', captions: INTRO_CAPTIONS},
+};
+const INTRO_SHORT: Episode = {
+  ...mk(3, 'hoPhach', {hook: 'scramble', product: 'orbit', price: 'tag', outro: 'teaser'}, 'stripes'),
+  id: 'Intro-Short',
+  intro: {on: true, variant: 'short', header: 'SERIES MỚI · KÊNH PC', captions: INTRO_CAPTIONS},
+};
 export const FEATURE_SAMPLES: Episode[] = [
+  INTRO_LONG,
+  INTRO_SHORT,
   FEATURES_03,
   REVIEW_FEATURES,
   FEATURES_VOICE,

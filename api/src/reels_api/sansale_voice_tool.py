@@ -8,7 +8,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session as DbSession
 
-from . import sansale, sansale_voice
+from . import sansale, sansale_intro, sansale_voice
 from .errors import ApiError
 from .models import Session, Video
 from .routes_sansale import SansalePatch, make_voice, patch_episode
@@ -20,8 +20,8 @@ class Line(BaseModel):
     key: Annotated[
         str,
         Field(
-            pattern=r"^(hook|product|price|f1|f2|f3|fit|outro)$",
-            description="Cảnh: hook, product (sản phẩm), price (giá), f1/f2/f3 (Tính năng 1–3), fit (Hợp với ai), outro (tiến độ/kết)",
+            pattern=r"^(intro1|intro2|intro3|intro|hook|product|price|f1|f2|f3|fit|outro)$",
+            description="Cảnh: intro1/intro2/intro3 (Intro dài) hoặc intro (Intro ngắn), chỉ tập 1 Build PC; hook, product (sản phẩm), price (giá), f1/f2/f3 (Tính năng 1–3), fit (Hợp với ai), outro (tiến độ/kết)",
         ),
     ]
     voice: str | None = Field(
@@ -42,12 +42,15 @@ def _captions(episode: dict, lines: list[Line]) -> dict:
     captions = list(episode["captions"])
     features = [dict(item) for item in episode.get("features") or []]
     fit = None
+    intro: dict = {}
     for line in lines:
         if line.caption is None:
             continue
         if line.key in ("hook", "product", "price", "outro"):
             captions[("hook", "product", "price", "outro").index(line.key)] = line.caption
             patch["captions"] = captions
+        elif line.key in sansale_intro.ALL_KEYS:
+            intro[line.key] = line.caption
         elif line.key == "fit":
             fit = {"caption": line.caption}
         else:
@@ -60,7 +63,14 @@ def _captions(episode: dict, lines: list[Line]) -> dict:
             patch["features"] = features
     if fit is not None:
         patch["fit"] = fit
+    if intro:
+        patch["intro"] = {"captions": intro}
     return patch
+
+
+def ensure_first_episode(video: Video) -> None:
+    if video.kind != "sansale-buildpc" or video.sansale["episode"].get("tap") != 1:
+        raise ApiError(409, "intro_only_episode_1", "Intro chỉ có ở tập 1 của video Săn Sale Build PC")
 
 
 def save(
@@ -88,6 +98,8 @@ def save(
         )
     if (shop is not None or say_shop is not None) and video.kind != "sansale-review":
         raise ApiError(409, "not_review", "Chỉ video Review mới có tên shop trong lời đọc")
+    if any(line.key in sansale_intro.ALL_KEYS for line in lines or []):
+        ensure_first_episode(video)
     options = {}
     if voice_id is not None:
         options["voice_id"] = voice_id

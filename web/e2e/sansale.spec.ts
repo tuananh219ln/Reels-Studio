@@ -23,11 +23,11 @@ const EPISODE = {
   captions: ["Một", "Hai", "Ba", "Bốn"],
 };
 
-async function sansaleVideo(page: Page): Promise<number> {
+async function sansaleVideo(page: Page, episode = EPISODE): Promise<number> {
   const knowledge = await (await page.request.get("/api/knowledge")).json();
   const group = knowledge.topics.find((topic: { name: string }) => topic.name === "Sức khỏe").id;
   const made = await page.request.post("/api/videos", {
-    data: { topic: "", knowledge_topic_id: group, kind: "sansale-buildpc", episode: EPISODE },
+    data: { topic: "", knowledge_topic_id: group, kind: "sansale-buildpc", episode },
     headers: { Origin: new URL(page.url()).origin },
   });
   expect(made.ok()).toBe(true);
@@ -283,4 +283,32 @@ test("a Review đơn page adds, fills and moves Tính năng scenes, and the leng
   await expect(page.locator("#sansale-feature-1-label")).toHaveValue("3 MODE");
   // A review of 15 s plus two scenes is still under 25 s: the page says so.
   await expect(page.getByTestId("sansale-problem").filter({ hasText: "ngắn hơn 25 giây" })).toBeVisible();
+});
+
+test("episode 1 has an Intro block: turned on, its scenes come before the hook and can be shortened", async ({
+  page,
+}) => {
+  await loginAsSeed(page);
+  const id = await sansaleVideo(page, { ...EPISODE, tap: 1 });
+  await page.goto(`/videos/${id}`);
+  await page.getByRole("switch", { name: "Bật cảnh Intro" }).click();
+  // Three scenes before the hook, with the series' own lines filled in by the api.
+  await page.getByRole("button", { name: "Mở Intro 1" }).click();
+  await expect(page.locator("#sansale-caption-intro1")).toHaveValue(/^Dạo này/);
+  await expect(page.locator("#sansale-voice-intro1")).toHaveValue(/kiểu ráp máy/);
+  await expect(page.getByTestId("sansale-scene-label")).toContainText("Cảnh 1 · Intro 1");
+  await page.getByTestId("sansale-intro").getByText("Ngắn (3–5 giây)").click();
+  await expect(page.getByRole("button", { name: "Mở Intro 1" })).toHaveCount(0);
+  await expect(page.getByTestId("sansale-save-status")).toContainText("Đã lưu");
+  await page.reload();
+  await page.getByRole("button", { name: "Mở Intro", exact: true }).click();
+  await expect(page.locator("#sansale-caption-intro")).toHaveValue(/8 món 8 tập/);
+});
+
+test("an episode after the first has no Intro block", async ({ page }) => {
+  await loginAsSeed(page);
+  const id = await sansaleVideo(page);
+  await page.goto(`/videos/${id}`);
+  await expect(page.getByTestId("sansale-narration")).toBeVisible();
+  await expect(page.getByTestId("sansale-intro")).toHaveCount(0);
 });

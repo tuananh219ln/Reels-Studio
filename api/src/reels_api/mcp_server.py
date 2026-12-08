@@ -1619,6 +1619,15 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
                 )
             ),
         ] = None,
+        intro: Annotated[
+            sansale_features.Intro | None,
+            Field(
+                description=(
+                    "Cảnh Intro trước Hook, CHỈ tập 1 Build PC (tập khác báo intro_only_episode_1): chỉ trường truyền vào đổi. "
+                    'Lời đọc và phụ đề sửa bằng "Sửa giọng đọc của tập Săn Sale" (key intro1, intro2, intro3, intro)'
+                )
+            ),
+        ] = None,
     ) -> dict:
         """Ghi các cảnh Tính năng (Build PC và Review) và "Hợp với ai" (chỉ Build PC) của video Săn Sale, như mục tương ứng trên trang video (kiểm tra
         và lưu y hệt, kể cả bản nháp). Giới hạn: tối đa 3 tính năng; chữ lớn 1–16 ký tự; dòng phụ tối đa 4 từ; phụ đề tối
@@ -1632,7 +1641,7 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
             invoke,
             lambda db, me: video_link(
                 sansale_features.save(
-                    db, me, video_id, features, fit, feature_style, get_storage(), episode_photo_url, points
+                    db, me, video_id, features, fit, feature_style, get_storage(), episode_photo_url, points, intro
                 )
             ),
             write=True,
@@ -1667,7 +1676,7 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         lines: Annotated[
             list[sansale_voice_tool.Line] | None,
             Field(
-                max_length=8,
+                max_length=12,
                 description=(
                     "Các câu cần ghi: mỗi câu một cảnh (key), có thể ghi lời đọc (voice) và/hoặc phụ đề (caption). Chỉ "
                     "các câu truyền vào đổi, các câu khác giữ nguyên"
