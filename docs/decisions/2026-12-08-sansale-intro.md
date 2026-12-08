@@ -15,7 +15,9 @@ thì hình và tiếng trùng từng byte với bản trước (đã so `Mau01` 
 `postfx.sh` giữ nguyên ([đỉnh tiếng](2026-12-07-sansale-audio-peak.md)).
 
 **Theo mẫu và không theo mẫu.** Màu lấy từ mẫu của tập; chữ lớn luôn là Bungee; gạch ngang "MUA CẢ BỘ?" luôn đỏ. Phụ đề dùng
-đúng component của các cảnh khác. Ảnh thu nhỏ của video vẫn lấy ở Hook, không lấy ở intro.
+đúng component của các cảnh khác. Mốc giờ, cỡ chữ, vị trí và độ nảy lấy từ nguồn demo `intro10.html` (nhận sau lần làm đầu);
+chuyển cảnh sọc sang Hook cũng theo demo (màu chủ đạo và tím đen), các cảnh sau giữ chuyển cảnh của mẫu. Mũi tên và ngôi sao vẽ
+bằng SVG vì image worker không có ký tự đó. Ảnh thu nhỏ của video vẫn lấy ở Hook, không lấy ở intro.
 
 **MCP.** Không thêm công cụ mới: `update_sansale_features` nhận `intro`, `update_sansale_voice` nhận các khoá `intro*`; tập khác
 tập 1 trả `intro_only_episode_1`.

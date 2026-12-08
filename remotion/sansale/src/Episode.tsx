@@ -7,7 +7,7 @@ import {FONT, HF, hk, headVars} from './font';
 import {THEMES, Theme, rgba} from './themes';
 import type {Episode as Ep} from './episodes';
 import {extraScenes, introBeats, introFrames, layout} from './episodes';
-import {Intro, introSounds} from './Intro';
+import {Intro, IntroStripes, introSounds} from './Intro';
 import {FeatureScene, FitScene, OwnFeatureScene, OWN_LABEL_AT} from './Features';
 import {Art, bare} from './Art';
 import {PointerLine, onPicture} from './Pointer';
@@ -589,7 +589,8 @@ export const EpisodeVideo: React.FC<{ep: Ep}> = ({ep}) => {
         <Captions wins={wins} />
         {fx.flare && [38, L.productFrom + 83, L.priceFrom + 76, L.outroFrom + 55].map((a, i) => <Flare key={a} at={O + a} y={[960, 330, 790, 505][i]} color={i % 2 ? theme.secondary : theme.primary} />)}
         {fx.transition === 'glitch' && <Glitch at={cuts.map((x) => O + x)} />}
-        {fx.transition === 'stripes' && cuts.map((x) => <StripeWipe key={x} at={O + x + 1} colors={cols} />)}
+        {fx.transition === 'stripes' && GLT.map((x) => <StripeWipe key={x} at={O + x + 1} colors={cols} />)}
+        {fx.transition === 'stripes' && O > 0 && <IntroStripes t={theme} at={O} />}
         {fx.transition === 'blinds' && cuts.map((x) => <BlindsWipe key={x} at={O + x + 1} colors={[theme.primary, theme.secondary]} />)}
         {fx.transition === 'iris' && cuts.map((x) => <IrisWipe key={x} at={O + x + 1} colors={cols.slice(0, 3)} />)}
         {m && !m.loop
