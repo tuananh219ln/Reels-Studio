@@ -177,7 +177,7 @@ def test_a_review_is_made_from_a_stock_product_with_its_photo_and_price(an, db):
     row, response = review_of(an, db)
     assert response.status_code == 201, response.text
     data = response.json()["sansale"]["episode"]
-    assert (data["photo"], data["dealPrice"], data["oldPrice"], data["series"]) == (
+    assert (data.get("photo"), data["dealPrice"], data["oldPrice"], data["series"]) == (
         row.id,
         1_119_000,
         1_399_000,
@@ -341,3 +341,43 @@ def test_a_review_of_a_product_without_a_shop_keeps_the_plain_closing(an, db):
     )
     data = made.json()["sansale"]["episode"]
     assert "shop" not in data and "voice" not in data and data["captions"][3] == "Link mua ở bình luận ghim nhé!"
+
+
+def typed_review(an, db, manual=None, **extra):
+    manual = {"name": "Bàn phím cơ Aula AU75", "price": 1_119_000, "url": "https://s.shopee.vn/abc", **(manual or {})}
+    body = {
+        "topic": "",
+        "kind": "sansale-review",
+        "manual": manual,
+        "reference_price": 1_399_000,
+        "knowledge_topic_id": first_topic(db).id,
+        **extra,
+    }
+    return an.post("/api/videos", json=body)
+
+
+def test_a_review_is_made_from_a_typed_in_product_without_the_stock(an, db):
+    response = typed_review(an, db)
+    assert response.status_code == 201, response.text
+    data = response.json()["sansale"]["episode"]
+    assert (data.get("photo"), data["dealPrice"], data["oldPrice"], data["buy_link"]) == (
+        None,
+        1_119_000,
+        1_399_000,
+        "https://s.shopee.vn/abc",
+    )
+    assert "AU75" in data["brand"]
+    video = db.get(Video, response.json()["id"])
+    assert video.kind == "sansale-review" and video.knowledge_topic_id == first_topic(db).id
+    assert db.scalars(select(VideoAffiliateProduct).where(VideoAffiliateProduct.video_id == video.id)).all() == []
+
+
+def test_a_typed_in_review_keeps_the_same_rules_as_a_stock_one(an, db):
+    assert typed_review(an, db, {"price": 1_399_000}).status_code == 422  # not below the reference price
+    assert typed_review(an, db, {"name": "  "}).status_code == 422
+    assert typed_review(an, db, {"url": "khong-phai-link"}).status_code == 422
+    assert typed_review(an, db, {"name": "Aula | AU75 | 3 mode"}).status_code == 422  # needs a display name
+    assert typed_review(an, db, {"name": "Aula | AU75 | 3 mode"}, display_name="Aula AU75").status_code == 201
+    assert (
+        typed_review(an, db, knowledge_topic_id=None).status_code == 422
+    )  # a typed-in product has no group of its own
