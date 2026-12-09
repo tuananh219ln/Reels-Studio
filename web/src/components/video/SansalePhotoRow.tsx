@@ -40,8 +40,10 @@ export function suggestedQuery(model: string, label?: string): string {
   return `${name} ${found ? found[1] : label.toLowerCase()}`.trim();
 }
 
-export const searchUrl = (query: string) =>
-  `https://www.google.com/search?tbm=isch&tbs=isz:l&q=${encodeURIComponent(query)}`;
+/** Google Ảnh for the words, large photos; `transparent` keeps only photos with no background (the product's own photo, which
+ * goes into the frame without cutting it out first: docs/decisions/2026-12-09-sansale-transparent-search.md). */
+export const searchUrl = (query: string, transparent = false) =>
+  `https://www.google.com/search?tbm=isch&tbs=${transparent ? "ic:trans,isz:l" : "isz:l"}&q=${encodeURIComponent(query)}`;
 
 /** A picture file or a link from what was pasted or dropped; null when it holds neither. */
 export function pictureIn(data: DataTransfer | null): File | string | null {
@@ -58,6 +60,7 @@ export default function SansalePhotoRow({
   empty,
   query,
   suggestion,
+  transparent = false,
   busy,
   onPicture,
   onClip,
@@ -70,6 +73,8 @@ export default function SansalePhotoRow({
   empty: string;
   query?: string | null;
   suggestion: string;
+  /** The search asks for photos with a transparent background (the product's photo, not a feature's). */
+  transparent?: boolean;
   busy: boolean;
   onPicture: (source: File | string) => void;
   /** A short clip for the scene (only a feature scene takes one): `seconds` (2–4) of the file from `start`. */
@@ -105,7 +110,7 @@ export default function SansalePhotoRow({
         <Button icon={<SnippetsOutlined />} loading={busy} onClick={() => void paste()}>
           Dán
         </Button>
-        <Button icon={<SearchOutlined />} href={searchUrl(words)} target="_blank" rel="noreferrer">
+        <Button icon={<SearchOutlined />} href={searchUrl(words, transparent)} target="_blank" rel="noreferrer">
           Tìm Google
         </Button>
         <Upload

@@ -296,6 +296,7 @@ export function SansaleReviewProductPhoto({
       }
       query={undefined}
       suggestion={suggestedQuery(episode.brand || episode.shortName || "")}
+      transparent
       busy={busy}
       onPicture={(source) => void putPicture(source)}
       onRemove={() => edit({ photo_media: null })}

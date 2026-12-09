@@ -262,6 +262,11 @@ test("a Review đơn page adds, fills and moves Tính năng scenes, and the leng
   await page.goto(`/videos/${(await made.json()).id}`);
   // The product block has its own photo row (Dán, Tìm Google, Chọn từ máy), as the Build PC's product scene does.
   await expect(page.getByTestId("sansale-product").getByTestId("sansale-photo")).toBeVisible();
+  // The product's Google search asks for transparent photos (a feature's does not: see the test above).
+  await expect(page.getByTestId("sansale-product").getByRole("link", { name: "Tìm Google" })).toHaveAttribute(
+    "href",
+    /tbs=ic%3Atrans%2Cisz%3Al|tbs=ic:trans,isz:l/,
+  );
   // The product's shop is a field of its own; a Review made without a product starts with none.
   await expect(page.locator("#sansale-shop")).toHaveValue("");
   await expect(page.getByTestId("sansale-say-shop")).toBeDisabled();

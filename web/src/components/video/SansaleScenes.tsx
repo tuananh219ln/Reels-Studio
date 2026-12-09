@@ -597,6 +597,7 @@ export default function SansaleScenes({
             empty={stock ? "Chưa có ảnh riêng: dùng ảnh của kho." : "Chưa có ảnh: video dùng hình vẽ."}
             query={episode.photo_query}
             suggestion={suggestedQuery(episode.brand || episode.shortName || "")}
+            transparent
             busy={uploading}
             onPicture={(source) => putPicture(scene, source)}
             onRemove={() => removePicture(scene)}
