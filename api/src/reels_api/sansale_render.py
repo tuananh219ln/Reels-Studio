@@ -211,13 +211,28 @@ def cover_second(video: Video) -> float | None:
 
 def thumbnail(video_file: Path, target: Path, after: float = 0.0) -> bool:
     """A frame of the hook; `after` is what plays before it (the intro)."""
-    at = str(round(after + THUMBNAIL_AT, 2))
-    done = subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-ss", at, "-i", str(video_file), "-frames:v", "1", str(target)],
-        capture_output=True,
-        check=False,
-    )
-    return done.returncode == 0 and target.exists()
+    for at in (after + THUMBNAIL_AT, after):  # a clip shorter than the settled hook gives its start instead
+        target.unlink(missing_ok=True)
+        done = subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-y",
+                "-ss",
+                str(round(at, 2)),
+                "-i",
+                str(video_file),
+                "-frames:v",
+                "1",
+                str(target),
+            ],
+            capture_output=True,
+            check=False,
+        )
+        if done.returncode == 0 and target.exists():
+            return True
+    return False
 
 
 def run(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
