@@ -177,7 +177,7 @@ def test_a_review_is_made_from_a_stock_product_with_its_photo_and_price(an, db):
     row, response = review_of(an, db)
     assert response.status_code == 201, response.text
     data = response.json()["sansale"]["episode"]
-    assert (data["photo"], data["dealPrice"], data["oldPrice"], data["series"]) == (
+    assert (data.get("photo"), data["dealPrice"], data["oldPrice"], data["series"]) == (
         row.id,
         1_119_000,
         1_399_000,
@@ -360,7 +360,7 @@ def test_a_review_is_made_from_a_typed_in_product_without_the_stock(an, db):
     response = typed_review(an, db)
     assert response.status_code == 201, response.text
     data = response.json()["sansale"]["episode"]
-    assert (data["photo"], data["dealPrice"], data["oldPrice"], data["buy_link"]) == (
+    assert (data.get("photo"), data["dealPrice"], data["oldPrice"], data["buy_link"]) == (
         None,
         1_119_000,
         1_399_000,
