@@ -240,3 +240,16 @@ def test_the_render_takes_the_attached_products_uploaded_picture_when_the_episod
         db.flush()
         assert sansale_render.photo_product(db, video).id == row.id
         db.rollback()
+
+
+def test_the_cover_second_is_the_settled_hook_after_the_intro():
+    from types import SimpleNamespace
+
+    from reels_api import sansale_render, sansale_voice
+
+    episode = sansale.check_episode(BUILD, "sansale-buildpc", draft=True)
+    video = SimpleNamespace(kind="sansale-buildpc", sansale={"episode": episode}, voice=None, narration=None)
+    plan = sansale_voice.timeline(episode, None)
+    intro = sum(item["frames"] for item in plan["intro"]) / sansale_voice.FPS
+    assert sansale_render.cover_second(video) == round(intro + sansale_render.THUMBNAIL_AT, 2)
+    assert sansale_render.cover_second(SimpleNamespace(kind="topic", sansale=None)) is None

@@ -32,7 +32,9 @@ log = logging.getLogger(__name__)
 
 RENDER_SECONDS = 12 * 60  # under the worker's job limit, so a stuck render fails with its own message
 COMPOSITION = "Mau01"  # any composition of the template: the episode comes in as props and replaces its own
-THUMBNAIL_AT = 1.5  # seconds into the video: the hook is on screen
+THUMBNAIL_AT = (
+    2.0  # seconds into the hook: all three lines are in place (the hook runs 2.6 s); also the platforms' cover
+)
 JOB_KIND = "sansale_render"
 PHOTO_PREFIX = "photo-job-"
 
@@ -197,15 +199,40 @@ def render_file(props: dict, out: Path, photo: Path | None = None) -> Path:
     return out
 
 
+def cover_second(video: Video) -> float | None:
+    """Where a platform takes the cover from the MP4 (docs/decisions/2026-12-10-sansale-cover-second.md): the settled
+    hook, after the intro. None for a video that is not a Săn Sale one."""
+    if video.kind not in sansale.SANSALE_KINDS or not video.sansale:
+        return None
+    episode = video.sansale["episode"]
+    plan = sansale_voice.timeline(episode, sansale_voice.spoken_seconds(video, episode))
+    return round(sum(item["frames"] for item in plan["intro"]) / sansale_voice.FPS + THUMBNAIL_AT, 2)
+
+
 def thumbnail(video_file: Path, target: Path, after: float = 0.0) -> bool:
     """A frame of the hook; `after` is what plays before it (the intro)."""
-    at = str(round(after + THUMBNAIL_AT, 2))
-    done = subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-ss", at, "-i", str(video_file), "-frames:v", "1", str(target)],
-        capture_output=True,
-        check=False,
-    )
-    return done.returncode == 0 and target.exists()
+    for at in (after + THUMBNAIL_AT, after):  # a clip shorter than the settled hook gives its start instead
+        target.unlink(missing_ok=True)
+        done = subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-y",
+                "-ss",
+                str(round(at, 2)),
+                "-i",
+                str(video_file),
+                "-frames:v",
+                "1",
+                str(target),
+            ],
+            capture_output=True,
+            check=False,
+        )
+        if done.returncode == 0 and target.exists():
+            return True
+    return False
 
 
 def run(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
