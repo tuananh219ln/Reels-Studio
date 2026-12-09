@@ -121,23 +121,46 @@ const Glitch: React.FC<{at: number[]}> = ({at}) => {
 // Có giọng (`times`: giây [bắt đầu, kết thúc] của từng từ so với frame `at`, đo từ audio thật) chữ sáng đúng lúc từ được đọc;
 // không có thì các từ chia đều cửa sổ như trước.
 type Win = {from: number; to: number; text: string; at?: number; times?: number[][]};
+// Đọc chữ nào hiện chữ đó (docs/decisions/2026-12-09-sansale-word-captions.md): câu dài chia thành cụm tối đa 5 chữ, ngắt ở dấu câu;
+// chỉ cụm đang đọc hiện, trong cụm chữ nào chưa đọc thì chưa hiện, cụm mới thay cụm cũ.
+const CHUNK_WORDS = 5;
+const chunksOf = (words: string[]): number[][] => {
+  const chunks: number[][] = [];
+  let cur: number[] = [];
+  words.forEach((w, i) => {
+    cur.push(i);
+    if (cur.length >= CHUNK_WORDS || (cur.length >= 3 && /[,.;:!?…]$/.test(w))) {
+      chunks.push(cur);
+      cur = [];
+    }
+  });
+  if (cur.length) chunks.push(cur);
+  return chunks;
+};
+
 const Captions: React.FC<{wins: Win[]}> = ({wins}) => {
   const t = useT();
   const f = useCurrentFrame();
   const win = wins.find((w) => w.text.trim() && f >= w.from && f < w.to);
   if (!win) return null;
   const {from, to} = win;
-  const words = win.text.split(' ');
+  const words = win.text.split(' ').filter(Boolean);
   const per = (to - from - 10) / words.length;
   const timed = win.times && win.times.length === words.length && win.at !== undefined;
+  const startOf = (i: number) => (timed ? win.at! + win.times![i][0] * 30 : from + i * per);
+  const endOf = (i: number) => (timed ? win.at! + win.times![i][1] * 30 : startOf(i) + per);
+  const chunks = chunksOf(words);
+  // Cụm đang hiện: cụm cuối đã có chữ đầu được đọc (chữ đầu của cả câu chưa đọc thì chưa có phụ đề).
+  const chunk = [...chunks].reverse().find((c) => f >= startOf(c[0]));
+  if (!chunk) return null;
+  const since = f - startOf(chunk[0]);
   return (
-    <div style={{position: 'absolute', bottom: 200, left: 60, right: 60, textAlign: 'center', transform: `translateY(${interpolate(f - from, [0, 6], [30, 0], clamp)}px)`, opacity: interpolate(f - from, [0, 6], [0, 1], clamp)}}>
+    <div style={{position: 'absolute', bottom: 200, left: 60, right: 60, textAlign: 'center', transform: `translateY(${interpolate(since, [0, 6], [30, 0], clamp)}px)`, opacity: interpolate(since, [0, 6], [0, 1], clamp)}}>
       <span style={{display: 'inline-block', maxWidth: 900, background: 'rgba(0,0,0,0.6)', padding: '12px 26px', borderRadius: 22, lineHeight: 1.35}}>
-        {words.map((w, i) => {
-          const at = timed ? win.at! + win.times![i][0] * 30 : from + i * per;
-          const end = timed ? win.at! + win.times![i][1] * 30 : at + per;
-          const active = f >= at && f < end;
-          return <span key={i} style={{fontFamily: FONT, fontWeight: 800, fontSize: 48, color: active ? t.highlight : f >= at ? '#fff' : 'rgba(255,255,255,0.35)', display: 'inline-block', transform: `scale(${active ? 1.12 : 1})`, margin: '0 7px'}}>{w}</span>;
+        {chunk.map((i) => {
+          const shown = f >= startOf(i);
+          const active = shown && f < endOf(i);
+          return <span key={i} style={{fontFamily: FONT, fontWeight: 800, fontSize: 48, color: active ? t.highlight : '#fff', display: 'inline-block', opacity: shown ? 1 : 0, transform: `scale(${active ? 1.12 : 1})`, margin: '0 7px'}}>{words[i]}</span>;
         })}
       </span>
     </div>
