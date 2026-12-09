@@ -5,6 +5,8 @@ pros, the cons and the "hợp với" labels are left empty for the member to wri
 as "còn ô trống" and the render refuses until they are filled); the score is empty too ("Chưa có điểm"). The look
 differs from the member's latest review (`sansale.pick_review_look`), aurora when there is none."""
 
+from dataclasses import dataclass
+
 from sqlalchemy.orm import Session as DbSession
 
 from . import affiliate, sansale, sansale_shop
@@ -14,6 +16,37 @@ from .models import AffiliateProduct
 from .sansale_buildpc import ALL_FX, _brand, _cut, _dong, _short, needs_display_name
 
 DEFAULT_CTA = ["LINK DEAL", "Ở BÌNH LUẬN"]
+MAX_NAME = 120
+MAX_PRICE = 100_000_000
+
+
+@dataclass(frozen=True)
+class ReviewSource:
+    """What a review needs of its product: from the stock (a picture, a shop) or typed in (a name, a price, a link)."""
+
+    name: str
+    price: int
+    photo: int | None = None
+    shop: str = ""
+    link: str = ""
+
+
+def source_of_stock(product: AffiliateProduct) -> ReviewSource:
+    return ReviewSource(product.name, product.price, product.id if product.image_key else None, product.shop_name or "")
+
+
+def source_of_manual(manual: dict) -> ReviewSource:
+    """A product typed in on the dialog (docs/decisions/2026-12-09-review-typed-product.md): no stock entry, no picture
+    (the page takes the member's own), the member's affiliate link for the pinned comment."""
+    name = " ".join(str(manual.get("name") or "").split())
+    if not name:
+        raise sansale.invalid("Hãy nhập tên sản phẩm")
+    if len(name) > MAX_NAME:
+        raise sansale.invalid(f"Tên sản phẩm dài quá {MAX_NAME} ký tự")
+    price = manual.get("price")
+    if isinstance(price, bool) or not isinstance(price, int) or not 1000 <= price <= MAX_PRICE:
+        raise sansale.invalid("Giá deal phải là số đồng từ 1.000 đến 100.000.000")
+    return ReviewSource(name, price, link=sansale.clean_link(manual.get("url")))
 
 
 def product_for_review(db: DbSession, product_id: int | None) -> AffiliateProduct:
@@ -28,8 +61,12 @@ def product_for_review(db: DbSession, product_id: int | None) -> AffiliateProduc
     return product
 
 
-def episode_for_product(
-    product: AffiliateProduct,
+def episode_for_product(product: AffiliateProduct, *args, **kwargs) -> dict:
+    return episode_for_source(source_of_stock(product), *args, **kwargs)
+
+
+def episode_for_source(
+    product: ReviewSource,
     reference_price: int | None,
     look_number: int | None = None,
     display_name: str | None = None,
@@ -51,7 +88,7 @@ def episode_for_product(
     short = _short(shown)
     saved = reference_price - deal
     theme, variants, transition = sansale.look(look_number or sansale.pick_review_look(previous))
-    shop = sansale.clean_shop(product.shop_name)
+    shop = sansale.clean_shop(product.shop)
     # The shop is kept for the page, but named in the words only once "Nói tên shop" is ticked (a booking with it).
     outro_caption, _ = sansale_shop.closing("sansale-review", "", short, deal)
     return {
@@ -59,7 +96,7 @@ def episode_for_product(
         "variants": {**variants, "outro": "cta"},
         "fx": {"transition": transition, **ALL_FX},
         "art": "none",
-        "photo": product.id if product.image_key else None,
+        "photo": product.photo,
         "hook": [_cut(short.upper(), 14), "GIẢM", f"{saved // 1000}K" if saved >= 1000 else "RẺ HƠN"],
         "brand": _brand(shown),
         "shortName": short,
@@ -76,4 +113,5 @@ def episode_for_product(
             outro_caption,
         ],
         **({"shop": shop} if shop else {}),
+        **({"buy_link": product.link} if product.link else {}),
     }
