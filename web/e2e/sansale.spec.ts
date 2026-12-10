@@ -260,10 +260,14 @@ test("a Review đơn page adds, fills and moves Tính năng scenes, and the leng
   });
   expect(made.ok()).toBe(true);
   await page.goto(`/videos/${(await made.json()).id}`);
-  // The product block has its own photo row (Dán, Tìm Google, Chọn từ máy), as the Build PC's product scene does.
-  await expect(page.getByTestId("sansale-product").getByTestId("sansale-photo")).toBeVisible();
+  // A Review is edited scene by scene like a Build PC episode: the strip has its scenes, the verdict among them.
+  const strip = page.getByTestId("sansale-strip");
+  await expect(strip.getByRole("button", { name: "Mở Đánh giá" })).toBeVisible();
+  // The product scene has its own photo row (Dán, Tìm Google, Chọn từ máy), as the Build PC's product scene does.
+  await strip.getByRole("button", { name: "Mở Sản phẩm" }).click();
+  await expect(page.getByTestId("sansale-line-product").getByTestId("sansale-photo")).toBeVisible();
   // The product's Google search asks for transparent photos (a feature's does not: see the test above).
-  await expect(page.getByTestId("sansale-product").getByRole("link", { name: "Tìm Google" })).toHaveAttribute(
+  await expect(page.getByTestId("sansale-line-product").getByRole("link", { name: "Tìm Google" })).toHaveAttribute(
     "href",
     /tbs=ic%3Atrans%2Cisz%3Al|tbs=ic:trans,isz:l/,
   );
@@ -274,20 +278,27 @@ test("a Review đơn page adds, fills and moves Tính năng scenes, and the leng
   await expect(page.getByTestId("sansale-say-shop").locator("xpath=ancestor::label")).toContainText("Flash Titan");
   await page.getByTestId("sansale-say-shop").check();
   await expect(page.getByTestId("sansale-save-status")).toHaveText("Đã lưu");
-  const block = page.getByTestId("sansale-review-features");
-  await expect(block).toBeVisible();
-  await block.getByTestId("sansale-add-review-feature").click();
+  await page.getByTestId("sansale-add-feature").click();
   await page.locator("#sansale-feature-1-label").fill("hot-swap");
-  await block.getByTestId("sansale-add-review-feature").click();
+  await page.getByTestId("sansale-add-feature").click();
   await page.locator("#sansale-feature-2-label").fill("3 mode");
   await expect(page.getByTestId("sansale-save-status")).toHaveText("Đã lưu");
   // The second one goes first, and the choice is kept after a reload.
   await page.getByRole("button", { name: "Đưa tính năng 2 lên" }).click();
   await expect(page.getByTestId("sansale-save-status")).toHaveText("Đã lưu");
   await page.reload();
+  await page.getByTestId("sansale-strip").getByRole("button", { name: "Mở Tính năng 1" }).click();
   await expect(page.locator("#sansale-feature-1-label")).toHaveValue("3 MODE");
   // A review of 15 s plus two scenes is still under 25 s: the page says so.
   await expect(page.getByTestId("sansale-problem").filter({ hasText: "ngắn hơn 25 giây" })).toBeVisible();
+  // The verdict scene holds the pros, cons, who it suits and the score; what is typed there is kept.
+  await page.getByTestId("sansale-strip").getByRole("button", { name: "Mở Đánh giá" }).click();
+  await page.locator("#sansale-score").fill("7.5");
+  await expect(page.getByTestId("sansale-save-status")).toHaveText("Đã lưu");
+  await page.reload();
+  await page.getByTestId("sansale-strip").getByRole("button", { name: "Mở Đánh giá" }).click();
+  await expect(page.locator("#sansale-score")).toHaveValue("7.5");
+  await expect(page.locator("#sansale-pro-1")).toHaveValue("Gõ êm");
 });
 
 test("episode 1 has an Intro block: turned on, its scenes come before the hook and can be shortened", async ({

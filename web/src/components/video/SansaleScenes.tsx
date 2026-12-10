@@ -7,10 +7,25 @@ import {
   PlayCircleOutlined,
   PlusOutlined,
 } from "@ant-design/icons";
-import { App, Button, Drawer, Flex, Input, Segmented, Select, Switch, Tag, Tooltip, Typography } from "antd";
+import {
+  App,
+  Button,
+  Checkbox,
+  Drawer,
+  Flex,
+  Input,
+  InputNumber,
+  Segmented,
+  Select,
+  Switch,
+  Tag,
+  Tooltip,
+  Typography,
+} from "antd";
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import SansalePhotoRow, { pictureIn, suggestedQuery } from "@/components/video/SansalePhotoRow";
 import SansalePoint from "@/components/video/SansalePoint";
+import { footageFor } from "@/lib/footageChecklist";
 import type { SANSALE_THEMES } from "@/components/video/sansaleTemplates";
 import {
   errorMessage,
@@ -25,19 +40,29 @@ import {
 } from "@/lib/api";
 
 const MAX_FEATURES = 3;
+const MAX_REVIEW_FEATURES = 5;
+const CON_LEVELS = ["nhẹ", "vừa", "đáng cân nhắc"];
 const FIXED = { hook: 0, product: 1, price: 2, outro: 3 } as const;
 const NAMES: Record<string, string> = {
   hook: "Hook",
   product: "Sản phẩm",
   price: "Giá",
   fit: "Dành cho",
+  verdict: "Đánh giá",
   outro: "Kết",
   intro1: "Intro 1",
   intro2: "Intro 2",
   intro3: "Intro 3",
   intro: "Intro",
 };
-const SHORT: Record<string, string> = { hook: "Hook", product: "SP", price: "Giá", fit: "Hợp", outro: "Kết" };
+const SHORT: Record<string, string> = {
+  hook: "Hook",
+  product: "SP",
+  price: "Giá",
+  fit: "Hợp",
+  verdict: "ĐG",
+  outro: "Kết",
+};
 const INTRO_KEYS = { long: ["intro1", "intro2", "intro3"], short: ["intro"] };
 const INTRO_HEADER = "SERIES MỚI · KÊNH PC";
 
@@ -71,6 +96,9 @@ function scenesOf(episode: SansaleEpisode): Scene[] {
     })),
     // A review's "Hợp với ai" is the "Hợp với" box of its quick review, so it has no scene of its own.
     ...(episode.series === "review" ? [] : [{ key: "fit", name: NAMES.fit, short: SHORT.fit }]),
+    ...(episode.series === "review" && episode.review
+      ? [{ key: "verdict", name: NAMES.verdict, short: SHORT.verdict }]
+      : []),
     { key: "outro", name: NAMES.outro, short: SHORT.outro },
   ];
   const filmed = list.filter((scene) => scene.key !== "fit" || (episode.fit?.tags.length ?? 0) > 0);
@@ -148,6 +176,9 @@ export default function SansaleScenes({
   const [watching, setWatching] = useState(false);
   const player = useRef<HTMLVideoElement>(null);
   const features = episode.features ?? [];
+  const isReview = episode.series === "review";
+  const maxFeatures = isReview ? MAX_REVIEW_FEATURES : MAX_FEATURES;
+  const footage = isReview ? footageFor(`${episode.brand} ${episode.shortName}`) : null;
   const photos = { ...(state.photos ?? {}), ...added };
   const photoOf = (media?: number | null) => (media ? photos[String(media)] : undefined);
   const stock = episode.photo ? `/api/affiliate-products/${episode.photo}/image/large` : undefined;
@@ -160,6 +191,7 @@ export default function SansaleScenes({
   function captionOf(scene: Scene): string {
     if (scene.feature !== undefined) return features[scene.feature].caption;
     if (scene.key === "fit") return episode.fit?.caption ?? "";
+    if (scene.key === "verdict") return "";
     if (isIntro(scene.key)) return intro?.captions[scene.key] ?? "";
     return episode.captions[FIXED[scene.key as keyof typeof FIXED]];
   }
@@ -171,6 +203,10 @@ export default function SansaleScenes({
     if (scene.key === "fit") {
       if (!episode.fit?.tags.length) return "Đang tắt";
       return [episode.fit.tags.join(" · "), episode.fit.caption].filter(Boolean).join(" · ");
+    }
+    if (scene.key === "verdict") {
+      const review = episode.review;
+      return [review?.score != null ? `${review.score}/10` : "", ...(review?.pros ?? [])].filter(Boolean).join(" · ");
     }
     return (scene.key === "hook" && typed("hook")) || captionOf(scene);
   }
@@ -208,7 +244,9 @@ export default function SansaleScenes({
   }
   function addFeature() {
     const feature = { id: newFeatureId(), label: "", sub: "", caption: "", focus: null, icon: "none" };
-    edit({ features: [...features, feature] });
+    edit(
+      isReview ? { feature_mode: "own_photo", features: [...features, feature] } : { features: [...features, feature] },
+    );
     setChosen(`f:${feature.id}`);
   }
   function editCaption(scene: Scene, caption: string) {
@@ -227,6 +265,42 @@ export default function SansaleScenes({
   }
   function editSpoken(key: string, text: string) {
     edit({ voice: { on: episode.voice?.on ?? false, lines: { ...(episode.voice?.lines ?? {}), [key]: text } } });
+  }
+  function editReview(patch: Partial<NonNullable<SansaleEpisode["review"]>>) {
+    edit({ review: { ...episode.review!, ...patch } });
+  }
+  function editReviewList(key: "pros" | "cons", index: number, value: string) {
+    const list = [...episode.review![key]];
+    list[index] = value;
+    editReview({ [key]: list });
+  }
+  function editCta(index: number, value: string) {
+    const list = [...(episode.cta ?? [])];
+    list[index] = value;
+    edit({ cta: list });
+  }
+  const bad = (field: string) => issues.some((issue) => issue.field === field);
+  /** A short clip of the member's own, cut to 2–4 seconds, becomes the feature's picture. */
+  async function putClip(scene: Scene, file: File, start: number, seconds: number) {
+    setUploading(true);
+    try {
+      await flush();
+      const photo = await upload<SansalePhoto>(`/sansale/${video.id}/clips`, file, {
+        start: String(start),
+        seconds: String(seconds),
+      });
+      setAdded((current) => ({ ...current, [String(photo.media_id)]: photo }));
+      edit({
+        feature_mode: "own_photo",
+        features: features.map((item, at) =>
+          at === scene.feature ? { ...item, photo_media: photo.media_id, point: null } : item,
+        ),
+      });
+    } catch (err) {
+      message.error(errorMessage(err));
+    } finally {
+      setUploading(false);
+    }
   }
   /** Fetched by the server at once, then put on the scene. */
   async function store(scene: Scene, source: File | string) {
@@ -369,6 +443,16 @@ export default function SansaleScenes({
             <span style={{ color: theme?.highlight }}>{episode.dealPrice.toLocaleString("vi-VN")}đ</span>
           )}
           {open.key === "fit" && episode.fit?.tags.map((tag) => <small key={tag}>{tag}</small>)}
+          {open.key === "verdict" && (
+            <>
+              <span style={{ color: theme?.highlight }}>
+                {episode.review?.score != null ? `${episode.review.score}/10` : ""}
+              </span>
+              {episode.review?.pros.map((pro) => (
+                <small key={pro}>{pro}</small>
+              ))}
+            </>
+          )}
           <p>{captionOf(open)}</p>
         </Flex>
       )}
@@ -473,20 +557,18 @@ export default function SansaleScenes({
                 />
               </Labelled>
             ))}
-            {episode.series !== "review" && (
-              <Labelled id="sansale-hook-mode" label="Dòng nhấn nói về">
-                <Segmented
-                  id="sansale-hook-mode"
-                  aria-label="Dòng nhấn nói về"
-                  value={hookMode}
-                  onChange={(mode) => edit({ hook_mode: mode as "money" | "percent" })}
-                  options={[
-                    { value: "percent", label: "Phần trăm giảm" },
-                    { value: "money", label: "Số tiền giảm" },
-                  ]}
-                />
-              </Labelled>
-            )}
+            <Labelled id="sansale-hook-mode" label="Dòng nhấn nói về">
+              <Segmented
+                id="sansale-hook-mode"
+                aria-label="Dòng nhấn nói về"
+                value={hookMode}
+                onChange={(mode) => edit({ hook_mode: mode as "money" | "percent" })}
+                options={[
+                  { value: "percent", label: "Phần trăm giảm" },
+                  { value: "money", label: "Số tiền giảm" },
+                ]}
+              />
+            </Labelled>
           </Flex>
         )}
         {key === "product" && (
@@ -564,19 +646,130 @@ export default function SansaleScenes({
           </Flex>
         )}
 
+        {key === "verdict" && episode.review && (
+          <Flex vertical gap={8} data-testid="sansale-review-block">
+            <Flex wrap gap={8}>
+              {episode.review.pros.map((pro, at) => (
+                <Labelled key={at} id={`sansale-pro-${at + 1}`} label={`Ưu điểm ${at + 1}`}>
+                  <Input
+                    id={`sansale-pro-${at + 1}`}
+                    value={pro}
+                    status={bad(`sansale-pro-${at + 1}`) ? "error" : undefined}
+                    onChange={(event) => editReviewList("pros", at, event.target.value)}
+                    style={TOUCH}
+                  />
+                </Labelled>
+              ))}
+            </Flex>
+            <Flex wrap gap={8}>
+              {episode.review.cons.map((con, at) => (
+                <Labelled key={at} id={`sansale-con-${at + 1}`} label={`Nhược điểm ${at + 1}`}>
+                  <Input
+                    id={`sansale-con-${at + 1}`}
+                    value={con}
+                    status={bad(`sansale-con-${at + 1}`) ? "error" : undefined}
+                    onChange={(event) => editReviewList("cons", at, event.target.value)}
+                    style={TOUCH}
+                  />
+                  <Select
+                    aria-label={`Mức độ nhược điểm ${at + 1}`}
+                    allowClear
+                    placeholder="Mức độ"
+                    value={episode.review!.conLevels?.[at] || undefined}
+                    options={CON_LEVELS.map((level) => ({ value: level, label: level }))}
+                    onChange={(level?: string) => {
+                      const levels = episode.review!.cons.map((_, n) => episode.review!.conLevels?.[n] ?? "");
+                      levels[at] = level ?? "";
+                      editReview({ conLevels: levels });
+                    }}
+                    style={{ width: "100%", minHeight: 44 }}
+                  />
+                </Labelled>
+              ))}
+              {episode.review.cons.length < 2 && (
+                <Button
+                  data-testid="sansale-add-con"
+                  style={TOUCH}
+                  onClick={() =>
+                    editReview({
+                      cons: [...episode.review!.cons, ""],
+                      conLevels: [...episode.review!.cons.map((_, n) => episode.review!.conLevels?.[n] ?? ""), ""],
+                    })
+                  }
+                >
+                  Thêm nhược điểm
+                </Button>
+              )}
+            </Flex>
+            <Flex wrap gap={8}>
+              <Labelled id="sansale-fit" label="Dành cho (2–3 nhãn)">
+                <Select
+                  id="sansale-fit"
+                  mode="tags"
+                  maxCount={3}
+                  open={false}
+                  tokenSeparators={[","]}
+                  value={episode.review.fit}
+                  onChange={(value: string[]) => editReview({ fit: value })}
+                  style={{ width: "100%", minHeight: 44 }}
+                />
+              </Labelled>
+              <Labelled id="sansale-not-fit" label="Không hợp với (tối đa 2 nhãn)">
+                <Select
+                  id="sansale-not-fit"
+                  mode="tags"
+                  maxCount={2}
+                  open={false}
+                  tokenSeparators={[","]}
+                  value={episode.review.notFit ?? []}
+                  onChange={(value: string[]) => editReview({ notFit: value })}
+                  style={{ width: "100%", minHeight: 44 }}
+                />
+              </Labelled>
+              <Labelled id="sansale-score" label="Điểm /10">
+                <InputNumber
+                  id="sansale-score"
+                  value={episode.review.score}
+                  min={0}
+                  max={10}
+                  step={0.5}
+                  onChange={(value) => editReview({ score: typeof value === "number" ? value : null })}
+                  style={{ width: "100%", ...TOUCH }}
+                />
+              </Labelled>
+            </Flex>
+          </Flex>
+        )}
+        {key === "outro" && isReview && (
+          <Flex wrap gap={8}>
+            {(episode.cta ?? []).map((line, at) => (
+              <Labelled key={at} id={`sansale-cta-${at + 1}`} label={`Phần kết ${at + 1}`}>
+                <Input
+                  id={`sansale-cta-${at + 1}`}
+                  value={line}
+                  onChange={(event) => editCta(at, event.target.value)}
+                  style={TOUCH}
+                />
+              </Labelled>
+            ))}
+          </Flex>
+        )}
+
         {!off && (
           <Flex wrap gap={8} align="start">
-            <Labelled id={`sansale-caption-${key}`} label="Phụ đề">
-              <Input.TextArea
-                id={`sansale-caption-${key}`}
-                value={captionOf(scene)}
-                maxLength={160}
-                autoSize={{ minRows: 1 }}
-                onPressEnter={(event) => event.preventDefault()}
-                onChange={(event) => editCaption(scene, event.target.value)}
-                style={TOUCH}
-              />
-            </Labelled>
+            {key !== "verdict" && (
+              <Labelled id={`sansale-caption-${key}`} label="Phụ đề">
+                <Input.TextArea
+                  id={`sansale-caption-${key}`}
+                  value={captionOf(scene)}
+                  maxLength={160}
+                  autoSize={{ minRows: 1 }}
+                  onPressEnter={(event) => event.preventDefault()}
+                  onChange={(event) => editCaption(scene, event.target.value)}
+                  style={TOUCH}
+                />
+              </Labelled>
+            )}
             <Labelled id={`sansale-voice-${key}`} label="Lời đọc (để trống thì đọc đúng phụ đề)">
               <Input.TextArea
                 id={`sansale-voice-${key}`}
@@ -623,9 +816,31 @@ export default function SansaleScenes({
             suggestion={suggestedQuery(episode.brand || episode.shortName || "", feature.label)}
             busy={uploading}
             onPicture={(source) => putPicture(scene, source)}
+            onClip={isReview ? (file, start, seconds) => void putClip(scene, file, start, seconds) : undefined}
             onRemove={() => removePicture(scene)}
             onQuery={(photo_query) => editFeature(index, { photo_query })}
           />
+        )}
+        {feature && isReview && (
+          <Flex wrap gap={8} align="center">
+            <Labelled id={`sansale-feature-${index + 1}-source`} label="Nguồn ảnh (tự chụp, shop, hãng)">
+              <Input
+                id={`sansale-feature-${index + 1}-source`}
+                value={feature.source ?? ""}
+                maxLength={60}
+                status={bad(`sansale-feature-${index + 1}-source`) ? "error" : undefined}
+                onChange={(event) => editFeature(index, { source: event.target.value })}
+                style={TOUCH}
+              />
+            </Labelled>
+            <Checkbox
+              checked={!!feature.star}
+              disabled={!feature.star && features.filter((item) => item.star).length >= 2}
+              onChange={(event) => editFeature(index, { star: event.target.checked })}
+            >
+              Tính năng ăn tiền (tối đa 2): cảnh dài hơn, chữ lớn hơn
+            </Checkbox>
+          </Flex>
         )}
         {feature && photoOf(feature.photo_media) && (
           <SansalePoint
@@ -796,12 +1011,23 @@ export default function SansaleScenes({
               )}
             </Flex>
           )}
+          {footage && (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }} data-testid="sansale-footage-hint">
+              Nên quay cho {footage.name}: {footage.items.join(" · ")}.
+            </Typography.Text>
+          )}
           {list.map((scene) => (
             <div key={scene.key}>
               {scene.key === open.key ? card(scene) : row(scene)}
               {scene.key === (features.length ? featureKey(features.at(-1)!, features.length - 1) : "price") &&
-                features.length < MAX_FEATURES && (
-                  <Button type="link" icon={<PlusOutlined />} onClick={addFeature} data-testid="sansale-add-feature">
+                features.length < maxFeatures && (
+                  <Button
+                    type="link"
+                    id="sansale-features"
+                    icon={<PlusOutlined />}
+                    onClick={addFeature}
+                    data-testid="sansale-add-feature"
+                  >
                     Thêm tính năng
                   </Button>
                 )}
