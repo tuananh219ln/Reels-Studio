@@ -168,15 +168,48 @@ def _run(argv: list[str], cwd: Path, what: str) -> None:
         raise SansaleRenderError(f"{what} lỗi", (done.stderr or done.stdout)[-4000:])
 
 
+def _remotion_command(root: Path) -> list[str]:
+    # The image has no npx (only npm is linked): the CLI is run from the package's own bin.
+    cli = root / "node_modules" / ".bin" / "remotion"
+    return [str(cli)] if cli.exists() else [shutil.which("npx") or "npx", "remotion"]
+
+
+def render_cover(props: dict, out: Path) -> Path:
+    """The cover image (docs/decisions/2026-12-10-sansale-cover-still.md): Remotion's `Cover` still of `props`, as a JPEG
+    at `out`. It shows the same photos as the video, so it is made while they are in public/."""
+    root = template_dir()
+    props_file = out.with_name("cover-props.json")
+    props_file.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
+    still = out.with_name("cover.png")
+    _run(
+        [
+            *_remotion_command(root),
+            "still",
+            "sansale/src/index.ts",
+            f"Cover-{COMPOSITION}",
+            str(still),
+            f"--props={props_file}",
+            "--public-dir=sansale/public",
+            "--log=error",
+        ],
+        root,
+        "Ảnh bìa",
+    )
+    try:
+        with Image.open(still) as image:
+            image.convert("RGB").save(out, "JPEG", quality=90)
+    except OSError:
+        raise SansaleRenderError("Không đọc được ảnh bìa vừa dựng") from None
+    return out
+
+
 def render_file(props: dict, out: Path, photo: Path | None = None) -> Path:
     """Remotion's render of `props`, then postfx.sh over it; the finished MP4 is `out`."""
     root = template_dir()
     raw = out.with_name("raw.mp4")
     props_file = out.with_name("props.json")
     props_file.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
-    # The image has no npx (only npm is linked): the CLI is run from the package's own bin.
-    cli = root / "node_modules" / ".bin" / "remotion"
-    command = [str(cli)] if cli.exists() else [shutil.which("npx") or "npx", "remotion"]
+    command = _remotion_command(root)
     _run(
         [
             *command,
@@ -207,6 +240,14 @@ def cover_second(video: Video) -> float | None:
     episode = video.sansale["episode"]
     plan = sansale_voice.timeline(episode, sansale_voice.spoken_seconds(video, episode))
     return round(sum(item["frames"] for item in plan["intro"]) / sansale_voice.FPS + THUMBNAIL_AT, 2)
+
+
+def cover_bytes(storage: DirectoryStorage, video: Video) -> bytes | None:
+    """The cover image of a Săn Sale video (its thumbnail) for the platforms that take an image (Facebook, YouTube);
+    None for any other video, or one without a thumbnail, which keep the frame they take from the MP4."""
+    if video.kind not in sansale.SANSALE_KINDS or not video.thumbnail_key or not storage.exists(video.thumbnail_key):
+        return None
+    return storage.path(video.thumbnail_key).read_bytes()
 
 
 def thumbnail(video_file: Path, target: Path, after: float = 0.0) -> bool:
@@ -277,10 +318,11 @@ def run(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
         stock_aspect = _aspect(photo) if pointed else None
         props = props_of(video, photo.name if photo else None, sound, own, stock_aspect)
         output = render_file(props, folder / "video.mp4", photo)
+        cover = _try_cover(props, folder / "cover.jpg")
         elapsed = time.monotonic() - started
         seconds = float(probe(find_tools().ffprobe, output)["format"]["duration"])
         measured = qc.measure(output, expect_sound=True)
-        save(db, storage, video, output, folder, seconds, elapsed, measured, signature)
+        save(db, storage, video, output, folder, seconds, elapsed, measured, signature, cover)
         log.info("Job %s rendered %.1fs of sansale video in %.1fs", job.id, seconds, elapsed)
     finally:
         if photo is not None:
@@ -289,6 +331,17 @@ def run(db: DbSession, job: Job, storage: DirectoryStorage) -> None:
             (public / item["file"]).unlink(missing_ok=True)
         sansale_voice.cleanup(sound_files)
         shutil.rmtree(folder, ignore_errors=True)
+
+
+def _try_cover(props: dict, out: Path) -> Path | None:
+    """The designed cover, or None: a cover that cannot be made leaves the thumbnail a frame of the hook, the video stands."""
+    try:
+        return render_cover(props, out)
+    except SansaleRenderError as err:
+        log.warning(
+            "Sansale cover not made, the thumbnail is a frame of the hook: %s %s", err.message, err.detail[-300:]
+        )
+        return None
 
 
 def save(
@@ -301,8 +354,9 @@ def save(
     elapsed: float,
     measured: dict | None,
     signature: str,
+    cover: Path | None = None,
 ) -> None:
-    """The MP4 (and a frame of it as thumbnail) becomes the video's, with the fingerprint of the data it shows; the old
+    """The MP4 (and its cover image, or a frame of it, as thumbnail) becomes the video's, with the fingerprint of the data it shows; the old
     files stay until the new ones are committed."""
     key = new_key(video.id, "video", "mp4")
     storage.save_file(key, output)
@@ -311,10 +365,14 @@ def save(
     video.mp4_key, video.mp4_seconds, video.render_seconds = key, seconds, round(elapsed, 1)
     video.rendered_signature, video.rendered_at = signature, now()
     video.sansale = {**video.sansale, "rendered": signature}
-    frame = folder / "thumb.jpg"
-    episode = video.sansale["episode"]
-    plan = sansale_voice.timeline(episode, sansale_voice.spoken_seconds(video, episode))
-    if thumbnail(output, frame, sum(item["frames"] for item in plan["intro"]) / sansale_voice.FPS):
+    frame = cover
+    if frame is None:
+        frame = folder / "thumb.jpg"
+        episode = video.sansale["episode"]
+        plan = sansale_voice.timeline(episode, sansale_voice.spoken_seconds(video, episode))
+        if not thumbnail(output, frame, sum(item["frames"] for item in plan["intro"]) / sansale_voice.FPS):
+            frame = None
+    if frame is not None:
         video.thumbnail_key = new_key(video.id, "thumb", "jpg")
         storage.save_file(video.thumbnail_key, frame)
     db.commit()
@@ -352,9 +410,10 @@ def _main(folder: Path, sample_id: str = COMPOSITION, voice: str = "", music: st
         props = {"ep": {**episode, **sound}}
     try:
         out = render_file(props, folder / f"{name}.mp4")
+        cover = None if voice or music else render_cover(props, folder / f"{name}-cover.jpg")
     finally:
         sansale_voice.cleanup(written)
-    print(f"ok {out.stat().st_size} bytes")
+    print(f"ok {out.stat().st_size} bytes" + (f", cover {cover.stat().st_size} bytes" if cover else ""))
     print("AUDIO", name, json.dumps(sansale_voice.report(out)))
 
 

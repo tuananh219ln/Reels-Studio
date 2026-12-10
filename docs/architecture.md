@@ -467,7 +467,8 @@ the video as before: HyperFrames never renders the whole video. A "Săn Sale" vi
   title come from its settled frame at 2.6 s (`videos.title_poster_second`), not from frame 0, which is nearly empty. The same second is the cover on TikTok (`video_cover_timestamp_ms`, direct posts only: a draft carries no
   `post_info`), Instagram (`thumb_offset`) and YouTube (`thumbnails.set` after the upload, which YouTube allows on verified
   channels only: a refusal is logged and the upload stands); `videos.motion_cover_second` is None for any other title,
-  which keeps each platform's own pick.
+  which keeps each platform's own pick. A Săn Sale video has a designed cover image instead (`sansale_render.render_cover`,
+  its thumbnail; Facebook and YouTube are sent it, `POST /api/sansale-cover/<id>` replaces it; [decision](decisions/2026-12-10-sansale-cover-still.md)).
   Not checked
   yet: video 259 against the owner's sample ([decision](decisions/2026-11-23-title-motion.md)).
 
