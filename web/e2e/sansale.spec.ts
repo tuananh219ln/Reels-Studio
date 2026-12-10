@@ -174,7 +174,7 @@ test("the voice switch shows a line per scene with its own spoken text, the cost
   await expect(page.getByTestId("sansale-music")).toBeVisible();
 });
 
-test("the Tính năng and Hợp với ai scenes are edited scene by scene and kept after a reload", async ({ page }) => {
+test("the Tính năng and Dành cho scenes are edited scene by scene and kept after a reload", async ({ page }) => {
   await loginAsSeed(page);
   const id = await sansaleVideo(page);
   await page.goto(`/videos/${id}`);
@@ -186,7 +186,7 @@ test("the Tính năng and Hợp với ai scenes are edited scene by scene and ke
   await page.getByRole("button", { name: "Đưa tính năng 2 lên" }).click();
   await expect(page.getByTestId("sansale-scene-label")).toContainText("Cảnh 4 · Tính năng 1");
   await page.getByTestId("sansale-line-fit").click();
-  await page.getByRole("switch", { name: "Bật cảnh Hợp với ai" }).click();
+  await page.getByRole("switch", { name: "Bật cảnh Dành cho" }).click();
   await page.locator("#sansale-fit-tags").fill("NÂNG CẤP");
   await page.locator("#sansale-fit-tags").press("Enter");
   await expect(page.getByTestId("sansale-save-status")).toContainText("Đã lưu");

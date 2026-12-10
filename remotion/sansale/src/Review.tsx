@@ -76,7 +76,7 @@ export const ReviewVerdict: React.FC<{ep: Ep; t: Theme; fx: {sparks?: boolean}; 
         </div>
         <div style={{position: 'absolute', top: 870, left: 90, right: 90, display: 'flex', alignItems: 'center', justifyContent: 'space-between'}}>
           <div>
-            <div style={{fontFamily: FONT, fontWeight: 800, fontSize: 30, letterSpacing: 6, color: t.highlight, marginBottom: 16, opacity: interpolate(f, [m(48), m(54)], [0, 1], clamp)}}>HỢP VỚI</div>
+            <div style={{fontFamily: FONT, fontWeight: 800, fontSize: 30, letterSpacing: 6, color: t.highlight, marginBottom: 16, opacity: interpolate(f, [m(48), m(54)], [0, 1], clamp)}}>DÀNH CHO</div>
             <div style={{display: 'flex', flexDirection: 'column', gap: 14}}>
               {r.fit.map((x, i) => {
                 const p = spring({frame: f - m(50 + i * 5), fps, config: {damping: 12}});
