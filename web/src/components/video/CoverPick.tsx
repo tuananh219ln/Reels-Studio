@@ -1,6 +1,6 @@
 "use client";
 
-import { UploadOutlined } from "@ant-design/icons";
+import { DownloadOutlined, UploadOutlined } from "@ant-design/icons";
 import { App, Button, Flex, Typography } from "antd";
 import { useRef, useState } from "react";
 import { errorMessage, upload, type VideoDetail } from "@/lib/api";
@@ -44,7 +44,8 @@ export default function CoverPick({ video }: { video: VideoDetail }) {
       <Flex vertical gap={4} align="flex-start">
         <Typography.Text strong>Ảnh bìa</Typography.Text>
         <Typography.Text type="secondary">
-          Facebook và YouTube dùng ảnh này. TikTok và Instagram lấy khung hook trong video.
+          Facebook và YouTube dùng ảnh này. TikTok và Instagram lấy khung hook trong video; muốn có ảnh bìa này trên
+          TikTok, bấm Tải ảnh bìa rồi chọn ảnh khi đăng trong app TikTok.
         </Typography.Text>
         <input
           ref={input}
@@ -54,9 +55,14 @@ export default function CoverPick({ video }: { video: VideoDetail }) {
           aria-label="Chọn ảnh bìa khác"
           onChange={(event) => void chosen(event.target.files?.[0])}
         />
-        <Button size="small" icon={<UploadOutlined />} loading={busy} onClick={() => input.current?.click()}>
-          Đổi ảnh khác
-        </Button>
+        <Flex gap={8} wrap>
+          <Button size="small" icon={<UploadOutlined />} loading={busy} onClick={() => input.current?.click()}>
+            Đổi ảnh khác
+          </Button>
+          <Button size="small" icon={<DownloadOutlined />} href={video.thumbnail_url} download={`bia-${video.id}.jpg`}>
+            Tải ảnh bìa
+          </Button>
+        </Flex>
       </Flex>
     </Flex>
   );
