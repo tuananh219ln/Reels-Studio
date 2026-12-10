@@ -2933,6 +2933,31 @@ export async function upload<T>(path: string, file: File, fields: Record<string,
   return send<T>(path, { method: "POST", body: form });
 }
 
+/** "Clip từ link": the video behind a TikTok link (or a link to a video file) of a Săn Sale video, fetched by the api and
+ * returned as a file, for the page to cut. Failures are ApiErrors like `api`'s. */
+export async function downloadClipLink(videoId: number, url: string): Promise<File> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/sansale/${videoId}/clip-link`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError(0, "connection", CONNECTION_MESSAGE);
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    if (data && typeof data.code === "string" && typeof data.message === "string") {
+      throw new ApiError(response.status, data.code, data.message);
+    }
+    throw new ApiError(response.status, "connection", CONNECTION_MESSAGE);
+  }
+  const blob = await response.blob();
+  return new File([blob], "clip-link.mp4", { type: blob.type || "video/mp4" });
+}
+
 /** A multipart form, with or without a file (the file goes only when given). */
 export async function postForm<T>(path: string, fields: Record<string, string>, file?: File | null): Promise<T> {
   const form = new FormData();

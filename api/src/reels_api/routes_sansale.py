@@ -1,17 +1,22 @@
 """Editing a "Săn Sale" video's episode (docs/decisions/2026-12-05-sansale-video-kind.md): a part at a time, saved as it is
 typed, and the new list of what is wrong sent back with the video so the page shows it at once."""
 
+import shutil
+import tempfile
 from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
+from starlette.background import BackgroundTask
 
 from . import (
     clips,
     post_comments,
+    remote_media,
     sansale,
     sansale_buildpc,
     sansale_intro,
@@ -187,6 +192,45 @@ def add_clip(
     )
     db.commit()
     return added
+
+
+class ClipLinkBody(BaseModel):
+    url: str = ""
+
+
+@router.post("/{video_id}/clip-link")
+def clip_link(
+    video_id: int,
+    body: ClipLinkBody,
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+) -> FileResponse:
+    """ "Clip từ link": a TikTok video's link (or a link to a video file) fetched by the server and sent back as it is,
+    so the page cuts 2–4 seconds of it as it does a file from the computer (`add_clip` then keeps the cut). Nothing is
+    stored here and the video row is not locked: the download can take a minute."""
+    video = db.get(Video, video_id)
+    if video is None or video.kind not in sansale.SANSALE_KINDS or not video.sansale:
+        raise ApiError(409, "not_sansale", "Video này không phải kiểu “Săn Sale”")
+    url = body.url.strip()
+    if not url:
+        raise sansale.invalid("Hãy dán link video TikTok hoặc link file video")
+    folder = Path(tempfile.mkdtemp(prefix="reels_cliplink_"))
+    try:
+        found = remote_media.download(url, folder)
+        if found.clip is None:
+            raise remote_media.RemoteMediaError("Link này là ảnh, không phải video: hãy dán link video TikTok")
+    except remote_media.RemoteMediaError as err:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise sansale.invalid(str(err)) from None
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    types = {".webm": "video/webm", ".mov": "video/quicktime"}
+    return FileResponse(
+        found.clip,
+        media_type=types.get(found.clip.suffix.lower(), "video/mp4"),
+        background=BackgroundTask(shutil.rmtree, folder, True),
+    )
 
 
 @router.get("/{video_id}/photos/{media_id}")
