@@ -42,6 +42,12 @@ class Feature(BaseModel):
     icon: Literal["wifi", "ram", "vrm", "m2", "pcie", "fan", "size", "power", "none"] = Field(
         "none", description="Biểu tượng cạnh chữ lớn (không dùng cho tập mới)"
     )
+    source: str = Field(
+        "",
+        max_length=sansale.FEATURE_SOURCE_MAX,
+        description="Nguồn ảnh/clip: tự chụp, shop hoặc hãng (để người duyệt kiểm tra)",
+    )
+    star: bool = Field(False, description="Tính năng ăn tiền (tối đa 2): cảnh dài 4,0 giây, chữ lớn hơn")
     id: str | None = Field(
         None, description="Mã của tính năng (đọc ở sansale.episode.features[].id), để giọng và ảnh đi theo nó"
     )
@@ -205,7 +211,10 @@ def picture_of(db: DbSession, storage: DirectoryStorage, video_id: int, scene: s
         if index >= len(features):
             raise ApiError(422, "no_scene", f"Tập không có tính năng {index + 1}")
         item, media = features[index], features[index].get("photo_media")
-    key = (sansale_photos.of(video.sansale).get(str(media)) or {}).get("file")
+    found = sansale_photos.of(video.sansale).get(str(media)) or {}
+    if found.get("kind") == "video":
+        raise ApiError(422, "clip_scene", "Cảnh này dùng clip, không có ảnh để xem")
+    key = found.get("file")
     if key is None and scene == "product" and episode.get("photo") is not None:
         product = db.get(AffiliateProduct, episode["photo"])
         if product and product.image_key:

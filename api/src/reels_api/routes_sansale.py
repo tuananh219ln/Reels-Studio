@@ -9,7 +9,17 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from . import sansale, sansale_buildpc, sansale_intro, sansale_photos, sansale_price, sansale_shop, sansale_voice
+from . import (
+    clips,
+    post_comments,
+    sansale,
+    sansale_buildpc,
+    sansale_intro,
+    sansale_photos,
+    sansale_price,
+    sansale_shop,
+    sansale_voice,
+)
 from .db import get_db
 from .errors import ApiError
 from .models import BuildpcSlot, Session, Video
@@ -59,6 +69,8 @@ def patch_episode(
         elif "priced_at" in before:
             episode["priced_at"] = before["priced_at"]
         data["episode"] = episode
+        if episode.get("buy_link") != before.get("buy_link"):  # the comments already written say the new link
+            post_comments.ask_after_edit(db, video)
         # The app's own name follows the short name; a name a member typed is left alone.
         if data.get("name_prefix") and video.name in (None, data.get("auto_name")):
             video.name = data["auto_name"] = sansale_buildpc.internal_name(data["name_prefix"], episode)
@@ -152,6 +164,27 @@ def add_photo(
         added = sansale_photos.add_link(db, storage, video, me.user_id, url.strip())
     else:
         raise sansale.invalid("Hãy chọn ảnh hoặc dán link ảnh")
+    db.commit()
+    return added
+
+
+@router.post("/{video_id}/clips", status_code=201)
+def add_clip(
+    video_id: int,
+    file: UploadFile = File(...),
+    start: float = Form(0.0),
+    seconds: float = Form(3.0),
+    me: Session = Depends(current_member),
+    db: DbSession = Depends(get_db),
+    storage: DirectoryStorage = Depends(get_storage),
+) -> dict:
+    """A short clip for a feature scene: `seconds` (2–4) of the file from `start`, cut by the server and kept with the
+    video like a picture (its `media_id` goes in the feature's `photo_media`)."""
+    video = _sansale(db, video_id)
+    ensure_unlocked(db, video)
+    added = sansale_photos.add_clip(
+        db, storage, video, me.user_id, file.file.read(clips.MAX_CLIP_BYTES + 1), start, seconds
+    )
     db.commit()
     return added
 

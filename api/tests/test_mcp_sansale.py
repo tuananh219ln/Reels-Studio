@@ -37,7 +37,9 @@ def test_the_tool_lists_its_limits_in_its_schema(mcp_client, db):  # noqa: F811
     properties = tool["inputSchema"]["properties"]
     assert "3 tính năng" in tool["description"] and "0–1" in tool["description"]
     features = next(option for option in properties["features"]["anyOf"] if option.get("type") == "array")
-    assert features["maxItems"] == sansale.FEATURES_MAX
+    assert (
+        features["maxItems"] == sansale.REVIEW_FEATURES_MAX
+    )  # the schema takes the larger limit; Build PC is refused past 3
     schema = tool["inputSchema"]["$defs"]
     assert schema["Feature"]["properties"]["label"]["maxLength"] == sansale.FEATURE_LABEL_MAX
     assert tuple(schema["Feature"]["properties"]["icon"]["enum"]) == sansale.FEATURE_ICONS

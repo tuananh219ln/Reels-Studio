@@ -335,7 +335,7 @@ export default function SansaleScenes({
       style={{ background: theme?.bg ?? "#050505", borderColor: theme?.primary ?? "#888" }}
     >
       {rendered ? (
-        <video ref={player} controls preload="metadata" src={`/api/videos/${video.id}/video.mp4`}>
+        <video ref={player} controls preload="metadata" src={video.mp4?.url}>
           <track kind="captions" />
         </video>
       ) : (
@@ -597,6 +597,7 @@ export default function SansaleScenes({
             empty={stock ? "Chưa có ảnh riêng: dùng ảnh của kho." : "Chưa có ảnh: video dùng hình vẽ."}
             query={episode.photo_query}
             suggestion={suggestedQuery(episode.brand || episode.shortName || "")}
+            transparent
             busy={uploading}
             onPicture={(source) => putPicture(scene, source)}
             onRemove={() => removePicture(scene)}

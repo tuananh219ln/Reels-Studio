@@ -10,6 +10,7 @@ import {
   Flex,
   Input,
   InputNumber,
+  Segmented,
   Select,
   Switch,
   Tag,
@@ -58,6 +59,34 @@ function focusField(field: string) {
 }
 
 /** A labelled input. A warned one has its label in red with "· cần kiểm tra". */
+/** The product's own affiliate link, typed by the member: the pinned comment says "Săn tại đây: <link>" with it. It is
+ * saved when the field is left, and only when it is empty or a web address (the api refuses the rest). */
+function BuyLinkField({ value, onSave }: { value: string; onSave: (link: string) => void }) {
+  const [text, setText] = useState(value);
+  const bad = text.trim() !== "" && !/^https?:\/\/\S+$/.test(text.trim());
+  return (
+    <Field id="sansale-buy-link" label="Link affiliate" note="bình luận ghim: “Săn tại đây: …”" bad={bad}>
+      <Input
+        id="sansale-buy-link"
+        value={text}
+        maxLength={500}
+        status={bad ? "error" : undefined}
+        placeholder="https://s.shopee.vn/…"
+        onChange={(event) => setText(event.target.value)}
+        onBlur={() => {
+          if (!bad && text.trim() !== value) onSave(text.trim());
+        }}
+        style={TOUCH}
+      />
+      {bad && (
+        <Typography.Text type="danger" style={{ fontSize: 12 }}>
+          Link phải bắt đầu bằng http:// hoặc https://
+        </Typography.Text>
+      )}
+    </Field>
+  );
+}
+
 function Field({
   id,
   label,
@@ -88,6 +117,7 @@ function Field({
   );
 }
 
+const CON_LEVELS = ["nhẹ", "vừa", "đáng cân nhắc"];
 const TOUCH = { minHeight: 44 } as const;
 
 /**
@@ -457,6 +487,13 @@ export default function SansaleReview({
   const posts = (
     <Flex vertical gap={8} className="panel-card" data-testid="sansale-post">
       <Typography.Text strong>Khi đăng</Typography.Text>
+      {episode.series !== "review" && (
+        <BuyLinkField
+          key={episode.buy_link ?? ""}
+          value={episode.buy_link ?? ""}
+          onSave={(buy_link) => edit({ buy_link })}
+        />
+      )}
       <div id="sansale-affiliate" tabIndex={-1} style={{ fontSize: 13 }}>
         <Typography.Text type={warned.has("sansale-affiliate") ? "danger" : "secondary"}>
           Affiliate:{" "}
@@ -643,12 +680,7 @@ export default function SansaleReview({
               }}
             >
               {video.mp4 && state.rendered ? (
-                <video
-                  controls
-                  preload="metadata"
-                  src={`/api/videos/${id}/video.mp4`}
-                  style={{ width: "100%", height: "100%" }}
-                >
+                <video controls preload="metadata" src={video.mp4.url} style={{ width: "100%", height: "100%" }}>
                   <track kind="captions" />
                 </video>
               ) : (
@@ -742,6 +774,18 @@ export default function SansaleReview({
                     />
                   </Field>
                 ))}
+                <Field id="sansale-hook-mode" label="Dòng nhấn nói về">
+                  <Segmented
+                    id="sansale-hook-mode"
+                    aria-label="Dòng nhấn nói về"
+                    value={episode.hook_mode ?? (episode.hook[2]?.includes("%") ? "percent" : "money")}
+                    onChange={(mode) => edit({ hook_mode: mode as "money" | "percent" })}
+                    options={[
+                      { value: "percent", label: "Phần trăm giảm" },
+                      { value: "money", label: "Số tiền giảm" },
+                    ]}
+                  />
+                </Field>
               </Flex>
             </Flex>
 
@@ -881,8 +925,38 @@ export default function SansaleReview({
                         onChange={(event) => editReviewList("cons", index, event.target.value)}
                         style={TOUCH}
                       />
+                      <Select
+                        aria-label={`Mức độ nhược điểm ${index + 1}`}
+                        allowClear
+                        placeholder="Mức độ"
+                        value={episode.review!.conLevels?.[index] || undefined}
+                        options={CON_LEVELS.map((level) => ({ value: level, label: level }))}
+                        onChange={(level?: string) => {
+                          const levels = episode.review!.cons.map((_, at) => episode.review!.conLevels?.[at] ?? "");
+                          levels[index] = level ?? "";
+                          editReview({ conLevels: levels });
+                        }}
+                        style={{ width: "100%", minHeight: 44 }}
+                      />
                     </Field>
                   ))}
+                  {episode.review.cons.length < 2 && (
+                    <Button
+                      data-testid="sansale-add-con"
+                      style={TOUCH}
+                      onClick={() =>
+                        editReview({
+                          cons: [...episode.review!.cons, ""],
+                          conLevels: [
+                            ...episode.review!.cons.map((_, at) => episode.review!.conLevels?.[at] ?? ""),
+                            "",
+                          ],
+                        })
+                      }
+                    >
+                      Thêm nhược điểm
+                    </Button>
+                  )}
                 </Flex>
                 <Flex wrap gap={8}>
                   <Field id="sansale-fit" label="Dành cho" note="2–3 nhãn">
@@ -894,6 +968,18 @@ export default function SansaleReview({
                       tokenSeparators={[","]}
                       value={episode.review.fit}
                       onChange={(value: string[]) => editReview({ fit: value })}
+                      style={{ width: "100%", minHeight: 44 }}
+                    />
+                  </Field>
+                  <Field id="sansale-not-fit" label="Không hợp với" note="tối đa 2 nhãn">
+                    <Select
+                      id="sansale-not-fit"
+                      mode="tags"
+                      maxCount={2}
+                      open={false}
+                      tokenSeparators={[","]}
+                      value={episode.review.notFit ?? []}
+                      onChange={(value: string[]) => editReview({ notFit: value })}
                       style={{ width: "100%", minHeight: 44 }}
                     />
                   </Field>
@@ -1043,7 +1129,7 @@ export default function SansaleReview({
                           <Input.TextArea
                             id={`sansale-voice-${line.key}`}
                             value={episode.voice?.lines?.[line.key] ?? ""}
-                            placeholder={line.caption}
+                            placeholder={line.caption || line.text}
                             autoSize={{ minRows: 1 }}
                             onPressEnter={(event) => event.preventDefault()}
                             onChange={(event) =>
@@ -1089,6 +1175,13 @@ export default function SansaleReview({
                   style={TOUCH}
                 />
               </Field>
+              {episode.series !== "review" && (
+                <BuyLinkField
+                  key={episode.buy_link ?? ""}
+                  value={episode.buy_link ?? ""}
+                  onSave={(buy_link) => edit({ buy_link })}
+                />
+              )}
               <div id="sansale-affiliate" tabIndex={-1} style={{ fontSize: 13 }}>
                 <Typography.Text type={warned.has("sansale-affiliate") ? "danger" : "secondary"}>
                   Affiliate:{" "}

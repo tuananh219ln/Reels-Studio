@@ -9,7 +9,9 @@ import {Sparks} from './Fx';
 
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 
-const Row: React.FC<{at: number; icon: 'ok' | 'no'; text: string; t: Theme}> = ({at, icon, text, t}) => {
+const LEVEL_COLOR: Record<string, string> = {'nhẹ': '#ffb627', 'vừa': '#ff8a3d', 'đáng cân nhắc': '#ff4d5e'};
+
+const Row: React.FC<{at: number; icon: 'ok' | 'no'; text: string; t: Theme; level?: string}> = ({at, icon, text, t, level}) => {
   const f = useCurrentFrame();
   const {fps} = useVideoConfig();
   const p = spring({frame: f - at, fps, config: {damping: 13}});
@@ -24,6 +26,7 @@ const Row: React.FC<{at: number; icon: 'ok' | 'no'; text: string; t: Theme}> = (
         </svg>
       </div>
       <div style={{fontFamily: FONT, fontWeight: 800, fontSize: 40, color: '#fff'}}>{text}</div>
+      {level && <div style={{padding: '4px 16px', borderRadius: 30, border: `3px solid ${LEVEL_COLOR[level] ?? c}`, fontFamily: FONT, fontWeight: 800, fontSize: 26, color: LEVEL_COLOR[level] ?? c, whiteSpace: 'nowrap'}}>{level}</div>}
     </div>
   );
 };
@@ -50,12 +53,16 @@ const ScoreRing: React.FC<{score: number; at: number; t: Theme}> = ({score, at, 
   );
 };
 
-export const ReviewVerdict: React.FC<{ep: Ep; t: Theme; fx: {sparks?: boolean}}> = ({ep, t, fx}) => {
+// `at`: frame cục bộ nơi cảnh kết bắt đầu (cảnh Đánh giá dài bấy nhiêu frame, mặc định 118). Mọi mốc hiện ra của phần đánh giá
+// giãn theo at/118 để khớp câu đọc dài hơn; at = 118 thì giữ nguyên như trước.
+export const ReviewVerdict: React.FC<{ep: Ep; t: Theme; fx: {sparks?: boolean}; at?: number}> = ({ep, t, fx, at = 118}) => {
   const f = useCurrentFrame();
   const {fps} = useVideoConfig();
   const r = ep.review!;
-  const outro = f >= 118;
-  const dim = outro ? interpolate(f, [118, 126], [1, 0.08], clamp) : 1;
+  const k = at / 118;
+  const m = (x: number) => Math.round(x * k);
+  const outro = f >= at;
+  const dim = outro ? interpolate(f, [at, at + 8], [1, 0.08], clamp) : 1;
   return (
     <AbsoluteFill>
       <div style={{opacity: dim}}>
@@ -64,36 +71,47 @@ export const ReviewVerdict: React.FC<{ep: Ep; t: Theme; fx: {sparks?: boolean}}>
           <div style={{fontFamily: HF, fontWeight: 900, fontSize: hk(76), color: '#fff'}}>ĐÁNG MUA KHÔNG?</div>
         </div>
         <div style={{position: 'absolute', top: 420, left: 90, right: 90}}>
-          {r.pros.map((p, i) => <Row key={i} at={10 + i * 10} icon="ok" text={p} t={t} />)}
-          {r.cons.map((p, i) => <Row key={`c${i}`} at={42 + i * 6} icon="no" text={p} t={t} />)}
+          {r.pros.map((p, i) => <Row key={i} at={m(10 + i * 10)} icon="ok" text={p} t={t} />)}
+          {r.cons.map((p, i) => <Row key={`c${i}`} at={m(42 + i * 6)} icon="no" text={p} t={t} level={r.conLevels?.[i]} />)}
         </div>
         <div style={{position: 'absolute', top: 870, left: 90, right: 90, display: 'flex', alignItems: 'center', justifyContent: 'space-between'}}>
           <div>
-            <div style={{fontFamily: FONT, fontWeight: 800, fontSize: 30, letterSpacing: 6, color: t.highlight, marginBottom: 16, opacity: interpolate(f, [48, 54], [0, 1], clamp)}}>DÀNH CHO</div>
+            <div style={{fontFamily: FONT, fontWeight: 800, fontSize: 30, letterSpacing: 6, color: t.highlight, marginBottom: 16, opacity: interpolate(f, [m(48), m(54)], [0, 1], clamp)}}>DÀNH CHO</div>
             <div style={{display: 'flex', flexDirection: 'column', gap: 14}}>
               {r.fit.map((x, i) => {
-                const p = spring({frame: f - 50 - i * 5, fps, config: {damping: 12}});
-                return <div key={x} style={{alignSelf: 'flex-start', padding: '10px 24px', borderRadius: 40, border: `3px solid ${i % 2 ? t.secondary : t.primary}`, background: rgba(i % 2 ? t.secondary : t.primary, 0.14), fontFamily: FONT, fontWeight: 800, fontSize: 34, color: '#fff', transform: `scale(${p})`, opacity: f < 50 + i * 5 ? 0 : 1}}>{x}</div>;
+                const p = spring({frame: f - m(50 + i * 5), fps, config: {damping: 12}});
+                return <div key={x} style={{alignSelf: 'flex-start', padding: '10px 24px', borderRadius: 40, border: `3px solid ${i % 2 ? t.secondary : t.primary}`, background: rgba(i % 2 ? t.secondary : t.primary, 0.14), fontFamily: FONT, fontWeight: 800, fontSize: 34, color: '#fff', transform: `scale(${p})`, opacity: f < m(50 + i * 5) ? 0 : 1}}>{x}</div>;
               })}
             </div>
           </div>
           <div style={{width: 320, display: 'flex', flexDirection: 'column', alignItems: 'center'}}>
-            <ScoreRing score={r.score} at={55} t={t} />
+            <ScoreRing score={r.score} at={m(55)} t={t} />
             <div style={{fontFamily: FONT, fontWeight: 800, fontSize: 24, letterSpacing: 4, color: 'rgba(255,255,255,0.6)', marginTop: 10, whiteSpace: 'nowrap'}}>ĐIỂM CỦA MÌNH</div>
           </div>
         </div>
-        {fx.sparks && <Sparks at={55} x={830} y={1020} colors={[t.secondary, t.primary, t.highlight]} n={50} />}
+        {!!r.notFit?.length && (
+          <div style={{position: 'absolute', top: 1215, left: 90}}>
+            <div style={{fontFamily: FONT, fontWeight: 800, fontSize: 30, letterSpacing: 6, color: '#ff4d5e', marginBottom: 14, opacity: interpolate(f, [m(60), m(66)], [0, 1], clamp)}}>KHÔNG HỢP VỚI</div>
+            <div style={{display: 'flex', flexDirection: 'column', gap: 14}}>
+              {r.notFit.map((x, i) => {
+                const p = spring({frame: f - m(64 + i * 5), fps, config: {damping: 12}});
+                return <div key={x} style={{alignSelf: 'flex-start', padding: '10px 24px', borderRadius: 40, border: '3px solid #ff4d5e', background: rgba('#ff4d5e', 0.14), fontFamily: FONT, fontWeight: 800, fontSize: 34, color: '#fff', transform: `scale(${p})`, opacity: f < m(64 + i * 5) ? 0 : 1}}>{x}</div>;
+              })}
+            </div>
+          </div>
+        )}
+        {fx.sparks && <Sparks at={m(55)} x={830} y={1020} colors={[t.secondary, t.primary, t.highlight]} n={50} />}
       </div>
-      {outro && <OutroCta ep={ep} t={t} />}
+      {outro && <OutroCta ep={ep} t={t} at={at} />}
     </AbsoluteFill>
   );
 };
 
-export const OutroCta: React.FC<{ep: Ep; t: Theme}> = ({ep, t}) => {
+export const OutroCta: React.FC<{ep: Ep; t: Theme; at?: number}> = ({ep, t, at = 118}) => {
   const f = useCurrentFrame();
   const {fps} = useVideoConfig();
-  const p = spring({frame: f - 120, fps, config: {damping: 11, stiffness: 160}});
-  const bob = Math.sin((f - 120) / 3) * 16;
+  const p = spring({frame: f - (at + 2), fps, config: {damping: 11, stiffness: 160}});
+  const bob = Math.sin((f - (at + 2)) / 3) * 16;
   return (
     <AbsoluteFill style={{justifyContent: 'center', alignItems: 'center'}}>
       <div style={{transform: `scale(${interpolate(p, [0, 1], [2.6, 1])})`, opacity: Math.min(1, p * 2), textAlign: 'center'}}>

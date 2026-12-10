@@ -6,7 +6,7 @@ import pytest
 from conftest import first_topic, needs_ffmpeg
 from fake_services import VIENEU_KEY
 from test_mcp import call, grant, mcp_client, payload  # noqa: F401  (mcp_client is a fixture)
-from test_sansale import BUILD
+from test_sansale import BUILD, REVIEW_READY
 from test_sansale_render import queue, remotion  # noqa: F401  (remotion is a fixture)
 from worker_helpers import committed, job_row  # noqa: F401  (committed is a fixture)
 
@@ -247,3 +247,45 @@ def test_the_mcp_tool_sets_the_shop_and_its_tick_for_a_review_only(mcp_client, d
         json={"topic": "", "knowledge_topic_id": topic, "kind": "sansale-buildpc", "episode": BUILD},
     )
     assert call(mcp_client, token, "update_sansale_voice", video_id=build.json()["id"], shop="X").get("isError")
+
+
+def review_with_voice(**voice) -> dict:
+    return sansale.check_episode({**REVIEW_READY, "voice": {"on": True, **voice}}, "sansale-review")
+
+
+def test_a_review_reads_its_verdict_from_its_pros_cons_fit_and_score_before_the_closing_line():
+    lines = sansale_voice.lines_of(review_with_voice())
+    assert [line["key"] for line in lines][-2:] == ["verdict", "outro"]
+    verdict = lines[-2]
+    assert verdict["label"] == "Đánh giá" and verdict["caption"] == ""
+    assert verdict["text"] == (
+        "Ưu điểm: Chạy mát, Gõ êm, Pin trâu. Nhược điểm: Hơi ồn. Hợp với Game, Đồ hoạ. Mình chấm tám rưỡi trên mười."
+    )
+    typed = sansale_voice.lines_of(review_with_voice(lines={"verdict": "chấm tám rưỡi thôi"}))[-2]
+    assert typed["text"] == "chấm tám rưỡi thôi"
+    assert "verdict" not in {line["key"] for line in sansale_voice.lines_of(with_voice())}  # Build PC has none
+
+
+def test_a_review_with_no_voice_is_as_long_as_before_and_its_two_last_scenes_follow_their_audio():
+    episode = review_with_voice()
+    plan = sansale_voice.timeline(episode)
+    assert (plan["verdict"], plan["outro"]) == (118, 32)
+    assert plan["verdict"] + plan["outro"] == sansale_voice.OUTRO
+    spoken = sansale_voice.timeline(episode, {"verdict": 8.0, "outro": 2.0})
+    assert (spoken["verdict"], spoken["outro"]) == (252, 72)  # 8.4 s and 2.4 s
+    assert spoken["total"] == plan["total"] - 150 + 252 + 72
+    starts = sansale_voice._starts(episode, spoken)
+    assert starts["outro"] - starts["verdict"] == 252
+
+
+def test_a_star_feature_is_read_in_a_scene_of_at_least_four_seconds():
+    star = {**REVIEW_READY["features"][0], "star": True}
+    episode = sansale.check_episode({**REVIEW_READY, "features": [star], "voice": {"on": True}}, "sansale-review")
+    assert sansale_voice.timeline(episode)["extras"][0]["frames"] == sansale_voice.FEATURE_LONG
+
+
+def test_the_verdict_says_how_much_a_con_matters_and_who_it_does_not_suit():
+    review = {**REVIEW_READY["review"], "conLevels": ["nhẹ"], "notFit": ["Dân văn phòng"]}
+    episode = sansale.check_episode({**REVIEW_READY, "review": review, "voice": {"on": True}}, "sansale-review")
+    text = sansale_voice.verdict_text(episode)
+    assert "Nhược điểm: Hơi ồn, mức nhẹ." in text and "Không hợp với Dân văn phòng." in text

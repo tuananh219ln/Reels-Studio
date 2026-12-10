@@ -968,6 +968,10 @@ def title_poster_second(scene: Scene) -> float | None:
 def motion_cover_second(db: DbSession, video: Video) -> float | None:
     """Where a platform's cover is taken in the MP4 when the video's title is a motion title (`title_poster_second`);
     None for any other title, which keeps the platform's own pick (or the first frame)."""
+    from . import sansale_render  # imported here: it imports this module
+
+    if (second := sansale_render.cover_second(video)) is not None:
+        return second
     title, _ = split_scenes(db, video)
     return title_poster_second(title) if title is not None else None
 
@@ -1961,6 +1965,7 @@ def sansale_state(video: Video, has_affiliate: bool, has_photo: bool = True) -> 
                 / sansale_voice.FPS,
                 1,
             ),
+            product_seconds=(sansale_voice.spoken_seconds(video, episode) or {}).get("product"),
             sound=sound,
             voice={
                 "missing": len(sansale_voice.lines_to_make(video, episode)) if reading else 0,
@@ -2005,7 +2010,9 @@ def video_payload(db: DbSession, video: Video) -> dict:
         "hand_written": video.hand_written,
         "buildpc": buildpc_state(video),
         "kind": video.kind,
-        "sansale": sansale_state(video, bool(products), _has_product_photo(video, products))
+        "sansale": sansale_state(
+            video, bool(products) or bool(sansale.buy_link_of(video)), _has_product_photo(video, products)
+        )
         if video.kind in sansale.SANSALE_KINDS
         else None,
         # Where a "Tự viết" script came from (the imported file's name, a source video's link); "" when unsaid.

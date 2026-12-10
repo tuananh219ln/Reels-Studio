@@ -13,7 +13,7 @@ import re
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from . import sansale_intro
+from . import sansale_intro, sansale_review_checks
 from .errors import ApiError
 
 KINDS = ("chia-canh", "sansale-buildpc", "sansale-review")
@@ -43,10 +43,19 @@ TRANSITIONS = ("glitch", "stripes", "iris", "blinds")
 # The "Tính năng" scenes of a Build PC episode (docs/decisions/2026-12-06-sansale-features.md; episodes.ts holds the same frames).
 FEATURE_STYLES = ("zoom", "callout", "split")
 FEATURE_ICONS = ("wifi", "ram", "vrm", "m2", "pcie", "fan", "size", "power", "none")
-FEATURES_MAX = 3
+FEATURES_MAX = 3  # a Build PC episode
+REVIEW_FEATURES_MAX = 5  # a review (docs/decisions/2026-12-08-review-five-features.md)
 SHOP_MAX = 60  # characters of the shop's name
 REVIEW_MIN_SECONDS, REVIEW_MAX_SECONDS = 25, 50  # a review shorter or longer than this only warns
 FEATURE_LABEL_MAX = 16
+CON_LEVELS = (
+    "nhẹ",
+    "vừa",
+    "đáng cân nhắc",
+)  # how much a con matters (docs/decisions/2026-12-09-review-notfit-levels.md)
+NOT_FIT_MAX = 2
+FEATURE_SOURCE_MAX = 60  # where a feature's picture or clip came from (the person who approves checks it)
+STAR_FEATURES_MAX = 2  # "tính năng ăn tiền": a longer scene with bigger words
 FEATURE_SUB_WORDS = 4
 CAPTION_WORDS = 20
 FIT_TAGS_MAX = 3
@@ -70,6 +79,21 @@ SLOTS = ("MAINBOARD", "CPU", "GPU", "RAM", "SSD", "PSU", "COOLER", "CASE")
 HOOK_LINE_MAX = 14  # characters of a hook line in the template's wide font
 SPEC_MAX = 26  # characters of a spec, a pro or a con
 PRICE_MAX_AGE = timedelta(hours=24)  # a price older than this is shown as "cần kiểm tra"
+
+
+def clean_link(value: object) -> str:
+    """The member's own affiliate link of the product ("" for none); `invalid` when it is not a web address."""
+    link = " ".join(str(value or "").split())
+    if not link:
+        return ""
+    if len(link) > 500 or not re.fullmatch(r"https?://\S+", link):
+        raise invalid("Link affiliate phải là địa chỉ web bắt đầu bằng http:// hoặc https://, tối đa 500 ký tự")
+    return link
+
+
+def buy_link_of(video) -> str:
+    """The link typed for the video's product ("" for none): the pinned comment says "Săn tại đây: <link>" with it."""
+    return ((video.sansale or {}).get("episode") or {}).get("buy_link") or ""
 
 
 def clean_shop(value: object) -> str:
@@ -132,6 +156,8 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
         "dealPrice": _price(raw.get("dealPrice"), "giá deal"),
         "captions": _list(raw.get("captions"), "phụ đề", 4, 160, empty=draft),
     }
+    if raw.get("hook_mode") in ("money", "percent"):  # what the hook's accent line says (sansale_price.py)
+        episode["hook_mode"] = raw["hook_mode"]
     tap = raw.get("tap")
     if kind == "sansale-buildpc":
         if isinstance(tap, bool) or not isinstance(tap, int) or not 1 <= tap <= 8:
@@ -155,8 +181,6 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
             episode["fit"] = fit
         if (intro := _intro(raw.get("intro"))) is not None:
             episode["intro"] = intro
-        if raw.get("hook_mode") in ("money", "percent"):  # what the hook's accent line says (sansale_price.py)
-            episode["hook_mode"] = raw["hook_mode"]
     else:
         # A review has no part of a series: what the template reads for one is fixed here, so every stored episode has the
         # template's own shape (`series`, `review.fit`, a top-level `cta`) and the samples are checked as they are.
@@ -179,7 +203,9 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
         episode["cta"] = _list(raw.get("cta"), "phần kết", 2, 40, empty=draft)
     # The scenes after the price: absent, the video is what it was before they existed (nothing is stored for them).
     # A review has them too; its "Hợp với ai" is the "Hợp với" box of the quick review, never a scene of its own.
-    if features := _features(raw.get("features"), draft):
+    if features := _features(
+        raw.get("features"), draft, REVIEW_FEATURES_MAX if kind == "sansale-review" else FEATURES_MAX
+    ):
         episode["features"] = features
         if raw.get("feature_mode") is not None:
             episode["feature_mode"] = _choice(raw["feature_mode"], FEATURE_MODES, "kiểu ảnh tính năng")
@@ -196,6 +222,8 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
         raise invalid("Giá deal phải thấp hơn giá tham khảo")
     if shop := clean_shop(raw.get("shop")):  # only words use it (sansale_shop.py): the render never reads it
         episode["shop"] = shop
+    if link := clean_link(raw.get("buy_link")):  # only the pinned comment uses it (affiliate.comment_text)
+        episode["buy_link"] = link
     if raw.get("say_shop") is True:  # the closing words name the shop only once a member says there is a booking
         episode["say_shop"] = True
     photo = raw.get("photo")  # a stock product's id (AffiliateProduct): its picture replaces the drawing in the video
@@ -207,7 +235,7 @@ def check_episode(raw, kind: str, *, draft: bool = False) -> dict:
     return episode
 
 
-VOICE_LINE_KEYS = (*sansale_intro.ALL_KEYS, "hook", "product", "price", "f1", "f2", "f3", "fit", "outro")
+VOICE_LINE_KEYS = (*sansale_intro.ALL_KEYS, "hook", "product", "price", "f1", "f2", "f3", "fit", "verdict", "outro")
 VOICE_LINE_MAX = 400
 
 
@@ -241,7 +269,7 @@ def _voice(raw) -> dict | None:
     lines = raw.get("lines") if isinstance(raw.get("lines"), dict) else {}
     unknown = [key for key in lines if not is_line_key(key)]
     if unknown:
-        raise invalid(f"Câu lời đọc “{unknown[0]}” không có (hook, product, price, f1, f2, f3, fit, outro)")
+        raise invalid(f"Câu lời đọc “{unknown[0]}” không có (hook, product, price, f1, f2, f3, fit, verdict, outro)")
     kept = {key: text for key in lines if (text := _text(lines.get(key), "lời đọc", VOICE_LINE_MAX, empty=True))}
     on = bool(raw.get("on"))
     return {"on": on, "lines": kept} if on or kept else None
@@ -295,12 +323,27 @@ def _review(raw, draft: bool = False) -> dict:
         isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 10 or (score * 2) % 1
     ):
         raise invalid("Điểm phải từ 0 đến 10, bước 0,5")
-    return {
+    found = {
         "pros": _list(raw.get("pros"), "ưu điểm", (1, 3), SPEC_MAX, empty=draft),
         "cons": _list(raw.get("cons"), "nhược điểm", (1, 2), SPEC_MAX, empty=draft),
         "fit": _list(raw.get("fit"), "nhãn hợp với", (2, 3), 20, empty=draft),
         "score": score,
     }
+    levels = raw.get("conLevels")
+    if levels is not None:  # one per con, "" for none; nothing is stored when none is set
+        if not isinstance(levels, list) or len(levels) > len(found["cons"]):
+            raise invalid("Mức độ nhược điểm phải khớp số nhược điểm")
+        levels = [_choice(level, ("", *CON_LEVELS), "mức độ nhược điểm") for level in levels]
+        if any(levels):
+            found["conLevels"] = levels + [""] * (len(found["cons"]) - len(levels))
+    not_fit = raw.get("notFit")
+    if not_fit is not None:
+        if not isinstance(not_fit, list) or len(not_fit) > NOT_FIT_MAX:
+            raise invalid(f"Tối đa {NOT_FIT_MAX} nhãn không hợp với")
+        labels = [_text(label, "nhãn không hợp với", 20, empty=True) for label in not_fit]
+        if labels := [label for label in labels if label]:
+            found["notFit"] = labels
+    return found
 
 
 def _words(text: str) -> int:
@@ -342,11 +385,24 @@ def _point(raw) -> dict:
     return {"point": {key: round(_unit(raw.get(key), "Điểm chỉ"), 4) for key in ("x", "y")}}
 
 
-def _features(raw, draft: bool) -> list[dict]:
+def _source_and_star(item: dict) -> dict:
+    """A feature's `source` and its `star` flag; nothing is stored for an empty source or an unticked star."""
+    found: dict = {}
+    if source := _text(item.get("source"), "nguồn ảnh", FEATURE_SOURCE_MAX, empty=True):
+        found["source"] = source
+    star = item.get("star")
+    if star is not None and not isinstance(star, bool):
+        raise invalid("Tính năng ăn tiền chỉ có bật hoặc tắt")
+    if star:
+        found["star"] = True
+    return found
+
+
+def _features(raw, draft: bool, limit: int = FEATURES_MAX) -> list[dict]:
     if raw is None:
         return []
-    if not isinstance(raw, list) or len(raw) > FEATURES_MAX:
-        raise invalid(f"Tối đa {FEATURES_MAX} tính năng")
+    if not isinstance(raw, list) or len(raw) > limit:
+        raise invalid(f"Tối đa {limit} tính năng")
     found = []
     for number, item in enumerate(raw, start=1):
         item = item if isinstance(item, dict) else {}
@@ -366,10 +422,13 @@ def _features(raw, draft: bool) -> list[dict]:
                     **({"id": key} if key else {}),
                     **_own_photo(item),
                     **_point(item.get("point")),
+                    **_source_and_star(item),
                 }
             )
         except ApiError as err:  # say which one, so a tool that sent three knows where to look
             raise invalid(f"Tính năng {number}: {err.message[0].lower()}{err.message[1:]}") from None
+    if sum(1 for item in found if item.get("star")) > STAR_FEATURES_MAX:
+        raise invalid(f"Tối đa {STAR_FEATURES_MAX} tính năng ăn tiền")
     return found
 
 
@@ -394,7 +453,8 @@ def _fit(raw) -> dict | None:
 def extra_frames(episode: dict) -> int:
     """How many frames the Tính năng and "Hợp với ai" scenes add to the 15 seconds (episodes.ts `extraFrames`)."""
     total = sum(
-        FEATURE_LONG_FRAMES if _words(item["caption"]) > 12 else FEATURE_FRAMES for item in episode.get("features", [])
+        FEATURE_LONG_FRAMES if item.get("star") or _words(item["caption"]) > 12 else FEATURE_FRAMES
+        for item in episode.get("features", [])
     )
     fit = episode.get("fit")
     return total + (FIT_FRAMES if fit and fit["tags"] else 0)
@@ -494,7 +554,9 @@ def _as_rendered(fields: dict) -> None:
     if not features:
         return
     position = {f"f:{item['id']}": f"f{number}" for number, item in enumerate(features, 1) if item.get("id")}
-    fields["features"] = [{k: v for k, v in item.items() if k not in ("id", "photo_query")} for item in features]
+    fields["features"] = [
+        {k: v for k, v in item.items() if k not in ("id", "photo_query", "source")} for item in features
+    ]
     if voice := fields.get("voice"):
         lines = {position.get(key, key): text for key, text in (voice.get("lines") or {}).items()}
         fields["voice"] = {**voice, "lines": lines}
@@ -635,6 +697,7 @@ def problems(
     has_photo: bool = True,
     length: float | None = None,
     intro_seconds: float | None = None,
+    product_seconds: float | None = None,
 ) -> list[dict]:
     """What is not right yet, one dict per item: `id` (a stable name), `field` (the id of the input to fix, so the page
     can focus it) and `message` (what is wrong, in words). The page shows the box only when this is not empty."""
@@ -708,6 +771,16 @@ def problems(
         )
     if kind == "sansale-review" and episode["review"].get("score") is None:
         add("no_score", "sansale-score", "Chưa có điểm.")
+    if kind == "sansale-review":
+        found += sansale_review_checks.reminders(episode)
+        found += sansale_review_checks.blockers(episode, seconds(episode) if length is None else length)
+        if (product_seconds or 0) > sansale_review_checks.PRODUCT_VOICE_MAX_SECONDS:
+            add(
+                "product_voice_long",
+                "sansale-voice-product",
+                f"Lời đọc cảnh Sản phẩm dài {product_seconds:g} giây, nên ≤ "
+                f"{sansale_review_checks.PRODUCT_VOICE_MAX_SECONDS}: chuyển thông số sang mục Tính năng.",
+            )
     if voice:
         if voice["missing"]:
             add(
@@ -731,7 +804,18 @@ def problems(
 
 
 # The problems that stop a render (the others only warn): a render never takes empty or impossible data.
-BLOCKING = ("empty", "price_order", "hook_long", "spec_long", "no_score")
+BLOCKING = (
+    "empty",
+    "price_order",
+    "hook_long",
+    "spec_long",
+    "no_score",
+    "review_no_feature",
+    "feature_no_photo",
+    "review_few_pros",
+    "review_no_con",
+    "review_over",
+)
 
 
 def blocking(episode: dict, kind: str) -> list[dict]:

@@ -1,10 +1,11 @@
 "use client";
 
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from "@ant-design/icons";
-import { App, Button, Flex, Input, Typography } from "antd";
+import { App, Button, Checkbox, Flex, Input, Typography } from "antd";
 import { useState } from "react";
 import SansalePhotoRow, { suggestedQuery } from "@/components/video/SansalePhotoRow";
 import SansalePoint from "@/components/video/SansalePoint";
+import { footageFor } from "@/lib/footageChecklist";
 import {
   errorMessage,
   postForm,
@@ -15,7 +16,7 @@ import {
   type VideoDetail,
 } from "@/lib/api";
 
-const MAX_FEATURES = 3;
+const MAX_FEATURES = 5;
 const TOUCH = { minHeight: 44 } as const;
 const newFeatureId = () => `f_${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`;
 
@@ -39,6 +40,7 @@ export default function SansaleReviewFeatures({
   const [busy, setBusy] = useState<string | null>(null);
   const [added, setAdded] = useState<Record<string, SansalePhoto>>({});
   const features = episode.features ?? [];
+  const footage = footageFor(`${episode.brand} ${episode.shortName}`);
   const photos = { ...(video.sansale?.photos ?? {}), ...added };
   const photoOf = (media?: number | null) => (media ? photos[String(media)] : undefined);
 
@@ -49,6 +51,27 @@ export default function SansaleReviewFeatures({
     const next = [...features];
     [next[index], next[other]] = [next[other], next[index]];
     edit({ features: next });
+  }
+  async function putClip(index: number, file: File, start: number, seconds: number) {
+    setBusy(features[index].id ?? String(index));
+    try {
+      await flush();
+      const photo = await upload<SansalePhoto>(`/sansale/${video.id}/clips`, file, {
+        start: String(start),
+        seconds: String(seconds),
+      });
+      setAdded((current) => ({ ...current, [String(photo.media_id)]: photo }));
+      edit({
+        feature_mode: "own_photo",
+        features: features.map((item, at) =>
+          at === index ? { ...item, photo_media: photo.media_id, point: null } : item,
+        ),
+      });
+    } catch (err) {
+      message.error(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
   }
   async function putPicture(index: number, source: File | string) {
     setBusy(features[index].id ?? String(index));
@@ -88,6 +111,11 @@ export default function SansaleReviewFeatures({
           tối đa {MAX_FEATURES}, mỗi tính năng một cảnh sau cảnh Giá; không có ảnh thì cảnh chỉ có chữ
         </Typography.Text>
       </Flex>
+      {footage && (
+        <Typography.Text type="secondary" style={{ fontSize: 12 }} data-testid="sansale-footage-hint">
+          Nên quay cho {footage.name}: {footage.items.join(" · ")}.
+        </Typography.Text>
+      )}
       {features.map((feature, index) => (
         <Flex
           key={feature.id ?? index}
@@ -158,14 +186,34 @@ export default function SansaleReviewFeatures({
           </Flex>
           <SansalePhotoRow
             photo={photoOf(feature.photo_media)}
-            empty="Chưa có ảnh: cảnh chỉ chữ."
+            empty="Chưa có ảnh hoặc clip: cảnh chỉ chữ."
             query={feature.photo_query}
             suggestion={suggestedQuery(episode.brand || episode.shortName || "", feature.label)}
             busy={busy === (feature.id ?? String(index))}
             onPicture={(source) => void putPicture(index, source)}
+            onClip={(file, start, seconds) => void putClip(index, file, start, seconds)}
             onRemove={() => editFeature(index, { photo_media: null, point: null })}
             onQuery={(photo_query) => editFeature(index, { photo_query })}
           />
+          <Flex wrap gap={8} align="center">
+            <Flex vertical gap={4} style={{ flex: "1 1 220px", minWidth: 0 }}>
+              <label htmlFor={`sansale-feature-${index + 1}-source`}>Nguồn ảnh (tự chụp, shop, hãng)</label>
+              <Input
+                id={`sansale-feature-${index + 1}-source`}
+                value={feature.source ?? ""}
+                maxLength={60}
+                onChange={(event) => editFeature(index, { source: event.target.value })}
+                style={TOUCH}
+              />
+            </Flex>
+            <Checkbox
+              checked={!!feature.star}
+              disabled={!feature.star && features.filter((item) => item.star).length >= 2}
+              onChange={(event) => editFeature(index, { star: event.target.checked })}
+            >
+              Tính năng ăn tiền (tối đa 2): cảnh dài hơn, chữ lớn hơn
+            </Checkbox>
+          </Flex>
           {photoOf(feature.photo_media) && (
             <SansalePoint
               url={photoOf(feature.photo_media)!.url}
@@ -248,6 +296,7 @@ export function SansaleReviewProductPhoto({
       }
       query={undefined}
       suggestion={suggestedQuery(episode.brand || episode.shortName || "")}
+      transparent
       busy={busy}
       onPicture={(source) => void putPicture(source)}
       onRemove={() => edit({ photo_media: null })}

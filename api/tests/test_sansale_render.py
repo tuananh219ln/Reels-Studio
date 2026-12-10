@@ -3,10 +3,12 @@ public/ for the render only, and the MP4 kept with the fingerprint of the data. 
 that makes a short MP4 with FFmpeg (the real one needs Node and Chrome; api/Dockerfile.worker checks it at build time)."""
 
 import subprocess
+from io import BytesIO
 
 import pytest
 from conftest import first_topic, needs_ffmpeg
-from test_sansale import BUILD, REVIEW
+from PIL import Image
+from test_sansale import BUILD, REVIEW_READY
 from worker_helpers import add_user, committed, job_row  # noqa: F401  (committed is a fixture)
 
 from reels_api import jobs, product_images, sansale, sansale_render
@@ -63,7 +65,7 @@ def remotion(tmp_path, monkeypatch):
 def queue(factory, storage, photo=None, user=None, kind="sansale-buildpc"):
     user = user or add_user(factory)
     with factory() as db:
-        episode = dict(BUILD if kind == "sansale-buildpc" else REVIEW)
+        episode = dict(BUILD if kind == "sansale-buildpc" else REVIEW_READY)
         if photo:
             episode["photo"] = photo
         video = Video(
@@ -73,6 +75,21 @@ def queue(factory, storage, photo=None, user=None, kind="sansale-buildpc"):
             kind=kind,
             sansale={"episode": sansale.check_episode(episode, kind), "post_title": "t", "rendered": None},
         )
+        if kind == "sansale-review":  # the feature's own picture (a render refuses a feature without one)
+            picture = BytesIO()
+            Image.new("RGB", (40, 40), "red").save(picture, "PNG")
+            storage.save_bytes("test/feature-1.png", picture.getvalue())
+            video.sansale["photos"] = {
+                "1": {
+                    "file": "test/feature-1.png",
+                    "width": 40,
+                    "height": 40,
+                    "transparent": False,
+                    "source_url": None,
+                    "sha256": "x",
+                    "warnings": [],
+                }
+            }
         db.add(video)
         db.flush()
         job = Job(video_id=video.id, kind="sansale_render", status="running", created_by_id=user.id)
@@ -184,7 +201,9 @@ def test_a_review_is_rendered_with_its_own_shape_as_the_template_reads_it(commit
     assert job_row(committed, job_id).status == "done", job_row(committed, job_id).error_detail
     props = remotion["props"]["ep"]
     assert (
-        props["series"] == "review" and props["cta"] == REVIEW["cta"] and props["review"]["fit"] == ["Game", "Đồ hoạ"]
+        props["series"] == "review"
+        and props["cta"] == REVIEW_READY["cta"]
+        and props["review"]["fit"] == ["Game", "Đồ hoạ"]
     )
     assert props["id"] == f"Video{video_id}" and "photo" not in props
     with committed() as db:
@@ -221,3 +240,16 @@ def test_the_render_takes_the_attached_products_uploaded_picture_when_the_episod
         db.flush()
         assert sansale_render.photo_product(db, video).id == row.id
         db.rollback()
+
+
+def test_the_cover_second_is_the_settled_hook_after_the_intro():
+    from types import SimpleNamespace
+
+    from reels_api import sansale_render, sansale_voice
+
+    episode = sansale.check_episode(BUILD, "sansale-buildpc", draft=True)
+    video = SimpleNamespace(kind="sansale-buildpc", sansale={"episode": episode}, voice=None, narration=None)
+    plan = sansale_voice.timeline(episode, None)
+    intro = sum(item["frames"] for item in plan["intro"]) / sansale_voice.FPS
+    assert sansale_render.cover_second(video) == round(intro + sansale_render.THUMBNAIL_AT, 2)
+    assert sansale_render.cover_second(SimpleNamespace(kind="topic", sansale=None)) is None

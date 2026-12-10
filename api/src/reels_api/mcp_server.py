@@ -1587,9 +1587,9 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         features: Annotated[
             list[sansale_features.Feature] | None,
             Field(
-                max_length=sansale.FEATURES_MAX,
+                max_length=sansale.REVIEW_FEATURES_MAX,
                 description=(
-                    "Các cảnh Tính năng, tối đa 3, nằm sau cảnh giá (Build PC: trước bảng tiến độ; Review: trước Đánh giá nhanh); mỗi cảnh một tính năng. Danh sách "
+                    "Các cảnh Tính năng, tối đa 3 (Review: tối đa 5), nằm sau cảnh giá (Build PC: trước bảng tiến độ; Review: trước Đánh giá nhanh); mỗi cảnh một tính năng. Danh sách "
                     "này THAY cả danh sách cũ (đọc sansale.episode.features bằng Đọc video để sửa một cảnh); [] bỏ hết"
                 ),
             ),
@@ -1630,7 +1630,7 @@ def create_mcp(app: FastAPI) -> FastMCP | None:
         ] = None,
     ) -> dict:
         """Ghi các cảnh Tính năng (Build PC và Review) và "Dành cho" (chỉ Build PC) của video Săn Sale, như mục tương ứng trên trang video (kiểm tra
-        và lưu y hệt, kể cả bản nháp). Giới hạn: tối đa 3 tính năng; chữ lớn 1–16 ký tự; dòng phụ tối đa 4 từ; phụ đề tối
+        và lưu y hệt, kể cả bản nháp). Giới hạn: tối đa 3 tính năng (Review: 5); chữ lớn 1–16 ký tự; dòng phụ tối đa 4 từ; phụ đề tối
         đa 20 từ; icon là wifi, ram, vrm, m2, pcie, fan, size, power hoặc none; vùng nhấn (focus) có x, y, w, h trong
         0–1; tối đa 3 chip "hợp với" (mỗi chip 16 ký tự). Mỗi cảnh tính năng dài 3,2 giây (4,0 giây nếu phụ đề trên 12
         từ), cảnh "hợp với" 3,0 giây; Build PC tổng hơn 14 giây thì có cảnh báo extras_long; Review thì cảnh báo khi cả

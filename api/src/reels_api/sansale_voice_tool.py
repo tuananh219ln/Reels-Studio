@@ -20,8 +20,8 @@ class Line(BaseModel):
     key: Annotated[
         str,
         Field(
-            pattern=r"^(intro1|intro2|intro3|intro|hook|product|price|f1|f2|f3|fit|outro)$",
-            description="Cảnh: intro1/intro2/intro3 (Intro dài) hoặc intro (Intro ngắn), chỉ tập 1 Build PC; hook, product (sản phẩm), price (giá), f1/f2/f3 (Tính năng 1–3), fit (Dành cho), outro (tiến độ/kết)",
+            pattern=r"^(intro1|intro2|intro3|intro|hook|product|price|f1|f2|f3|fit|verdict|outro)$",
+            description="Cảnh: intro1/intro2/intro3 (Intro dài) hoặc intro (Intro ngắn), chỉ tập 1 Build PC; hook, product (sản phẩm), price (giá), f1/f2/f3 (Tính năng 1–3), fit (Dành cho), verdict (Đánh giá, chỉ Review), outro (tiến độ/kết)",
         ),
     ]
     voice: str | None = Field(

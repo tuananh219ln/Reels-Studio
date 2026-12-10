@@ -703,6 +703,9 @@ export type SansalePhoto = {
   width: number;
   height: number;
   transparent: boolean;
+  /** "video": a short clip cut by the server (a feature scene only), `seconds` long; else a picture. */
+  kind?: "image" | "video";
+  seconds?: number | null;
   source_url: string | null;
   warnings: string[];
 };
@@ -716,6 +719,10 @@ export type SansaleFeature = {
   /** Its own picture (a key of `SansaleState.photos`); without one the scene of an "own_photo" episode is words only. */
   photo_media?: number | null;
   photo_query?: string | null;
+  /** Where the picture came from (tự chụp, shop, hãng); the reviewer checks it. */
+  source?: string;
+  /** "Tính năng ăn tiền": a longer scene with bigger words, at most two a video. */
+  star?: boolean;
   label: string;
   sub: string;
   caption: string;
@@ -764,10 +771,21 @@ export type SansaleEpisode = {
   specs: string[];
   oldPrice: number;
   dealPrice: number;
+  /** The member's own affiliate link of the product: the pinned comment says "Săn tại đây: <link>" with it. */
+  buy_link?: string;
   captions: string[];
   /** A review ("Review đơn") has the template's own shape: `series`, `review.fit` and a top-level `cta`. */
   series?: "buildpc" | "review";
-  review?: { pros: string[]; cons: string[]; fit: string[]; score: number | null };
+  review?: {
+    pros: string[];
+    cons: string[];
+    fit: string[];
+    score: number | null;
+    /** How much each con matters, one per con ("" for none): nhẹ, vừa, đáng cân nhắc. */
+    conLevels?: string[];
+    /** Who it does not suit, at most two labels. */
+    notFit?: string[];
+  };
   cta?: string[];
   priced_at?: string;
   /** "Có giọng đọc" and, per scene, what is said when it differs from the caption (numbers and English names as they are spoken). */
@@ -3427,6 +3445,8 @@ export type BuildpcSlot = {
   /** Its share of the budget, VND. */
   planned: number;
   product: { id: number; name: string; price: number; image: string | null; variants_ambiguous: boolean } | null;
+  /** A product typed in instead of one of the stock: its name and its deal price. Never with `product`. */
+  manual: { name: string; price: number; url: string } | null;
   /** Which one it is, where the product's link sells several. */
   variant: string | null;
   /** Against the other chosen parts; null without a product. */

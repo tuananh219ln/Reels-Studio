@@ -2276,6 +2276,12 @@ class BuildpcSlot(Base):
     product_id: Mapped[int | None] = mapped_column(ForeignKey("affiliate_products.id", ondelete="SET NULL"))
     reference_price: Mapped[int | None] = mapped_column(Integer)  # the price elsewhere, VND (the stock holds one)
     variant: Mapped[str | None] = mapped_column(String(60))  # "i5 14400F", where the product's link sells several
+    # A product typed in instead of one of the stock (its price is the deal price, VND): the stock's prices lag Shopee's.
+    manual_name: Mapped[str | None] = mapped_column(String(120))
+    manual_price: Mapped[int | None] = mapped_column(Integer)
+    manual_url: Mapped[str | None] = mapped_column(
+        String(500)
+    )  # the member's own affiliate link for it (pinned comment)
     video_id: Mapped[int | None] = mapped_column(ForeignKey("videos.id", ondelete="SET NULL"))
     config: Mapped[BuildpcConfig] = relationship(back_populates="slots")
     product: Mapped["AffiliateProduct | None"] = relationship()

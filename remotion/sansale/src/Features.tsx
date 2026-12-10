@@ -1,7 +1,7 @@
 // Đoạn "Tính năng" và cảnh "Hợp với ai" của Build PC (docs/decisions/2026-12-06-sansale-features.md).
 // Frame cục bộ: 0 = frame đầu của cảnh (Sequence do Episode.tsx đặt). Mỗi cảnh dài FEATURE_FRAMES / FIT_FRAMES (episodes.ts).
 import React from 'react';
-import {AbsoluteFill, Img, staticFile, useCurrentFrame, useVideoConfig, interpolate, spring, Easing} from 'remotion';
+import {AbsoluteFill, Img, Loop, OffthreadVideo, staticFile, useCurrentFrame, useVideoConfig, interpolate, spring, Easing} from 'remotion';
 import {FONT, HF, hk} from './font';
 import {Theme, rgba} from './themes';
 import type {Episode as Ep, Feature, FeatureIcon} from './episodes';
@@ -9,7 +9,7 @@ import {Art, bare, SOFT_SHADOW} from './Art';
 import {PointerLine, onPicture} from './Pointer';
 
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
-const vnd = (n: number) => n.toLocaleString('vi-VN').replace(/,/g, '.') + 'đ';
+const vnd = (n: number) => n.toLocaleString('vi-VN').replace(/,/g, '.') + '₫';
 const ease = Easing.inOut(Easing.cubic);
 
 // Biểu tượng nhỏ cạnh chữ lớn (nét đơn giản, vẽ bằng SVG để Chrome của worker không cần font ký hiệu).
@@ -60,7 +60,7 @@ export const FeatureScene: React.FC<{ep: Ep; feat: Feature; t: Theme; frames: nu
   const inK = spring({frame: f - 34, fps, config: {damping: 14}});
   const subK = interpolate(f, [39, 51], [0, 1], clamp);
   const out = interpolate(f, [frames - 4, frames], [1, 0], clamp);
-  const size = Math.min(124, Math.floor(1560 / Math.max(feat.label.length, 6)));
+  const size = Math.min(feat.star ? 150 : 124, Math.round((1560 / Math.max(feat.label.length, 6)) * (feat.star ? 1.2 : 1)));
   return (
     <AbsoluteFill style={{opacity: out}}>
       <div style={{position: 'absolute', left: (1080 - W) / 2, top, width: W, height: stageH, borderRadius: 36, overflow: 'hidden', border: `5px solid ${rgba(t.primary, 0.9)}`, boxShadow: `0 0 50px ${rgba(t.primary, 0.45)}`, background: '#0c0d10'}}>
@@ -99,7 +99,7 @@ export const OwnFeatureScene: React.FC<{feat: Feature; t: Theme; frames: number;
   const inK = spring({frame: f - OWN_LABEL_AT, fps, config: {damping: 14}});
   const subK = interpolate(f, [OWN_LABEL_AT + 5, OWN_LABEL_AT + 17], [0, 1], clamp);
   const shown = f < OWN_LABEL_AT ? 0 : 1;
-  const base = Math.min(124, Math.floor(1560 / Math.max(feat.label.length, 6)));
+  const base = Math.min(feat.star ? 150 : 124, Math.round((1560 / Math.max(feat.label.length, 6)) * (feat.star ? 1.2 : 1)));
   // Chỉ chữ: to gấp rưỡi, được xuống dòng; từ dài nhất vẫn phải vừa bề ngang.
   const longest = Math.max(6, ...feat.label.split(/\s+/).map((word) => word.length));
   const size = feat.photo ? base : Math.min(186, Math.floor(1360 / longest), Math.round(base * 1.5));
@@ -136,7 +136,9 @@ export const OwnFeatureScene: React.FC<{feat: Feature; t: Theme; frames: number;
       <div style={bare(feat.transparent, {position: 'absolute', left: (1080 - W) / 2, top, width: W, height: H, borderRadius: 36, overflow: 'hidden', border: `5px solid ${rgba(t.primary, 0.9)}`, boxShadow: `0 0 50px ${rgba(t.primary, 0.45)}`, background: '#0c0d10'})}>
         {feat.transparent && <div style={{position: 'absolute', left: W * 0.15, right: W * 0.15, bottom: 10, height: 70, borderRadius: '50%', background: rgba(t.primary, 0.35), filter: 'blur(34px)'}} />}
         <div style={{position: 'absolute', left: room, right: room, top: (H - H / ZOOM) / 2, bottom: (H - H / ZOOM) / 2, transform: `translateX(${x}px) scale(${scale})`}}>
-          <Img src={staticFile(feat.photo)} style={{width: '100%', height: '100%', objectFit: 'contain', display: 'block', filter: feat.transparent ? SOFT_SHADOW : undefined}} />
+          {feat.video
+            ? <Loop durationInFrames={Math.max(1, Math.round((feat.videoSeconds ?? 3) * fps))}><OffthreadVideo src={staticFile(feat.photo)} muted style={{width: '100%', height: '100%', objectFit: 'contain', display: 'block'}} /></Loop>
+            : <Img src={staticFile(feat.photo)} style={{width: '100%', height: '100%', objectFit: 'contain', display: 'block', filter: feat.transparent ? SOFT_SHADOW : undefined}} />}
         </div>
       </div>
       <div style={{position: 'absolute', left: 60, right: 60, top: top + H + 70, opacity: shown, transform: `translateY(${(1 - inK) * 40}px)`}}>

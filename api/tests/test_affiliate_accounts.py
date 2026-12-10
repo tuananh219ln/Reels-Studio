@@ -463,3 +463,13 @@ def test_the_list_names_a_tiktok_versions_source_and_whether_it_was_posted(an, d
     an.post(f"/api/tiktok/videos/{version.id}/posts", json={"account_id": account["id"], "url": url})
     rows = {row["id"]: row for row in an.get("/api/videos").json()}
     assert rows[version.id]["tiktok_posted"] is True
+
+
+def test_a_sansale_video_with_a_typed_link_says_san_tai_day_in_the_comment(an, db, me, storage, fakes):
+    post = live_post(db, storage, me, fakes, page_of(db, me))
+    video = db.get(Video, post.video_id)
+    video.sansale = {"episode": {"buy_link": "https://s.shopee.vn/link-go-tay"}}  # no product of the stock is attached
+    db.commit()
+
+    post_comments.write(db, post)
+    assert post.comment_text.endswith("\nGhim nhé\nSăn tại đây: https://s.shopee.vn/link-go-tay")

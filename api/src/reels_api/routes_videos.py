@@ -200,6 +200,12 @@ MIN_SCHEDULE_DELAY = timedelta(minutes=15)
 MAX_SCHEDULE_DELAY = timedelta(days=29)
 
 
+class ManualReviewProduct(BaseModel):
+    name: str
+    price: int
+    url: str = ""
+
+
 class NewVideoBody(BaseModel):
     topic: str
     knowledge_topic_id: int | None = None
@@ -230,6 +236,9 @@ class NewVideoBody(BaseModel):
     display_name: str | None = None
     # "sansale-review" from a product of the stock (`product_id`): the reference price typed in the dialog (sansale_review).
     reference_price: int | None = None
+    # "sansale-review" from a product typed in (name, price, link) instead of one of the stock: the group is then picked
+    # in the dialog (`knowledge_topic_id`).
+    manual: ManualReviewProduct | None = None
     # "buildpc" only: a product of the team's stock the episode is about (buildpc_product); its link goes in the comment
     # and its picture on the scenes that show one.
     product_id: int | None = None
@@ -458,9 +467,13 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
             ),
             body.kind,
         )
-    elif body.kind == "sansale-review" and body.product_id is not None:
-        product = sansale_review.product_for_review(db, body.product_id)
-        body = body.model_copy(update={"knowledge_topic_id": body.knowledge_topic_id or product.knowledge_topic_id})
+    elif body.kind == "sansale-review" and (body.product_id is not None or body.manual is not None):
+        if body.manual is not None and body.product_id is None:
+            source = sansale_review.source_of_manual(body.manual.model_dump())
+        else:
+            product = sansale_review.product_for_review(db, body.product_id)
+            source = sansale_review.source_of_stock(product)
+            body = body.model_copy(update={"knowledge_topic_id": body.knowledge_topic_id or product.knowledge_topic_id})
         latest = db.scalars(
             select(Video)
             .where(Video.kind == "sansale-review", Video.created_by_id == me.user_id)
@@ -469,7 +482,7 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
         ).first()
         previous = ((latest.sansale or {}).get("episode") if latest is not None else None) or None
         episode = sansale.check_episode(
-            sansale_review.episode_for_product(product, body.reference_price, body.look, body.display_name, previous),
+            sansale_review.episode_for_source(source, body.reference_price, body.look, body.display_name, previous),
             body.kind,
             draft=True,
         )
@@ -507,7 +520,8 @@ def _start_sansale(body: NewVideoBody, me: Session, db: DbSession) -> Video:
         db.add(VideoAffiliateProduct(video_id=video.id, product_id=product.id))
     if slot is not None:
         # The part keeps the video, and its product goes on the video as on any video (its link is in the comment).
-        db.add(VideoAffiliateProduct(video_id=video.id, product_id=slot.product_id))
+        if slot.product_id is not None:  # a typed-in product has no stock entry: its link is added on the video page
+            db.add(VideoAffiliateProduct(video_id=video.id, product_id=slot.product_id))
         slot.video_id = video.id
     return video
 

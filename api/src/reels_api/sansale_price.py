@@ -98,7 +98,7 @@ def follow(before: dict, episode: dict, patch: dict, kind: str) -> dict:
     when the prices or the kind of accent line changed. The accent line itself is made again when it is still what the
     old prices made (or the member just chose its kind); a figure inside a longer text is swapped for the new one, and
     a text without the old figure is left as it is. A change of the lines themselves in the same request wins."""
-    if kind != "sansale-buildpc":
+    if kind not in ("sansale-buildpc", "sansale-review"):
         return episode
     old = (before["oldPrice"], before["dealPrice"])
     new = (episode["oldPrice"], episode["dealPrice"])

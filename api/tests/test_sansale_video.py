@@ -8,7 +8,7 @@ from conftest import first_topic, login, make_user
 from PIL import Image
 from sqlalchemy import func, select
 from test_affiliate_accounts import product
-from test_sansale import BUILD, REVIEW
+from test_sansale import BUILD, REVIEW, REVIEW_READY
 
 from reels_api import sansale
 from reels_api.models import Job, Scene, User, Video, VideoAffiliateProduct
@@ -73,9 +73,18 @@ def test_a_video_of_scenes_is_still_chia_canh(an, db):
     assert body["kind"] == "chia-canh" and body["sansale"] is None
 
 
-@pytest.mark.parametrize(("kind", "episode"), [("sansale-buildpc", BUILD), ("sansale-review", REVIEW)])
+@pytest.mark.parametrize(("kind", "episode"), [("sansale-buildpc", BUILD), ("sansale-review", REVIEW_READY)])
 def test_both_kinds_queue_the_sansale_render_job(an, db, kind, episode):
+    if kind == "sansale-review":  # a render needs the feature's picture, which can only be added once the video exists
+        episode = {**episode, "features": [{**episode["features"][0], "photo_media": None}]}
     video_id = make(an, db, kind=kind, episode=episode).json()["id"]
+    if kind == "sansale-review":
+        out = io.BytesIO()
+        Image.new("RGB", (900, 900), (20, 30, 40)).save(out, "PNG")
+        added = an.post(f"/api/sansale/{video_id}/photos", files={"file": ("a.png", out.getvalue(), "image/png")})
+        assert added.status_code == 201, added.text
+        feature = {**episode["features"][0], "photo_media": added.json()["media_id"]}
+        assert an.patch(f"/api/sansale/{video_id}", json={"episode": {"features": [feature]}}).status_code == 200
     response = an.post(f"/api/videos/{video_id}/render")
     assert response.status_code == 200, response.text
     job = db.scalar(select(Job).where(Job.video_id == video_id))
@@ -168,7 +177,7 @@ def test_a_review_is_made_from_a_stock_product_with_its_photo_and_price(an, db):
     row, response = review_of(an, db)
     assert response.status_code == 201, response.text
     data = response.json()["sansale"]["episode"]
-    assert (data["photo"], data["dealPrice"], data["oldPrice"], data["series"]) == (
+    assert (data.get("photo"), data["dealPrice"], data["oldPrice"], data["series"]) == (
         row.id,
         1_119_000,
         1_399_000,
@@ -332,3 +341,43 @@ def test_a_review_of_a_product_without_a_shop_keeps_the_plain_closing(an, db):
     )
     data = made.json()["sansale"]["episode"]
     assert "shop" not in data and "voice" not in data and data["captions"][3] == "Link mua ở bình luận ghim nhé!"
+
+
+def typed_review(an, db, manual=None, **extra):
+    manual = {"name": "Bàn phím cơ Aula AU75", "price": 1_119_000, "url": "https://s.shopee.vn/abc", **(manual or {})}
+    body = {
+        "topic": "",
+        "kind": "sansale-review",
+        "manual": manual,
+        "reference_price": 1_399_000,
+        "knowledge_topic_id": first_topic(db).id,
+        **extra,
+    }
+    return an.post("/api/videos", json=body)
+
+
+def test_a_review_is_made_from_a_typed_in_product_without_the_stock(an, db):
+    response = typed_review(an, db)
+    assert response.status_code == 201, response.text
+    data = response.json()["sansale"]["episode"]
+    assert (data.get("photo"), data["dealPrice"], data["oldPrice"], data["buy_link"]) == (
+        None,
+        1_119_000,
+        1_399_000,
+        "https://s.shopee.vn/abc",
+    )
+    assert "AU75" in data["brand"]
+    video = db.get(Video, response.json()["id"])
+    assert video.kind == "sansale-review" and video.knowledge_topic_id == first_topic(db).id
+    assert db.scalars(select(VideoAffiliateProduct).where(VideoAffiliateProduct.video_id == video.id)).all() == []
+
+
+def test_a_typed_in_review_keeps_the_same_rules_as_a_stock_one(an, db):
+    assert typed_review(an, db, {"price": 1_399_000}).status_code == 422  # not below the reference price
+    assert typed_review(an, db, {"name": "  "}).status_code == 422
+    assert typed_review(an, db, {"url": "khong-phai-link"}).status_code == 422
+    assert typed_review(an, db, {"name": "Aula | AU75 | 3 mode"}).status_code == 422  # needs a display name
+    assert typed_review(an, db, {"name": "Aula | AU75 | 3 mode"}, display_name="Aula AU75").status_code == 201
+    assert (
+        typed_review(an, db, knowledge_topic_id=None).status_code == 422
+    )  # a typed-in product has no group of its own
