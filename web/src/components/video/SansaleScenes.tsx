@@ -27,7 +27,9 @@ import SansalePhotoRow, { pictureIn, suggestedQuery } from "@/components/video/S
 import SansalePoint from "@/components/video/SansalePoint";
 import { footageFor } from "@/lib/footageChecklist";
 import type { SANSALE_THEMES } from "@/components/video/sansaleTemplates";
+import SansaleClipCutter from "@/components/video/SansaleClipCutter";
 import {
+  downloadClipLink,
   errorMessage,
   postForm,
   upload,
@@ -41,6 +43,8 @@ import {
 
 const MAX_FEATURES = 3;
 const MAX_REVIEW_FEATURES = 5;
+/** A TikTok video's link: on a review's feature scene it is a clip to cut, not a picture. */
+const TIKTOK_LINK = /^https?:\/\/([a-z0-9-]+\.)*tiktok\.com\//i;
 const CON_LEVELS = ["nhẹ", "vừa", "đáng cân nhắc"];
 const FIXED = { hook: 0, product: 1, price: 2, outro: 3 } as const;
 const NAMES: Record<string, string> = {
@@ -174,6 +178,8 @@ export default function SansaleScenes({
   const [uploading, setUploading] = useState(false);
   const [added, setAdded] = useState<Record<string, SansalePhoto>>({});
   const [watching, setWatching] = useState(false);
+  /** The video behind a pasted TikTok link, waiting for the member to choose its 2–4 seconds. */
+  const [linked, setLinked] = useState<{ scene: Scene; file: File } | null>(null);
   const player = useRef<HTMLVideoElement>(null);
   const features = episode.features ?? [];
   const isReview = episode.series === "review";
@@ -329,7 +335,22 @@ export default function SansaleScenes({
       setUploading(false);
     }
   }
+  /** The server fetches the TikTok video; the cutter then opens on it as it does for a file from the computer. */
+  async function pickLink(scene: Scene, url: string) {
+    setUploading(true);
+    try {
+      setLinked({ scene, file: await downloadClipLink(video.id, url.trim()) });
+    } catch (err) {
+      message.error(errorMessage(err));
+    } finally {
+      setUploading(false);
+    }
+  }
   function putPicture(scene: Scene, source: File | string) {
+    if (typeof source === "string" && isReview && scene.feature !== undefined && TIKTOK_LINK.test(source.trim())) {
+      void pickLink(scene, source);
+      return;
+    }
     if (scene.feature !== undefined && episode.feature_mode === "legacy") {
       modal.confirm({
         title: "Chuyển sang mỗi tính năng một ảnh?",
@@ -1036,6 +1057,16 @@ export default function SansaleScenes({
         </Flex>
         {after}
       </Flex>
+
+      <SansaleClipCutter
+        file={linked?.file ?? null}
+        onCancel={() => setLinked(null)}
+        onCut={(file, start, seconds) => {
+          const scene = linked!.scene;
+          setLinked(null);
+          void putClip(scene, file, start, seconds);
+        }}
+      />
 
       <Drawer
         title={sceneLabel}
