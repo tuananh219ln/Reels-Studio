@@ -542,10 +542,9 @@ def test_a_star_feature_lasts_as_long_as_a_long_caption_and_its_source_is_not_re
     assert sansale.signature(sourced, "sansale-review") == sansale.signature(plain, "sansale-review")
 
 
-def test_review_feature_with_a_picture_but_no_source_is_reminded():
-    found = _review_reminders(features=[{**FEATURE, "photo_media": 3}])
-    assert found["feature_no_source"]["field"] == "sansale-feature-1-source"
-    assert "feature_no_source" not in _review_reminders(features=[{**FEATURE, "photo_media": 3, "source": "Hãng"}])
+def test_review_feature_with_a_picture_but_no_source_is_not_reminded():
+    # The source box is no longer on the page (docs/decisions/2026-12-10-review-hide-source-star.md): nothing to fix there.
+    assert "feature_no_source" not in _review_reminders(features=[{**FEATURE, "photo_media": 3}])
 
 
 def test_review_product_voice_over_six_seconds_is_reminded():

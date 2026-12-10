@@ -10,7 +10,6 @@ import {
 import {
   App,
   Button,
-  Checkbox,
   Drawer,
   Flex,
   Input,
@@ -841,27 +840,6 @@ export default function SansaleScenes({
             onRemove={() => removePicture(scene)}
             onQuery={(photo_query) => editFeature(index, { photo_query })}
           />
-        )}
-        {feature && isReview && (
-          <Flex wrap gap={8} align="center">
-            <Labelled id={`sansale-feature-${index + 1}-source`} label="Nguồn ảnh (tự chụp, shop, hãng)">
-              <Input
-                id={`sansale-feature-${index + 1}-source`}
-                value={feature.source ?? ""}
-                maxLength={60}
-                status={bad(`sansale-feature-${index + 1}-source`) ? "error" : undefined}
-                onChange={(event) => editFeature(index, { source: event.target.value })}
-                style={TOUCH}
-              />
-            </Labelled>
-            <Checkbox
-              checked={!!feature.star}
-              disabled={!feature.star && features.filter((item) => item.star).length >= 2}
-              onChange={(event) => editFeature(index, { star: event.target.checked })}
-            >
-              Tính năng ăn tiền (tối đa 2): cảnh dài hơn, chữ lớn hơn
-            </Checkbox>
-          </Flex>
         )}
         {feature && photoOf(feature.photo_media) && (
           <SansalePoint
