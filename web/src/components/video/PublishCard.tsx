@@ -37,6 +37,7 @@ import {
 import { POST_STATUS } from "@/lib/postStatus";
 import { postBlock } from "@/lib/videoStatus";
 import { useEditor } from "./AutoSaveField";
+import CoverPick from "./CoverPick";
 import MultiPost from "./MultiPost";
 import ManualPostCard from "./ManualPostCard";
 import PostActions from "./PostActions";
@@ -239,6 +240,7 @@ export function PublishButton({
     instagram: video.manual_posts.filter((post) => post.platform === "instagram").length,
   };
   const tabName = (name: string, count: number) => (count ? `${name} (${count})` : name);
+  const cover = video.kind === "chia-canh" ? null : <CoverPick video={video} />;
   const tabs = (
     <Tabs
       activeKey={platform}
@@ -293,6 +295,7 @@ export function PublishButton({
       {multi ? (
         // A pop-up, not the side drawer (owner, 2026-12-08): it appears only after "Đăng bài" is pressed.
         <Modal title="Đăng bài" open={open} onCancel={() => setOpen(false)} footer={null} width={560} destroyOnHidden>
+          {cover}
           <MultiPost video={video} />
           <Collapse
             ghost
@@ -314,6 +317,7 @@ export function PublishButton({
           footer={platform === "facebook" ? undefined : null}
           width={560}
         >
+          {cover}
           {tabs}
         </FormDrawer>
       )}
