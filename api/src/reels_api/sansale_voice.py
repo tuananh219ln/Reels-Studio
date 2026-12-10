@@ -51,7 +51,7 @@ LABELS = {
     "hook": "Hook",
     "product": "Sản phẩm",
     "price": "Giá",
-    "fit": "Hợp với ai",
+    "fit": "Dành cho",
     "verdict": "Đánh giá",
     "outro": "Kết",
 }
