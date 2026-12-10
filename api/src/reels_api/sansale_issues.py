@@ -19,6 +19,35 @@ _SCENE_OF = {
 }
 
 
+_CAPTION_SCENES = ("hook", "product", "price", "outro")  # the four captions, in the order the episode keeps them
+
+
+def scene_of_field(episode: dict, field: str) -> tuple[str, str]:
+    """The scene a problem belongs to and the input to focus, from the field the problem names: a review's pros,
+    cons, who it suits and score are the verdict scene's, its hook lines the hook's, and so on. (GENERAL, field) for
+    a field of no one scene."""
+    parts = field.split("-")
+    if field.startswith(("sansale-pro-", "sansale-con-")) or field in (
+        "sansale-fit",
+        "sansale-not-fit",
+        "sansale-score",
+    ):
+        return "verdict", field
+    if field.startswith("sansale-hook-"):
+        return "hook", field
+    if field.startswith("sansale-spec-"):
+        return "product", field
+    if field.startswith("sansale-cta-"):
+        return "outro", field
+    if len(parts) == 3 and parts[:2] == ["sansale", "caption"] and parts[2].isdigit():
+        number = int(parts[2])  # "Phụ đề n" of the four: the scene's own caption box is named by its key
+        if 1 <= number <= len(_CAPTION_SCENES):
+            return _CAPTION_SCENES[number - 1], f"sansale-caption-{_CAPTION_SCENES[number - 1]}"
+    if len(parts) == 4 and parts[:2] == ["sansale", "feature"] and parts[2].isdigit():
+        return sansale_voice.feature_key(episode, int(parts[2]) - 1), field
+    return GENERAL, field
+
+
 def scenes(video: Video, episode: dict) -> list[dict]:
     """Every scene: `key` (the voice line's), `from` and `seconds` in seconds, as long as the voices made so far."""
     plan = sansale_voice.timeline(episode, sansale_voice.spoken_seconds(video, episode))
@@ -55,10 +84,14 @@ def issues(video: Video, episode: dict, problems: list[dict]) -> list[dict]:
     for problem in problems:
         if problem["id"] == "voice_missing":
             continue  # said per scene below
-        scene = _SCENE_OF.get(problem["id"], "product" if problem["id"].startswith("compat_") else GENERAL)
-        if problem["id"] == "feature_no_photo":
-            scene = sansale_voice.feature_key(episode, int(problem["field"].split("-")[2]) - 1)
-        found.append({**problem, "scene": scene})
+        field = problem["field"]
+        if problem["id"] in _SCENE_OF:
+            scene = _SCENE_OF[problem["id"]]
+        elif problem["id"].startswith("compat_"):
+            scene = "product"
+        else:
+            scene, field = scene_of_field(episode, field)
+        found.append({**problem, "field": field, "scene": scene})
 
     def add(id_: str, scene: str, field: str, message: str) -> None:
         found.append({"id": id_, "scene": scene, "field": field, "message": message})
